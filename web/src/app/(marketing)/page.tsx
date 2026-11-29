@@ -181,7 +181,7 @@ export default function Home() {
           </div>
 
           {/* Hero Text */}
-          <h1 className="font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight tracking-tight mb-6">
+          <h1 className="font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight mb-6">
             Apply Only to Jobs You're Actually Likely to Get
           </h1>
           
