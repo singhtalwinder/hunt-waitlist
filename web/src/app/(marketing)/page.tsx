@@ -158,6 +158,9 @@ export default function Home() {
             <Link href="#faq" className="text-sm font-medium text-gray-600 hover:text-black transition-colors">
               FAQ
             </Link>
+            <Link href="/blog" className="text-sm font-medium text-gray-600 hover:text-black transition-colors">
+              Blog
+            </Link>
           </div>
 
           {/* Join Waitlist Button */}
@@ -843,6 +846,9 @@ export default function Home() {
             </Link>
             
             <div className="flex items-center gap-6 text-sm text-gray-600">
+              <Link href="/blog" className="hover:text-primary transition-colors">
+                Blog
+              </Link>
               <Link href="/privacy" className="hover:text-primary transition-colors">
                 Privacy Policy
               </Link>
