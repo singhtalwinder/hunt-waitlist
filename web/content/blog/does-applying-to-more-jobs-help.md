@@ -65,6 +65,8 @@ Tools that fill and submit applications for you at scale increase the number of 
 
 If you use automation, use it for the right job: finding and filtering roles, and alerting you early. Not for pressing submit on roles you have not read.
 
+Not sure where your search is leaking? Our guide to [diagnosing your job search funnel](/blog/job-search-funnel-where-are-you-losing-applications) shows how to find out.
+
 ## A smarter weekly plan
 
 Here is a simple routine that replaces spray-and-pray:

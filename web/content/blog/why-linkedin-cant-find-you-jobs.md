@@ -55,7 +55,7 @@ You see the result in the feed: a mix of too-junior and too-senior roles, the wr
 
 ## 4. Easy Apply and visible applicant counts create pile-ups
 
-One-click applications make applying cheap, and the cheaper it is to apply, the more people do. Popular listings can collect hundreds of applicants quickly. As we explain in [how early you should apply](/blog/how-early-should-you-apply-to-a-job), by the time a LinkedIn listing shows a large number of applicants, recruiters may already have a shortlist.
+One-click applications make applying cheap, and the cheaper it is to apply, the more people do (more on that in [is Easy Apply worth it](/blog/is-linkedin-easy-apply-worth-it)). Popular listings can collect hundreds of applicants quickly. As we explain in [how early you should apply](/blog/how-early-should-you-apply-to-a-job), by the time a LinkedIn listing shows a large number of applicants, recruiters may already have a shortlist.
 
 ## 5. Jobs often appear on company career pages first
 
@@ -85,7 +85,7 @@ If the job board is not optimized for your fit, you want a source that is. The i
 | Alerts you quickly | Early applications get read |
 | Is not paid for by employers to push their listings | Results are ranked for you |
 
-That is the problem Hunt is built to solve. We monitor company career pages and applicant tracking systems directly, read your resume for level, domain and skills, and show only the jobs you actually fit. We aim to alert you as soon as a new matching job is listed. Because we get jobs from the source, many of them will not be on LinkedIn at all.
+We compare the main options in [the best LinkedIn job search alternatives](/blog/best-linkedin-job-search-alternatives). Hunt is built to solve this problem. We monitor company career pages and applicant tracking systems directly, read your resume for level, domain and skills, and show only the jobs you actually fit. We aim to alert you as soon as a new matching job is listed. Because we get jobs from the source, many of them will not be on LinkedIn at all.
 
 ## How to get more out of LinkedIn anyway
 

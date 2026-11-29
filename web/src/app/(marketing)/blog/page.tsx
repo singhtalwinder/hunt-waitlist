@@ -36,7 +36,8 @@ function PostMeta({ post }: { post: Post }) {
 
 export default function BlogIndex() {
   const posts = getAllPosts()
-  const [featured, ...rest] = posts
+  const featured = posts.find((p) => p.featured) ?? posts[0]
+  const rest = posts.filter((p) => p !== featured)
 
   return (
     <main>

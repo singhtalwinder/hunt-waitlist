@@ -6,9 +6,10 @@ tldr: Silence almost never means your resume was "rejected by a robot". The usua
 category: Job search
 date: 2026-11-29
 order: 1
+featured: true
 keywords: why am I not hearing back from job applications, no response to job applications, job applications ignored, why do companies not respond to applications
 tags: job applications, no response, ghosting, job search
-related: how-to-spot-ghost-jobs, how-early-should-you-apply-to-a-job, does-applying-to-more-jobs-help
+related: how-to-spot-ghost-jobs, how-early-should-you-apply-to-a-job, how-to-follow-up-on-a-job-application
 ctaHeading: Apply early, and only where you fit
 ctaText: Hunt matches you to jobs you genuinely fit and aims to alert you as soon as a new one is listed on a company's own career page, which is when your odds are best.
 ---
@@ -84,7 +85,7 @@ Even with a good fit and good timing, some applications get no reply. Recruiters
 
 ## How long should you wait before assuming no?
 
-There is no universal rule, but a practical one: if you have heard nothing after two to three weeks, assume it is a no and move on. A short, polite follow-up to a recruiter or hiring manager after about a week is fine, but do not stall your search waiting.
+There is no universal rule, but a practical one: if you have heard nothing after two to three weeks, assume it is a no and move on. A short, polite follow-up to a recruiter or hiring manager after about a week is fine (we have [follow-up templates](/blog/how-to-follow-up-on-a-job-application)), but do not stall your search waiting. Hiring is also slow for reasons that have nothing to do with you; see [why hiring takes so long](/blog/why-does-hiring-take-so-long).
 
 > **Tip:** Track each application with the date you applied, the date the job was posted, and how many roles you applied to at that company. After 15 or 20 applications, patterns show up fast, usually "too late" or "weak fit".
 

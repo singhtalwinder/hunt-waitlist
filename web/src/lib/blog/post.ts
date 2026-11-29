@@ -30,6 +30,8 @@ export interface Post {
   related: string[]
   /** Tie-breaker for posts with the same date; lower comes first. */
   order: number
+  /** Pinned to the top of the blog index. */
+  featured: boolean
   blocks: Block[]
   toc: TocItem[]
   faq: FaqItem[]
@@ -73,6 +75,7 @@ export function parsePost(slug: string, source: string): Post {
       data.ctaText ||
       'Upload your resume and Hunt matches you to jobs you actually fit, straight from company career pages, many of them not on LinkedIn.',
     related: list(data.related),
+    featured: data.featured === 'true',
     order: Number.isFinite(Number(data.order)) && data.order ? Number(data.order) : 999,
     blocks,
     toc: tableOfContents(blocks),

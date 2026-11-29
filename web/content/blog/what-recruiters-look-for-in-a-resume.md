@@ -75,6 +75,8 @@ We have a full walkthrough in [how to check job fit before you apply](/blog/how-
 
 [[cta]]
 
+Once you know what recruiters want, [tailoring your resume to a job description](/blog/how-to-tailor-your-resume-to-a-job-description) is a 15-minute job.
+
 ## What to put on your resume instead of gimmicks
 
 You are not trying to impress. You are trying to make the match easy to see:
