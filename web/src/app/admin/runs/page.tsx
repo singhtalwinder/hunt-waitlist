@@ -23,7 +23,7 @@ export default async function RunsPage({ searchParams }: PageProps<'/admin/runs'
     <>
       <PageHeader
         title="Runs"
-        description="The latest 200 scrape runs. Dry runs count jobs found but never save them — those companies stay at 0 jobs until a real scrape."
+        description="The latest 200 scrape runs. Dry runs count jobs found but never save them. Those companies stay at 0 jobs until a real scrape."
       >
         <LiveRefresh />
       </PageHeader>

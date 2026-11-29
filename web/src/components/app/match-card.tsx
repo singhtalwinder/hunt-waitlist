@@ -42,8 +42,8 @@ export function MatchCard({ match }: { match: MatchCardData }) {
   const { job } = match
   const strong = match.verdict === 'strong'
   return (
-    <article className={cn('rounded-2xl border bg-white p-6 transition-opacity', pending && 'opacity-60', strong ? 'border-gray-200' : 'border-gray-200/70')}>
-      <div className="flex items-start gap-4">
+    <article className={cn('rounded-2xl border bg-white p-4 transition-opacity sm:p-6', pending && 'opacity-60', strong ? 'border-gray-200' : 'border-gray-200/70')}>
+      <div className="flex items-start gap-3 sm:gap-4">
         <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-gray-50 font-hunt text-lg font-bold text-gray-500">
           {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
         </div>

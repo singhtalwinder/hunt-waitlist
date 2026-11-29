@@ -191,7 +191,8 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
           </h1>
           
           <p className="text-lg md:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed mb-8">
-            Hunt tells you which jobs are worth your time — and which ones aren't.
+            Hunt tells you which jobs are worth your time, and which ones aren't.
+            {' '}
             <br className="hidden md:block" />
             No keyword spam. No spray‑and‑pray. Just a short list of roles where you genuinely fit.
           </p>
@@ -270,6 +271,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
         <div className="max-w-3xl mx-auto px-6 md:px-12 text-center">
           <p className="text-xl md:text-2xl text-gray-700 leading-relaxed mb-4">
             Most job seekers don't fail because they're unqualified.
+            {' '}
             <br className="hidden md:block" />
             <span className="font-semibold text-black">They fail because they apply to the wrong jobs.</span>
           </p>
@@ -290,9 +292,9 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
 
           <div className="max-w-lg mx-auto space-y-4 mb-8">
             {/* Match 1 */}
-            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
+            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
                   <Image src="/spotify.png" width={28} height={28} alt="Spotify" className="object-contain" />
                 </div>
                 <div>
@@ -300,16 +302,16 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   <div className="text-sm text-gray-500">Spotify</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Check className="w-4 h-4 text-green-600" strokeWidth={3} />
                 <span className="text-green-700 font-bold">95% Match</span>
               </div>
             </div>
 
             {/* Match 2 */}
-            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
+            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
                   <Image src="/dropboxlogo.png" width={28} height={28} alt="Dropbox" className="object-contain" />
                 </div>
                 <div>
@@ -317,16 +319,16 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   <div className="text-sm text-gray-500">Dropbox</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Check className="w-4 h-4 text-green-600" strokeWidth={3} />
                 <span className="text-green-700 font-bold">92% Match</span>
               </div>
             </div>
 
             {/* Match 3 */}
-            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
+            <div className="bg-white p-4 rounded-xl border border-green-200 shadow-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">
                   <Image src="/databrickslogo.png" width={28} height={28} alt="Databricks" className="object-contain" />
                 </div>
                 <div>
@@ -334,7 +336,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   <div className="text-sm text-gray-500">Databricks</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Check className="w-4 h-4 text-green-600" strokeWidth={3} />
                 <span className="text-green-700 font-bold">94% Match</span>
               </div>
@@ -541,7 +543,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   We Find Jobs First
                 </h3>
                 <p className="text-gray-600 leading-relaxed">
-                  We monitor thousands of company career pages and ATS systems every day — not LinkedIn or Indeed.
+                  We monitor thousands of company career pages and ATS systems every day, not LinkedIn or Indeed.
                 </p>
               </div>
             </div>
@@ -587,7 +589,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   <ArrowRight className="w-5 h-5 text-gray-400 mx-auto rotate-90 my-2" />
                   <div className="bg-green-50 rounded-xl p-4 border border-green-200">
                     <div className="text-xs text-green-700 mb-1">Hunt understands:</div>
-                    <div className="font-medium text-green-800">Logistics & Scaling — not "Operations at a bank"</div>
+                    <div className="font-medium text-green-800">Logistics & Scaling, not "Operations at a bank"</div>
                   </div>
                   <p className="text-center text-sm text-gray-500 mt-4">
                     Hunt knows the difference.
@@ -617,7 +619,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
                   <p className="text-center text-sm text-gray-600 mt-4 font-medium">
                     If there are no good fits, we tell you.
                     <br />
-                    <span className="text-primary">That's a feature — not a bug.</span>
+                    <span className="text-primary">That's a feature, not a bug.</span>
                   </p>
                 </div>
               </div>
@@ -733,7 +735,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
               </li>
             </ul>
             <p className="text-gray-600">
-              If you're early‑career or just exploring, you can still use Hunt —
+              If you're early‑career or just exploring, you can still use Hunt,
               <br />
               but our real strength is <span className="font-semibold text-black">precision over volume</span>.
             </p>
@@ -748,7 +750,7 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
             Why We Built Hunt
           </h2>
           <p className="text-lg text-gray-600 mb-8 leading-relaxed">
-            We built Hunt because job search became a numbers game —
+            We built Hunt because job search became a numbers game,
             <br />
             and candidates are losing.
           </p>
@@ -895,7 +897,7 @@ const faqs = [
   },
   {
     question: "Do you guarantee interviews?",
-    answer: "No — but we dramatically reduce wasted applications and false hope."
+    answer: "No, but we dramatically reduce wasted applications and false hope."
   }
 ]
 

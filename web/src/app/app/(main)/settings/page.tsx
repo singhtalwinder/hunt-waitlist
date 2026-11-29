@@ -15,7 +15,7 @@ const BILLING_NOTICE: Record<string, string> = {
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
       <h2 className="mb-4 font-hunt text-lg font-bold text-black">{title}</h2>
       {children}
     </section>
@@ -35,11 +35,11 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-hunt text-3xl font-bold text-black">Settings</h1>
+      <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">Settings</h1>
       {notice && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
 
       <Card title="Email">
-        <div className="flex items-start justify-between gap-6">
+        <div className="flex items-start justify-between gap-4 sm:gap-6">
           <div>
             <p className="font-medium text-gray-900">Weekly matches</p>
             <p className="mt-1 text-sm text-gray-500">Every Monday: the new roles we think you&apos;d genuinely get. If nothing fits, we say so.</p>
@@ -52,7 +52,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
         {!billingEnabled() ? (
           <p className="text-sm text-gray-600">Hunt is free while we&apos;re in early access. Every feature is included.</p>
         ) : full ? (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900">Hunt Pro</p>
               <p className="mt-1 text-sm text-gray-500">
@@ -67,7 +67,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
             )}
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-medium text-gray-900">Free</p>
               <p className="mt-1 text-sm text-gray-500">Your top {FREE_MATCH_LIMIT} matches each week. Upgrade to see every match with full explanations.</p>

@@ -38,7 +38,7 @@ const workplaceOptions = toOptions(WORKPLACE_PREFS, { remote: 'Remote', hybrid: 
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
       <h2 className="font-hunt text-lg font-bold text-black">{title}</h2>
       {hint && <p className="mt-1 text-sm text-gray-500">{hint}</p>}
       <div className="mt-5 space-y-5">{children}</div>
@@ -90,7 +90,7 @@ export function ProfileForm({ initial, mode, fromResume = false }: { initial: Sa
   return (
     <form onSubmit={submit} className="space-y-6">
       <Section title="About you" hint={mode === 'onboarding' && fromResume ? "Here's what we took from your resume. Fix anything we got wrong." : undefined}>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Name">
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" />
           </Field>
@@ -104,7 +104,7 @@ export function ProfileForm({ initial, mode, fromResume = false }: { initial: Sa
         <Field label="Summary" hint="What you're best at, in a few sentences. This is what we match on.">
           <textarea rows={3} className={textarea} value={profile.summary} onChange={(e) => setP('summary', e.target.value)} />
         </Field>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Current level">
             <select
               className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
@@ -166,7 +166,7 @@ export function ProfileForm({ initial, mode, fromResume = false }: { initial: Sa
               value={prefs.salaryCurrency ?? ''}
               onChange={(e) => setPref('salaryCurrency', (e.target.value || null) as typeof prefs.salaryCurrency)}
             >
-              <option value="">—</option>
+              <option value="">Select</option>
               <option value="USD">USD</option>
               <option value="GBP">GBP</option>
               <option value="EUR">EUR</option>

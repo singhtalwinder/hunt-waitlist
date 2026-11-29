@@ -10,17 +10,17 @@ const LINKS = [
   { href: '/app/settings', label: 'Settings' },
 ]
 
-export function AppNav() {
+export function AppNav({ className }: { className?: string }) {
   const path = usePathname()
   if (path.startsWith('/app/onboarding')) return null
   return (
-    <nav className="flex gap-1 text-sm">
+    <nav className={cn('-mx-1 flex gap-1 overflow-x-auto px-1 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       {LINKS.map(({ href, label }) => (
         <Link
           key={href}
           href={href}
           className={cn(
-            'rounded-full px-3.5 py-1.5 transition-colors',
+            'whitespace-nowrap rounded-full px-3.5 py-1.5 transition-colors',
             path.startsWith(href) ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100',
           )}
         >

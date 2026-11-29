@@ -46,7 +46,7 @@ export function ResumeUpload({ userId, compact = false }: { userId: string; comp
           setDragging(false)
           pick(e.dataTransfer.files[0])
         }}
-        className={`rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+        className={`rounded-2xl border-2 border-dashed p-5 text-center sm:p-8 transition-colors ${
           dragging ? 'border-primary bg-orange-50' : file ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-gray-50 hover:border-gray-300'
         }`}
       >

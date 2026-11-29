@@ -103,7 +103,7 @@ export const healthDigest = schedules.task({
       : '<p style="color:#dc2626">No scrape runs in the last 24 hours.</p>'
     const brokenList = broken?.length
       ? `<h3 style="font-size:14px;margin:0 0 6px;">Needs attention</h3><ul style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.7;">${broken
-          .map((c) => `<li><a href="${siteUrl()}/admin/companies/${c.id}" style="color:#111;">${escapeHtml(c.name)}</a> — ${c.health}, ${c.consecutive_failures} failures in a row</li>`)
+          .map((c) => `<li><a href="${siteUrl()}/admin/companies/${c.id}" style="color:#111;">${escapeHtml(c.name)}</a>: ${c.health}, ${c.consecutive_failures} failures in a row</li>`)
           .join('')}</ul>`
       : ''
 

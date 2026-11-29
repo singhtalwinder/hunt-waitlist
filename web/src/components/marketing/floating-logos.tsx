@@ -13,25 +13,45 @@ export const FALLBACK_HERO_LOGOS: FloatingLogo[] = [
   { name: 'Dropbox', logo: '/dropboxlogo.png' },
 ]
 
-/**
- * Fixed slots in the side gutters of the hero, alternating left / right. `x` is the distance from the nearest
- * edge, `y` is the top offset (both %). `dx`/`dy`/`rot` are the drift amplitude, `dur`/`delay` the timing, so no two
- * logos move in step.
- */
-const SLOTS = [
-  { side: 'left', x: 4, y: 8, dx: 14, dy: -18, rot: -5, dur: 7.5, delay: 0 },
-  { side: 'right', x: 5, y: 12, dx: -12, dy: 16, rot: 6, dur: 8.5, delay: -2 },
-  { side: 'left', x: 12, y: 34, dx: -10, dy: 20, rot: 4, dur: 9, delay: -4 },
-  { side: 'right', x: 11, y: 38, dx: 14, dy: -14, rot: -4, dur: 7, delay: -1 },
-  { side: 'left', x: 3, y: 60, dx: 16, dy: 12, rot: 5, dur: 8, delay: -3 },
-  { side: 'right', x: 4, y: 64, dx: -14, dy: -18, rot: -6, dur: 9.5, delay: -5 },
-  { side: 'left', x: 13, y: 82, dx: 10, dy: -16, rot: -4, dur: 7.8, delay: -6 },
-  { side: 'right', x: 12, y: 84, dx: -16, dy: 12, rot: 5, dur: 8.2, delay: -2.5 },
-  { side: 'left', x: 9, y: 21, dx: -12, dy: 14, rot: 5, dur: 8.8, delay: -1.5 },
-  { side: 'right', x: 9, y: 25, dx: 12, dy: 18, rot: -5, dur: 7.4, delay: -4.5 },
-  { side: 'left', x: 8, y: 71, dx: 14, dy: -14, rot: -6, dur: 9.2, delay: -3.5 },
-  { side: 'right', x: 3, y: 40, dx: -10, dy: -16, rot: 4, dur: 8.4, delay: -5.5 },
+/** Motion per logo (drift distance in px, tilt in degrees, loop seconds, start offset), so no two move in step. */
+const MOTION = [
+  { dx: 12, dy: -10, rot: -5, dur: 7.5, delay: 0 },
+  { dx: -10, dy: 12, rot: 6, dur: 8.5, delay: -2 },
+  { dx: -10, dy: 11, rot: 4, dur: 9, delay: -4 },
+  { dx: 12, dy: -11, rot: -4, dur: 7, delay: -1 },
+  { dx: 12, dy: 10, rot: 5, dur: 8, delay: -3 },
+  { dx: -12, dy: -10, rot: -6, dur: 9.5, delay: -5 },
+  { dx: 10, dy: -12, rot: -4, dur: 7.8, delay: -6 },
+  { dx: -12, dy: 10, rot: 5, dur: 8.2, delay: -2.5 },
+  { dx: -10, dy: 12, rot: 5, dur: 8.8, delay: -1.5 },
+  { dx: 10, dy: 11, rot: -5, dur: 7.4, delay: -4.5 },
+  { dx: 12, dy: -10, rot: -6, dur: 9.2, delay: -3.5 },
+  { dx: -10, dy: -12, rot: 4, dur: 8.4, delay: -5.5 },
 ] as const
+
+/** Even vertical step (% of hero height) between logos on one side. */
+const STEP = 15
+/** Distance (%) from the screen edge: columns zigzag between outer and inner for an even, relaxed rhythm. */
+const OUTER = 4
+const INNER = 10
+
+/**
+ * Fixed slots in the side gutters of the hero, interleaving left and right. Each side is evenly spaced top to
+ * bottom and zigzags between an outer and inner column; the right side is shifted down by half a step and starts
+ * on the opposite column, so the two sides mirror each other without lining up row for row.
+ */
+const SLOTS = MOTION.map((m, i) => {
+  const side = i % 2 === 0 ? 'left' : 'right'
+  const n = Math.floor(i / 2)
+  const flip = side === 'left' ? 0 : 1
+  return {
+    side,
+    x: (n + flip) % 2 === 0 ? OUTER : INNER,
+    y: 5 + n * STEP + (side === 'right' ? STEP / 2 - 1 : 0),
+    ...m,
+  } as const
+})
+
 
 /**
  * Company logos drifting around the hero. Every logo sits on the same fixed-size rounded tile, so differently shaped

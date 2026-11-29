@@ -72,7 +72,7 @@ export default function BlogIndex() {
             </Link>
           )}
 
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {rest.map((post) => (
               <Link
                 key={post.slug}

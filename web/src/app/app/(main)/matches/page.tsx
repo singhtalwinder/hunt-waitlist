@@ -102,7 +102,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-hunt text-3xl font-bold text-black">{params.welcome ? "You're in." : 'Your matches'}</h1>
+          <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{params.welcome ? "You're in." : 'Your matches'}</h1>
           <p className="mt-1 text-gray-600">
             {tab === 'new'
               ? prefs.strictness === 'strict'
@@ -111,12 +111,12 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
               : TABS.find((t) => t.id === tab)?.label}
           </p>
         </div>
-        <nav className="flex gap-1 rounded-full bg-gray-100 p-1 text-sm">
+        <nav className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TABS.map((t) => (
             <Link
               key={t.id}
               href={t.id === 'new' ? '/app/matches' : `/app/matches?tab=${t.id}`}
-              className={cn('rounded-full px-3.5 py-1.5 transition-colors', tab === t.id ? 'bg-white font-medium text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900')}
+              className={cn('whitespace-nowrap rounded-full px-3 py-1.5 transition-colors sm:px-3.5', tab === t.id ? 'bg-white font-medium text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900')}
             >
               {t.label}
               {(t.id === 'saved' || t.id === 'applied') && count(t.id) > 0 && <span className="ml-1 text-gray-400">{count(t.id)}</span>}
@@ -126,7 +126,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
       </div>
 
       {stillMatching ? (
-        <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center">
+        <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
           <RefreshPoller />
           <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-orange-100 border-t-primary" />
           <h2 className="font-hunt text-xl font-bold">Finding your first matches…</h2>
@@ -150,7 +150,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center">
+        <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
           <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
           <p className="mx-auto mt-2 max-w-md text-gray-600">
             {tab === 'new' ? (

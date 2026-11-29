@@ -47,7 +47,7 @@ export function DeleteAccount() {
       <p className="text-sm text-red-800">
         This permanently deletes your profile, resume, matches and subscription. Type <strong>delete</strong> to confirm.
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input value={text} onChange={(e) => setText(e.target.value)} className="max-w-40 bg-white" autoFocus />
         <Button
           variant="destructive"

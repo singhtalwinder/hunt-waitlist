@@ -27,13 +27,13 @@ export const DIRECTIONS = [
   { id: 'similar', label: "A role similar to what I've done before" },
   { id: 'more-scope', label: 'More scope or responsibility than my last role' },
   { id: 'different', label: 'Something meaningfully different' },
-  { id: 'open', label: "I'm open — I want to see what fits" },
+  { id: 'open', label: "I'm open, I want to see what fits" },
 ] as const
 
 export const STRICTNESS = [
   { id: 'strict', label: "Only roles I'm clearly qualified for" },
   { id: 'mostly-strong', label: 'Mostly strong matches, with a few stretch roles' },
-  { id: 'wide', label: "Cast a wider net — I'll decide" },
+  { id: 'wide', label: "Cast a wider net, I'll decide" },
 ] as const
 
 export const STRENGTHS = [

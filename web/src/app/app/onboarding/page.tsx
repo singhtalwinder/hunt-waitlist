@@ -39,5 +39,5 @@ export default async function OnboardingPage() {
     )
   }
 
-  return <main className="mx-auto max-w-2xl px-5 py-12">{content}</main>
+  return <main className="mx-auto max-w-2xl px-4 py-8 sm:px-5 sm:py-12">{content}</main>
 }

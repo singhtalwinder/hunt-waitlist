@@ -20,7 +20,7 @@ const TONES: Record<string, string> = {
 }
 
 export function Pill({ value, className }: { value: string | null | undefined; className?: string }) {
-  if (!value) return <span className="text-slate-400">—</span>
+  if (!value) return <span className="text-slate-400">-</span>
   return (
     <span
       className={cn(
@@ -35,7 +35,7 @@ export function Pill({ value, className }: { value: string | null | undefined; c
 }
 
 export function ago(value: string | null | undefined): string {
-  if (!value) return '—'
+  if (!value) return '-'
   const diff = Date.now() - new Date(value).getTime()
   const future = diff < 0
   const s = Math.abs(diff) / 1000

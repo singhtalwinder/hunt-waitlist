@@ -83,7 +83,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </ol>
         </nav>
 
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,44rem)_minmax(0,1fr)] lg:gap-16">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,44rem)_minmax(0,1fr)] lg:gap-16">
           <article>
             <header className="mb-8">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary">{post.category}</p>
@@ -167,7 +167,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             <h2 id="related-heading" className="font-hunt mb-6 text-2xl font-bold text-black">
               Keep reading
             </h2>
-            <div className="grid gap-6 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {related.map((p) => (
                 <Link
                   key={p.slug}

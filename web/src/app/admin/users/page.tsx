@@ -27,7 +27,7 @@ export default async function UsersPage() {
           return (
             <tr key={p.id}>
               <Td>
-                <div className="font-medium">{p.full_name || '—'}</div>
+                <div className="font-medium">{p.full_name || '-'}</div>
                 <div className="text-xs text-slate-500">{p.email}</div>
               </Td>
               <Td>{c?.onboarding_completed_at ? <span className="text-emerald-700">done</span> : <span className="text-slate-400">not yet</span>}</Td>

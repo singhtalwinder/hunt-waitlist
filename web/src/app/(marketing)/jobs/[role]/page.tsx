@@ -154,15 +154,15 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
                   ? { label: 'Typical posted pay', value: `${formatUsd(stats.salary.min)}\u2013${formatUsd(stats.salary.max)}`, hint: `USD, median of ${stats.salary.sample} roles` }
                   : { label: 'Remote', value: stats.remotePercent === null ? 'n/a' : `${stats.remotePercent}%`, hint: 'of roles that state it' },
               ].map((c) => (
-                <div key={c.label} className="flex flex-col gap-1 rounded-2xl border border-gray-200 bg-white px-5 py-5">
+                <div key={c.label} className="flex min-w-0 flex-col gap-1 rounded-2xl border border-gray-200 bg-white px-4 py-5 sm:px-5">
                   <dt className="text-sm text-gray-500">{c.label}</dt>
-                  <dd className="font-hunt whitespace-nowrap text-2xl font-bold leading-tight text-black sm:text-3xl">{c.value}</dd>
+                  <dd className="font-hunt text-2xl font-bold leading-tight text-black sm:whitespace-nowrap sm:text-3xl">{c.value}</dd>
                   <dd className="text-xs text-gray-400">{c.hint}</dd>
                 </div>
               ))}
             </dl>
 
-            <div className="mb-6 grid gap-6 md:grid-cols-2 md:auto-rows-fr">
+            <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2 md:auto-rows-fr">
               {stats.topCompanies.length > 0 && (
                 <StatCard title="Most popular companies" subtitle={`Well-known employers hiring ${guide.name.toLowerCase()}`}>
                   <ul className="flex flex-1 flex-col justify-between gap-2">
@@ -245,7 +245,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
             {guide.sameTitle.heading}
           </h2>
           <p className="mb-6 text-lg leading-8 text-gray-700">{guide.sameTitle.intro}</p>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {guide.sameTitle.items.map((item) => (
               <div key={item.label} className="rounded-2xl border border-orange-200 bg-orange-50/60 p-5">
                 <h3 className="font-hunt mb-2 text-lg font-bold text-black">{item.label}</h3>
@@ -262,7 +262,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
           </p>
         </section>
 
-        <section aria-labelledby="fit" className="mb-14 grid gap-8 md:grid-cols-2">
+        <section aria-labelledby="fit" className="mb-14 grid grid-cols-1 gap-8 md:grid-cols-2">
           <div>
             <h2 id="fit" className="font-hunt mb-4 text-2xl font-bold text-black">
               You&apos;re likely a fit if
@@ -332,7 +332,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
             <h2 id="guides" className="font-hunt mb-5 text-2xl font-bold text-black">
               Guides for your search
             </h2>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {related.map((p) => (
                 <Link
                   key={p.slug}
