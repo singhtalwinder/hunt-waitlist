@@ -35,12 +35,12 @@ Before using these templates, make sure to set your Site URL in **Authentication
             <td style="padding: 32px;">
               <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #111827; text-align: center;">Confirm your email</h1>
               <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #4b5563; text-align: center;">
-                Click the button below to confirm your email and start using Hunt.
+                Enter this 6-digit code in Hunt to confirm your email. It expires in 1 hour.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="center">
-                    <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email" style="display: inline-block; padding: 14px 32px; background-color: #FF4500; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 9999px;">Confirm Email</a>
+                    <div style="display: inline-block; padding: 16px 28px; background-color: #f3f4f6; border-radius: 10px; font-size: 32px; font-weight: 700; letter-spacing: 10px; color: #111827;">{{ .Token }}</div>
                   </td>
                 </tr>
               </table>
@@ -93,12 +93,12 @@ Before using these templates, make sure to set your Site URL in **Authentication
             <td style="padding: 32px;">
               <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #111827; text-align: center;">Reset your password</h1>
               <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 24px; color: #4b5563; text-align: center;">
-                Click the button below to set a new password for your Hunt account.
+                Enter this 6-digit code in Hunt to reset your password. It expires in 1 hour.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="center">
-                    <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password" style="display: inline-block; padding: 14px 32px; background-color: #FF4500; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 9999px;">Reset Password</a>
+                    <div style="display: inline-block; padding: 16px 28px; background-color: #f3f4f6; border-radius: 10px; font-size: 32px; font-weight: 700; letter-spacing: 10px; color: #111827;">{{ .Token }}</div>
                   </td>
                 </tr>
               </table>

@@ -9,10 +9,6 @@ import { Label } from '@/components/ui/label'
 
 type Step = 'form' | 'verify'
 
-function emailRedirectTo() {
-  return `${window.location.origin}/auth/callback?next=/app`
-}
-
 export function SignupForm() {
   const [step, setStep] = useState<Step>('form')
   const [email, setEmail] = useState('')
@@ -45,7 +41,7 @@ export function SignupForm() {
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: emailRedirectTo(),
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=/app`,
       },
     })
 
@@ -79,7 +75,7 @@ export function SignupForm() {
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: emailRedirectTo() },
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/app` },
     })
     if (error) setError(error.message)
     setIsLoading(false)

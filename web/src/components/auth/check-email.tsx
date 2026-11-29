@@ -11,17 +11,14 @@ export function CheckEmail({
   onResend,
   isLoading,
   error,
-  action = 'a confirmation link',
 }: {
   email: string
   onVerifyCode: (code: string) => Promise<void>
   onResend: () => Promise<void>
   isLoading: boolean
   error: string | null
-  action?: string
 }) {
   const [otp, setOtp] = useState('')
-  const [showCode, setShowCode] = useState(false)
 
   return (
     <div>
@@ -38,52 +35,44 @@ export function CheckEmail({
         </div>
         <h2 className="mb-2 text-xl font-semibold">Check your email</h2>
         <p className="text-sm text-muted-foreground">
-          We sent {action} to <strong>{email}</strong>. Open it to continue.
+          Enter the 6-digit code we sent to <strong>{email}</strong>
         </p>
       </div>
 
-      {error && <div className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
-
-      <div className="space-y-3 text-center">
-        <button type="button" onClick={() => void onResend()} disabled={isLoading} className="text-sm text-muted-foreground hover:text-primary">
-          Didn&apos;t get it? Resend email
-        </button>
-        <div>
-          <button type="button" onClick={() => setShowCode((v) => !v)} className="text-sm text-muted-foreground hover:text-primary">
-            {showCode ? 'Hide code' : 'I have a code instead'}
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void onVerifyCode(otp)
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="otp">Verification code</Label>
+          <Input
+            id="otp"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            maxLength={6}
+            placeholder="000000"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            required
+            disabled={isLoading}
+            className="text-center text-2xl tracking-[0.4em]"
+          />
+        </div>
+        {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+        <Button type="submit" className="w-full" disabled={isLoading || otp.length !== 6}>
+          {isLoading ? 'Verifying...' : 'Verify'}
+        </Button>
+        <div className="text-center">
+          <button type="button" onClick={() => void onResend()} disabled={isLoading} className="text-sm text-muted-foreground hover:text-primary">
+            Didn&apos;t get a code? Resend
           </button>
         </div>
-      </div>
-
-      {showCode && (
-        <form
-          className="mt-6 space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void onVerifyCode(otp)
-          }}
-        >
-          <div className="space-y-2">
-            <Label htmlFor="otp">Verification code</Label>
-            <Input
-              id="otp"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={8}
-              placeholder="6-digit code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              required
-              disabled={isLoading}
-              className="text-center text-2xl tracking-widest"
-            />
-          </div>
-          <Button type="submit" className="w-full" disabled={isLoading || otp.length < 6}>
-            {isLoading ? 'Verifying...' : 'Verify'}
-          </Button>
-        </form>
-      )}
+      </form>
     </div>
   )
 }
