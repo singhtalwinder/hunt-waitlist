@@ -36,12 +36,14 @@ export interface RoleStats {
   newestAt: string
   /** Share of roles with a known workplace that are remote, 0 to 100. */
   remotePercent: number | null
-  topSkills: { name: string; percent: number }[]
+  topSkills: { name: string; percent: number; count: number }[]
   topCompanies: TopCompany[]
   /** Top countries for the legend. */
   topCountries: (Share & { code: string })[]
   /** Share of roles (0 to 100) for every country, to shade the map. */
   countryPercents: Record<string, number>
+  /** Number of roles for every country. */
+  countryCounts: Record<string, number>
   /** Only roles that state a seniority; null when too few to be meaningful. */
   seniority: Share[] | null
   /** Typical posted USD base range; null when too few roles disclose pay. */
@@ -146,12 +148,13 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
     const topSkills = [...skillCounts.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
-      .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100) }))
+      .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100), count: n }))
       .filter((s) => s.percent >= 2)
 
     const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, code: s.label, label: countryName(s.label) }))
     const countryCounts = new Map<string, number>()
     for (const c of countries) countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1)
+    const countryCountsObj = Object.fromEntries(countryCounts)
     const countryPercents = Object.fromEntries([...countryCounts].map(([code, n]) => [code, (n / (countries.length || 1)) * 100]))
 
     const seniority =
@@ -219,6 +222,7 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
       topCompanies,
       topCountries: countries.length >= MIN_SAMPLE ? topCountries : [],
       countryPercents: countries.length >= MIN_SAMPLE ? countryPercents : {},
+      countryCounts: countries.length >= MIN_SAMPLE ? countryCountsObj : {},
       seniority,
       salary,
       recent,

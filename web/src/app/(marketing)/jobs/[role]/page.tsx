@@ -8,7 +8,8 @@ import { ROLE_GUIDES, getRoleGuide } from '@/lib/roles/content'
 import { formatCount, formatUsd, getRoleStats, summarize } from '@/lib/roles/stats'
 import { CompanyLogo } from '@/components/marketing/company-logo'
 import { RelativeTime } from '@/components/marketing/relative-time'
-import { BarList, ColumnChart, StatCard, WorldMap } from '@/components/marketing/role-charts'
+import { BarList, ColumnChart, WorldMap } from '@/components/marketing/role-charts'
+import { StatCard } from '@/components/marketing/stat-card'
 import { siteUrl } from '@/lib/env'
 
 // Live numbers refresh every six hours.
@@ -166,7 +167,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
                 <StatCard title="Most popular companies" subtitle={`Well-known employers hiring ${guide.name.toLowerCase()}`}>
                   <ul className="flex flex-1 flex-col justify-between gap-2">
                     {stats.topCompanies.map((c) => (
-                      <li key={c.domain} className="flex items-center gap-3">
+                      <li key={c.domain} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-orange-50">
                         <CompanyLogo name={c.name} src={c.logo} size={36} />
                         <span className="flex-1 truncate font-medium text-gray-900">{c.name}</span>
                         <span className="text-sm tabular-nums text-gray-500">{formatCount(c.openRoles)} open</span>
@@ -177,7 +178,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
               )}
               {stats.topCountries.length > 0 && (
                 <StatCard title="Where the jobs are" subtitle="Share of open roles by country">
-                  <WorldMap percents={stats.countryPercents} top={stats.topCountries} />
+                  <WorldMap percents={stats.countryPercents} counts={stats.countryCounts} top={stats.topCountries} />
                 </StatCard>
               )}
               {stats.seniority && (
@@ -187,25 +188,16 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
               )}
               {stats.topSkills.length > 0 && (
                 <StatCard title="Most requested skills" subtitle={`Share of open ${guide.name.toLowerCase()} roles that mention each`}>
-                  <BarList items={stats.topSkills.map((sk) => ({ label: sk.name, percent: sk.percent }))} />
+                  <BarList items={stats.topSkills.map((sk) => ({ label: sk.name, percent: sk.percent, count: sk.count }))} />
                 </StatCard>
               )}
             </div>
 
             {stats.recent.length > 0 && (
               <section aria-labelledby="recent-heading" className="rounded-2xl border border-gray-200 bg-white p-6">
-                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 id="recent-heading" className="font-hunt text-lg font-bold text-black">
-                    Recently listed
-                  </h3>
-                  <p className="text-sm text-gray-500">
-                    A sample.{' '}
-                    <Link href={ctaHref(guide.slug, 'live', 'roles')} className="font-medium text-primary underline underline-offset-2">
-                      Upload your resume
-                    </Link>{' '}
-                    to see which ones fit you.
-                  </p>
-                </div>
+                <h3 id="recent-heading" className="font-hunt mb-4 text-lg font-bold text-black">
+                  Recently listed
+                </h3>
                 <ul className="divide-y divide-gray-100">
                   {stats.recent.map((r) => (
                     <li key={`${r.domain}-${r.title}`} className="flex items-center gap-4 py-3">
