@@ -1,0 +1,46 @@
+name: Enrich jobs
+
+on:
+  schedule:
+    # Same cadence as Trigger's enrich-jobs: 1,500 jobs at :05 and :35.
+    - cron: '5,35 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: enrich
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  enrich:
+    name: Classify and embed pending jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+      ENRICH_MAX_MS: '1500000'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Require database credentials
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY repository secrets."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Enrich and embed
+        run: npx tsx scripts/ops.mts enrich
+      - name: Warn if embeddings were skipped
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY == ''
+        run: echo "GOOGLE_GENERATIVE_AI_API_KEY is empty, so jobs were classified but not embedded."

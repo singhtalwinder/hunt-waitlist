@@ -63,6 +63,7 @@ Signup uses an emailed one-time code; see [`web/docs/supabase-email-templates.md
 
 - **Vercel** builds the site from the `web/` root directory.
 - **Trigger.dev** tasks deploy from GitHub Actions on every push to `main` (`.github/workflows/ci.yml`), once the `TRIGGER_ACCESS_TOKEN` secret and `TRIGGER_PROJECT_REF` variable are set in the repository settings. Manual deploy: `cd web && npm run trigger:deploy`.
+- **Enrichment** runs every 30 minutes from `.github/workflows/enrich.yml` (classify + embed pending jobs) until Trigger's `enrich-jobs` schedule is actually deploying. Set `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GOOGLE_GENERATIVE_AI_API_KEY` as repository secrets. Without the Gemini key, jobs are classified but not embedded.
 
 ### Environment variables
 

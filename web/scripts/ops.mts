@@ -1,6 +1,8 @@
 /**
  * One-off operations against the linked database, without waiting for a schedule.
  *   npm run ops -- enrich              enrich (and embed, if AI is configured) every pending job
+ *   ENRICH_MAX_MS=1500000 npm run ops -- enrich
+ *                                      same, but stop after the time budget (used by CI)
  *   npm run ops -- match <email>       re-run matching for one user
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
  */
@@ -16,11 +18,18 @@ const db = createServiceClient()
 const [command, arg] = process.argv.slice(2)
 
 if (command === 'enrich') {
+  const batch = 1500
+  const maxMs = Number(process.env.ENRICH_MAX_MS) || 0
+  const started = Date.now()
   for (;;) {
-    const stats = await enrichPending(db, 1000)
-    const embedded = await embedPending(db, 1000)
+    const stats = await enrichPending(db, batch)
+    const embedded = await embedPending(db, batch)
     console.log(`enriched ${stats.enriched} · described ${stats.described} · failed ${stats.failed} · embedded ${embedded}`)
-    if (stats.enriched + stats.failed === 0) break
+    if (stats.enriched + stats.failed === 0 && embedded === 0) break
+    if (maxMs && Date.now() - started >= maxMs) {
+      console.log(`stopping after ${maxMs}ms with work remaining`)
+      break
+    }
   }
 } else if (command === 'match' && arg) {
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 })
