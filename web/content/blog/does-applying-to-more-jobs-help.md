@@ -44,7 +44,7 @@ Compare that with sending 8 to 12 applications a week, each one:
 - within the first days of the posting,
 - with your most relevant work front and center.
 
-Far fewer applications, more replies, and more energy left for the part that matters: interviews.
+Far fewer applications, more replies, and more energy left for the part that matters: interviews. (And hiring is slow on the other side, so [pipeline beats waiting](/blog/why-does-hiring-take-so-long).)
 
 ## Quantity vs. quality: what each approach costs
 

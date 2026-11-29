@@ -95,11 +95,13 @@ Often, yes. Requirements are wish lists, and strong candidates frequently miss a
 
 There is no magic percentage, and any number you see quoted as a universal rule should be treated with caution. The point is the *shape* of the match, not a score. A yes on the core plus a few honest gaps is a viable application. A scatter of "partly" with no clear center is not.
 
+If your fit scores are fine but replies are still low, check your timing and process with the [job search funnel diagnosis](/blog/job-search-funnel-where-are-you-losing-applications).
+
 ## Make your match obvious once you decide to apply
 
 Passing the fit check is half of it. The other half is making the fit visible fast:
 
-1. Move the most relevant experience to the top.
+1. Move the most relevant experience to the top. Our guide to [tailoring your resume to a job description](/blog/how-to-tailor-your-resume-to-a-job-description) covers the 15-minute method.
 2. Use the job description's words for the things you have genuinely done.
 3. Show scale and results, not just duties.
 4. Mention the bridge if there is a gap: "Built X, which is the closest analogue to Y."

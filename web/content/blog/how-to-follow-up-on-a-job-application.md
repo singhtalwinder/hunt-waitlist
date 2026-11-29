@@ -57,7 +57,7 @@ A good follow-up is short, specific and easy to answer.
 
 - **Two to four sentences.** Respect their time.
 - **Name the role** and when you applied.
-- **Say why you are a fit,** in one concrete line. This is your chance to make the match obvious, as discussed in [what recruiters are really looking for](/blog/what-recruiters-look-for-in-a-resume).
+- **Say why you are a fit,** in one concrete line (the same evidence you used when you [tailored your resume](/blog/how-to-tailor-your-resume-to-a-job-description)). This is your chance to make the match obvious, as discussed in [what recruiters are really looking for](/blog/what-recruiters-look-for-in-a-resume).
 - **Ask one easy question,** such as whether the role is still open or what the timeline looks like.
 - **Do not guilt-trip or demand.** Avoid lines like "I haven't heard back".
 
@@ -88,6 +88,8 @@ A good follow-up is short, specific and easy to answer.
 > Hi [Name], I wanted to follow up on my application for [Role] from [date]. I am still very interested and would be glad to share anything that would help. If the role has been filled or the timeline has changed, I would appreciate knowing so I can plan accordingly. Thank you, [Your name]
 
 [[cta]]
+
+Slow replies are normal, too; see [why hiring takes so long](/blog/why-does-hiring-take-so-long) before you read silence as a no.
 
 ## Mistakes that make follow-ups backfire
 

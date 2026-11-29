@@ -70,7 +70,7 @@ None of these are certain. They are the usual suspects. For the full list on app
 2. **Keep applying.** Do not pause your search for one role. Treat any single opportunity as unconfirmed until there is an offer.
 3. **Prepare for other processes.** If you have interviews elsewhere, you may also be able to mention a timeline to speed up a company that wants you.
 4. **Ask about the process early.** In interviews, ask what the next steps are and when you should expect to hear. It sets expectations.
-5. **Track it.** Note dates so you know when it is time to check in or move on.
+5. **Track it.** Note dates so you know when it is time to check in or move on. A simple [job search funnel sheet](/blog/job-search-funnel-where-are-you-losing-applications) works well.
 
 [[cta]]
 

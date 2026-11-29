@@ -75,6 +75,8 @@ So the most valuable thing you can build is not a better resume. It is a **faste
 
 [[cta]]
 
+We compare every option in [the best LinkedIn job search alternatives](/blog/best-linkedin-job-search-alternatives).
+
 ## Ways to hear about jobs early
 
 You have a few options, from manual to automated:

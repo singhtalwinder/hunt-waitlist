@@ -69,6 +69,8 @@ Plenty of roles are filled through people. If you can find someone on the team, 
 
 [[cta]]
 
+If you want the full comparison of sources, see [the best LinkedIn job search alternatives](/blog/best-linkedin-job-search-alternatives).
+
 ## Method 5: Use a tool that watches career pages for you
 
 The real challenge with every manual method is scale and speed: dozens of companies, new roles at any time, and an early-application window that closes in days. This is the problem Hunt is built around.

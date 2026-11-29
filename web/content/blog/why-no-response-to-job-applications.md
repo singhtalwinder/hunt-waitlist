@@ -14,7 +14,7 @@ ctaHeading: Apply early, and only where you fit
 ctaText: Hunt matches you to jobs you genuinely fit and aims to alert you as soon as a new one is listed on a company's own career page, which is when your odds are best.
 ---
 
-You tailored the cover letter. You hit submit. Then nothing, for days, then weeks. After a dozen of these it is easy to decide your resume is broken or that some filter is blocking you.
+You tailored the cover letter. You hit submit. Then nothing, for days, then weeks. After a dozen of these it is easy to decide your resume is broken or that some filter is blocking you. (If you suspect a robot, read [whether an ATS actually rejects applications](/blog/does-ats-reject-your-resume) first.)
 
 Usually neither is true. When an application goes unanswered, the cause is almost always one of a handful of things, and most of them are about **timing and fit**, not formatting. This guide walks through each one, shows you how to tell which applies to you, and tells you what to change.
 
@@ -87,7 +87,7 @@ Even with a good fit and good timing, some applications get no reply. Recruiters
 
 There is no universal rule, but a practical one: if you have heard nothing after two to three weeks, assume it is a no and move on. A short, polite follow-up to a recruiter or hiring manager after about a week is fine (we have [follow-up templates](/blog/how-to-follow-up-on-a-job-application)), but do not stall your search waiting. Hiring is also slow for reasons that have nothing to do with you; see [why hiring takes so long](/blog/why-does-hiring-take-so-long).
 
-> **Tip:** Track each application with the date you applied, the date the job was posted, and how many roles you applied to at that company. After 15 or 20 applications, patterns show up fast, usually "too late" or "weak fit".
+> **Tip:** Track each application with the date you applied, the date the job was posted, and how many roles you applied to at that company. After 15 or 20 applications, patterns show up fast, usually "too late" or "weak fit". Our [job search funnel guide](/blog/job-search-funnel-where-are-you-losing-applications) shows how to read them.
 
 ## A quick diagnosis checklist
 

@@ -35,7 +35,7 @@ Easy Apply encourages sending the same resume to everything. As we cover in [wha
 
 ### 3. It changes the signal recruiters read
 
-Recruiters know the button is frictionless. An application that took ten seconds says little about intent. A deliberate application on the company's own site, with a tailored resume, at least signals that you chose this role.
+Recruiters know the button is frictionless, and no applicant tracking system "rejects" you for it either; see [what an ATS really does](/blog/does-ats-reject-your-resume). An application that took ten seconds says little about intent. A deliberate application on the company's own site, with a tailored resume, at least signals that you chose this role.
 
 ### 4. It tempts you into volume
 
@@ -77,6 +77,8 @@ If both options exist for the same role, applying on the company's career page i
 6. **Cap yourself.** Decide a weekly number up front so convenience does not drive volume.
 
 [[cta]]
+
+If you are weighing other sources, our [comparison of LinkedIn alternatives](/blog/best-linkedin-job-search-alternatives) is a good next read.
 
 ## A better workflow than clicking Easy Apply all day
 

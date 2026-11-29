@@ -77,7 +77,7 @@ Keep your resume clean and readable, and then put your effort here:
 
 - **Apply early.** The first days after a role opens are when your application is most likely to be read carefully. See [how early you should apply](/blog/how-early-should-you-apply-to-a-job).
 - **Apply where you fit.** Go through the requirements and count what you truly match, using the method in [how to check job fit before you apply](/blog/how-to-check-job-fit-before-applying).
-- **Make the match obvious.** Put the most relevant work first, in the language the job description uses for the same things.
+- **Make the match obvious.** Put the most relevant work first, in the language the job description uses for the same things. Here is [how to tailor your resume](/blog/how-to-tailor-your-resume-to-a-job-description) in 15 minutes.
 - **Do not spray.** Quality of fit is the signal. [Mass applying makes you look like a low-quality applicant](/blog/does-applying-to-more-jobs-help).
 
 [[cta]]

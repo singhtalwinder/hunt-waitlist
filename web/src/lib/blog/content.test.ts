@@ -73,6 +73,11 @@ describe('blog content', () => {
       for (const r of post.related) expect(slugs, `${post.slug} related ${r}`).toContain(r)
     })
 
+    it('is linked to from at least two other posts', () => {
+      const inbound = posts.filter((o) => o.slug !== post.slug && linksIn(o).includes(`/blog/${post.slug}`))
+      expect(inbound.length).toBeGreaterThanOrEqual(2)
+    })
+
     it('links to at least two other posts', () => {
       const internal = new Set(linksIn(post).filter((h) => h.startsWith('/blog/')))
       expect(internal.size).toBeGreaterThanOrEqual(2)

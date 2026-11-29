@@ -30,7 +30,7 @@ Several reasons, and not all of them are cynical:
 - **Compliance and process requirements.** Some roles must be advertised publicly even when the company already has someone in mind, such as an internal candidate. Certain visa and sponsorship processes also require employers to advertise the role.
 - **Evergreen or pipeline postings.** Companies that hire often keep a standing listing open to collect resumes for future openings.
 - **Frozen or cancelled headcount.** Budget changes after the listing goes up, and nobody removes it.
-- **Slow hiring that outlasts the listing.** The role is real, but the process is stuck, or the position has been filled and the listing was never closed.
+- **Slow hiring that outlasts the listing.** The role is real, but the process is stuck, or the position has been filled and the listing was never closed. Slow is normal; see [why hiring takes so long](/blog/why-does-hiring-take-so-long).
 - **Employer branding.** A long list of open roles can make a company look like it is growing.
 - **Agency or aggregator listings.** Recruiting agencies sometimes advertise a role to build a candidate pool before they have a client.
 

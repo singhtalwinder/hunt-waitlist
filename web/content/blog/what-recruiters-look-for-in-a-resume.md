@@ -41,6 +41,8 @@ In that skim they are typically asking:
 
 If those four things line up, you go to the "maybe" pile and a closer read. If not, you do not.
 
+Many people assume software, not a person, makes this call. Mostly it does not; see [does an ATS actually reject your resume](/blog/does-ats-reject-your-resume).
+
 ## Why clever resumes don't work
 
 Creative formats and gimmicks fail for a reason that has nothing to do with taste. A recruiter checking dozens of resumes for the same role is **comparing** them. Comparison works best when information is where they expect it. A resume that makes them hunt for your most recent role, or decode a graphic, makes the comparison harder, and the easy ones win.
