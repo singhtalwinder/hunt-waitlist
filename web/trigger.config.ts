@@ -19,7 +19,7 @@ const SYNCED_ENV = [
 ]
 
 export default defineConfig({
-  project: process.env.TRIGGER_PROJECT_REF ?? 'proj_set_TRIGGER_PROJECT_REF',
+  project: process.env.TRIGGER_PROJECT_REF ?? 'proj_lkhkxtfzbzcyhuuhtgtv',
   runtime: 'node',
   logLevel: 'info',
   dirs: ['./src/trigger'],
