@@ -13,7 +13,7 @@ export default function ForgotPasswordPage() {
         Forgot your password?
       </h1>
       <p className="text-muted-foreground mb-8">
-        Enter your email and we&apos;ll send you a link to reset your password
+        Enter your email and we&apos;ll send a reset link
       </p>
 
       <ForgotPasswordForm />
