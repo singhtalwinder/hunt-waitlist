@@ -47,7 +47,28 @@ export interface LiveOverview {
   recent: LiveRole[]
 }
 
-const DEMO_FAMILIES = ['engineering', 'data', 'ml_ai', 'infrastructure', 'security', 'product', 'design'] as const
+/**
+ * Open roles per guide. These are exact counts over the whole jobs table, so run a few at a time (a burst of a dozen
+ * at once makes the API drop requests) and skip any that fail instead of losing the whole section.
+ */
+async function roleFamilyCounts(db: Db, concurrency = 3) {
+  const out: { slug: string; name: string; count: number }[] = []
+  const queue = [...ROLE_GUIDES]
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      for (let g = queue.shift(); g; g = queue.shift()) {
+        const { count, error } = await db
+          .from('jobs')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'active')
+          .eq('role_family', g.family)
+        if (error) console.error('role count failed', g.slug, error.message)
+        else out.push({ slug: g.slug, name: g.name, count: count ?? 0 })
+      }
+    }),
+  )
+  return out
+}
 
 /** Live numbers for the landing page. Returns null if the database is unreachable so the page still renders. */
 export async function getLiveOverview(): Promise<LiveOverview | null> {
@@ -59,17 +80,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
       db.from('companies').select('id', { count: 'exact', head: true }).gt('active_job_count', 0),
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active').gte('posted_at', since),
-      Promise.all(
-        ROLE_GUIDES.map(async (g) => {
-          const { count, error } = await db
-            .from('jobs')
-            .select('id', { count: 'exact', head: true })
-            .eq('status', 'active')
-            .eq('role_family', g.family)
-          if (error) throw error
-          return { slug: g.slug, name: g.name, count: count ?? 0 }
-        }),
-      ),
+      roleFamilyCounts(db),
       db
         .from('companies')
         .select('id, name, domain, logo_url, active_job_count')
@@ -77,7 +88,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
         .gt('active_job_count', 0),
       db.from('jobs').select('first_seen_at').eq('status', 'active').order('first_seen_at', { ascending: false }).limit(1),
     ])
-    for (const r of [total, companies, postedWeek, logoRows, newest]) if (r.error) throw r.error
+    for (const r of [total, companies, logoRows]) if (r.error) throw r.error
     if (!total.count) return null
 
     const byDomain = new Map((logoRows.data ?? []).map((c) => [c.domain, c]))
@@ -86,47 +97,24 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       return c && !isRecruitmentFirm(c) ? [{ name: c.name, domain: c.domain, logo: logoFor(c.domain, c.logo_url), openRoles: c.active_job_count }] : []
     }).slice(0, 12)
 
-    // Sample roles from recognisable employers, in the families a typical visitor is looking for.
-    const { data: recentRows, error: recentError } = await db
-      .from('jobs')
-      .select('title, locations, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)')
-      .eq('status', 'active')
-      .in('company_id', (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c)).map((c) => c.id))
-      .in('role_family', [...DEMO_FAMILIES])
-      .order('posted_at', { ascending: false, nullsFirst: false })
-      .limit(60)
-    if (recentError) throw recentError
-
-    // One role per company, so the sample shows variety.
-    const seen = new Set<string>()
-    const recent: LiveRole[] = []
-    for (const j of recentRows ?? []) {
-      const c = j.companies as { name: string; domain: string; logo_url: string | null } | null
-      if (!c || j.title.length > 80 || seen.has(c.domain)) continue
-      seen.add(c.domain)
-      recent.push({
-        title: j.title,
-        company: c.name,
-        domain: c.domain,
-        logo: logoFor(c.domain, c.logo_url),
-        where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? j.countries[0] ?? ''),
-        at: j.posted_at ?? j.first_seen_at,
-        atKind: j.posted_at ? 'posted' : 'found',
-      })
-      if (recent.length >= 6) break
-    }
+    // A slow or failed lookup here should not take the whole live strip down.
+    const recent = await getLatestRoles(db).catch((e) => {
+      console.error('getLatestRoles failed', e)
+      return [] as LiveRole[]
+    })
 
     return {
       totalRoles: total.count,
       companies: companies.count ?? 0,
-      postedThisWeek: postedWeek.count ?? 0,
-      newestAt: newest.data?.[0]?.first_seen_at ?? null,
+      postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
+      newestAt: newest.error ? null : (newest.data?.[0]?.first_seen_at ?? null),
       roleCounts: roleCounts.sort((a, b) => b.count - a.count),
       logos,
       companyMap: await getCompanyMap(db, (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c))),
       recent,
     }
-  } catch {
+  } catch (e) {
+    console.error('getLiveOverview failed', e)
     return null
   }
 }
@@ -206,4 +194,63 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
   } catch {
     return []
   }
+}
+
+const LATEST_ROLES = 20
+
+/**
+ * The genuinely newest open roles across every active company (recruitment firms excluded), one per company so a
+ * single big employer cannot fill the list. Ordered by the employer's posting date, or by when Hunt first saw the
+ * role when no date is given, which is also what the row shows. Future-dated postings are ignored as bad data.
+ */
+async function getLatestRoles(db: Db): Promise<LiveRole[]> {
+  const now = Date.now()
+  // Newest by first_seen_at uses the (status, first_seen_at desc) index. Filtering or sorting
+  // on posted_at, or joining companies, times out on the full jobs table.
+  const { data: jobRows, error } = await db
+    .from('jobs')
+    .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id')
+    .eq('status', 'active')
+    .order('first_seen_at', { ascending: false })
+    .limit(600)
+  if (error) throw error
+
+  const ids = [...new Set(jobRows.map((j) => j.company_id))]
+  const companyRows: { id: string; name: string; domain: string; logo_url: string | null; status: string }[] = []
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error: companyError } = await db
+      .from('companies')
+      .select('id, name, domain, logo_url, status')
+      .in('id', ids.slice(i, i + 100))
+    if (companyError) throw companyError
+    companyRows.push(...data)
+  }
+  const byId = new Map(companyRows.filter((c) => c.status === 'active').map((c) => [c.id, c]))
+
+  const rows = jobRows
+    .filter((j) => byId.has(j.company_id))
+    .map((j) => {
+      const at = j.posted_at ?? j.first_seen_at
+      return { j, at, ms: Date.parse(at), c: byId.get(j.company_id)! }
+    })
+    .filter(({ ms }) => Number.isFinite(ms) && ms <= now)
+    .sort((a, b) => b.ms - a.ms)
+
+  const seen = new Set<string>()
+  const out: LiveRole[] = []
+  for (const { j, at, c } of rows) {
+    if (j.title.length > 90 || seen.has(c.domain) || isRecruitmentFirm(c)) continue
+    seen.add(c.domain)
+    out.push({
+      title: j.title,
+      company: c.name.trim(),
+      domain: c.domain,
+      logo: logoFor(c.domain, c.logo_url),
+      where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? j.countries[0] ?? ''),
+      at,
+      atKind: j.posted_at ? 'posted' : 'found',
+    })
+    if (out.length >= LATEST_ROLES) break
+  }
+  return out
 }
