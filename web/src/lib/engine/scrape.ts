@@ -8,7 +8,7 @@ import { runExtractor } from './extract'
 import { nextHealth, type Health, type Outcome } from './health'
 import { uploadSnapshot } from './snapshot'
 import { isAtsMethod, type ExtractResult, type Recipe, type SourceMethod } from './types'
-import { validateJobs } from './validate'
+import { isFreshJob, validateJobs } from './validate'
 
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
 const MAX_QUARANTINE_PER_RUN = 25
@@ -174,7 +174,9 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     if (!source) throw new ScrapeError('config', 'Company has no scrape recipe')
     extracted = await withTimeout(runExtractor(recipeFromSource(source)), EXTRACT_TIMEOUT_MS)
     const { valid, invalid } = validateJobs(extracted.jobs)
-    jobsFound = valid.length
+    const scrapedAt = Date.now()
+    const fresh = valid.filter((job) => isFreshJob(job.postedAt, scrapedAt))
+    jobsFound = fresh.length
 
     quarantineRows = invalid.slice(0, MAX_QUARANTINE_PER_RUN).map(({ payload, reason }) => ({
       company_id: companyId,
@@ -190,27 +192,36 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     const existing = await selectAll<ExistingJob>((from, to) =>
       db
         .from('jobs')
-        .select('id, external_id, url, content_hash, status')
+        .select('id, external_id, url, content_hash, status, posted_at')
         .eq('company_id', companyId)
         .order('id')
         .range(from, to),
     ).catch((err) => {
       throw new InfraError(err)
     })
+    const staleIds = existing.filter((job) => job.status !== 'closed' && !isFreshJob(job.posted_at, scrapedAt)).map((job) => job.id)
+    const stale = new Set(staleIds)
+    for (const job of existing) if (stale.has(job.id)) job.status = 'closed'
     const diffInput = {
       existing,
-      incoming: valid,
+      incoming: fresh,
       complete: extracted.complete,
       authoritative: isAtsMethod(method),
-      lastGoodCount: company.last_good_job_count,
+      lastGoodCount:
+        company.last_good_job_count == null ? null : Math.max(0, company.last_good_job_count - staleIds.length),
     }
     plan = planDiff(diffInput)
-    if (plan.status === 'sanity_drop' && (await dropIsConsistent(db, companyId, valid.length))) {
+    if (plan.status === 'sanity_drop' && (await dropIsConsistent(db, companyId, fresh.length))) {
       plan = planDiff({ ...diffInput, acceptDrop: true })
     }
     status = plan.status
-    contentHash = resultHash(valid)
-    if (!dryRun) applied = await applyPlan(db, companyId, plan)
+    contentHash = resultHash(fresh)
+    if (!dryRun) {
+      for (const ids of chunk(staleIds, 1000)) {
+        must(await db.rpc('close_jobs', { p_ids: ids, p_reason: 'older_than_90_days' }))
+      }
+      applied = await applyPlan(db, companyId, plan)
+    }
   } catch (err) {
     // Database errors are infrastructure problems, not site problems: let the runner retry.
     if (err instanceof InfraError) throw err

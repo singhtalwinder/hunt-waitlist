@@ -6,8 +6,18 @@ export interface ValidationResult {
   invalid: { payload: RawJob; reason: string }[]
 }
 
+export const MAX_JOB_AGE_DAYS = 90
+
 export function jobKey(job: { externalId?: string | null; url: string }): string {
   return job.externalId ? `id:${job.externalId}` : `url:${normalizeUrl(job.url)}`
+}
+
+/** True when we should keep the listing: no date, unparseable date, or posted within 90 days. */
+export function isFreshJob(postedAt: string | null | undefined, now = Date.now()): boolean {
+  if (!postedAt) return true
+  const t = new Date(postedAt).getTime()
+  if (!Number.isFinite(t)) return true
+  return t >= now - MAX_JOB_AGE_DAYS * 864e5
 }
 
 /** Validates every raw row independently; one bad row never sinks the rest. Dedupes by key. */

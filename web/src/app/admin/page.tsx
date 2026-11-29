@@ -1,23 +1,12 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/admin/action-form'
+import { LiveRefresh } from '@/components/admin/live-refresh'
 import { ago, PageHeader, Pill, Stat, Table, Td } from '@/components/admin/ui'
+import { selectAll } from '@/lib/db/paginate'
 import { createServiceClient } from '@/lib/supabase/service'
 import { queueDueScrapes } from './actions'
 
-type Overview = {
-  companies_active: number
-  companies_candidate: number
-  companies_by_health: Record<string, number>
-  jobs_active: number
-  jobs_active_in_region: number
-  jobs_new_24h: number
-  jobs_closed_24h: number
-  jobs_unenriched: number
-  runs_24h: Record<string, number>
-  quarantine_open: number
-  candidates: number
-  waitlist: number
-}
+export const dynamic = 'force-dynamic'
 
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '—')
 const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
@@ -25,28 +14,58 @@ const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
 export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
-  const [{ data: overview }, { data: stats }, { data: failing }, { count: neverScraped }] = await Promise.all([
-    db.rpc('admin_overview'),
-    db.rpc('run_stats', { p_since: since }),
-    db
-      .from('scrape_runs')
-      .select('id, status, error_class, error, method, started_at, companies(id, name, domain)')
-      .eq('status', 'error')
-      .gte('started_at', since)
-      .order('started_at', { ascending: false })
-      .limit(12),
-    db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'active').is('last_scraped_at', null),
-  ])
-  const o = (overview ?? {}) as Overview
-  const runs = o.runs_24h ?? {}
+  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, runRows] =
+    await Promise.all([
+      db.from('companies').select('status, health, active_job_count'),
+      db.rpc('run_stats', { p_since: since }),
+      db
+        .from('scrape_runs')
+        .select('id, status, error_class, error, method, started_at, companies(id, name, domain)')
+        .eq('status', 'error')
+        .gte('started_at', since)
+        .order('started_at', { ascending: false })
+        .limit(12),
+      db.from('companies').select('id', { count: 'estimated', head: true }).eq('status', 'active').is('last_scraped_at', null),
+      db.from('quarantine').select('id', { count: 'estimated', head: true }).is('resolved_at', null),
+      db.from('candidates').select('id', { count: 'estimated', head: true }),
+      db.from('waitlist').select('id', { count: 'estimated', head: true }),
+      selectAll<{ status: string; jobs_new: number; dry_run: boolean }>((from, to) =>
+        db
+          .from('scrape_runs')
+          .select('status, jobs_new, dry_run')
+          .gte('started_at', since)
+          .order('started_at', { ascending: false })
+          .range(from, to),
+      ),
+    ])
+
+  let companiesActive = 0
+  let companiesCandidate = 0
+  let jobsActive = 0
+  const health: Record<string, number> = {}
+  for (const c of companies ?? []) {
+    if (c.status === 'active') {
+      companiesActive += 1
+      jobsActive += c.active_job_count ?? 0
+      health[c.health] = (health[c.health] ?? 0) + 1
+    } else if (c.status === 'candidate') companiesCandidate += 1
+  }
+
+  const runs: Record<string, number> = {}
+  let jobsNew = 0
+  for (const r of runRows) {
+    runs[r.status] = (runs[r.status] ?? 0) + 1
+    if (!r.dry_run) jobsNew += r.jobs_new ?? 0
+  }
   const dryRuns = runs.dry_run ?? 0
   const totalRuns = Object.values(runs).reduce((a, b) => a + b, 0) - dryRuns
   const okRuns = (runs.success ?? 0) + (runs.unchanged ?? 0)
-  const health = o.companies_by_health ?? {}
 
   return (
     <>
-      <PageHeader title="Overview" description="Last 24 hours across the scrape engine." />
+      <PageHeader title="Overview" description="Last 24 hours across the scrape engine.">
+        <LiveRefresh />
+      </PageHeader>
 
       {!!neverScraped && (
         <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
@@ -71,22 +90,22 @@ export default async function AdminOverview() {
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Active companies" value={o.companies_active ?? 0} hint={`${o.companies_candidate ?? 0} awaiting review`} href="/admin/companies" />
+        <Stat label="Active companies" value={companiesActive} hint={`${companiesCandidate} awaiting review`} href="/admin/companies" />
         <Stat
           label="Run success"
           value={pct(okRuns, totalRuns)}
           hint={`${okRuns} of ${totalRuns} real runs${dryRuns ? ` · ${dryRuns} dry` : ''}`}
           href="/admin/runs"
         />
-        <Stat label="Matchable jobs" value={(o.jobs_active_in_region ?? 0).toLocaleString()} hint={`${(o.jobs_active ?? 0).toLocaleString()} active overall`} />
-        <Stat label="Jobs today" value={`+${o.jobs_new_24h ?? 0}`} hint={`${o.jobs_closed_24h ?? 0} closed · ${o.jobs_unenriched ?? 0} waiting for enrichment`} />
+        <Stat label="Active jobs" value={jobsActive.toLocaleString()} hint="Open listings on file" />
+        <Stat label="Jobs today" value={`+${jobsNew.toLocaleString()}`} hint="Newly written in the last 24 hours" />
         <Stat label="Healthy" value={health.healthy ?? 0} href="/admin/companies?health=healthy" />
         <Stat label="Degraded" value={health.degraded ?? 0} href="/admin/companies?health=degraded" />
         <Stat label="Broken" value={health.broken ?? 0} hint="Re-detection runs automatically" href="/admin/companies?health=broken" />
         <Stat label="Paused" value={health.paused ?? 0} hint="Needs a human" href="/admin/companies?health=paused" />
-        <Stat label="Quarantined rows" value={o.quarantine_open ?? 0} href="/admin/quarantine" />
-        <Stat label="Candidates" value={o.candidates ?? 0} href="/admin/users" />
-        <Stat label="Waitlist" value={o.waitlist ?? 0} href="/admin/waitlist" />
+        <Stat label="Quarantined rows" value={quarantineOpen ?? 0} href="/admin/quarantine" />
+        <Stat label="Candidates" value={candidates ?? 0} href="/admin/users" />
+        <Stat label="Waitlist" value={waitlist ?? 0} href="/admin/waitlist" />
       </div>
 
       <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">By method</h2>

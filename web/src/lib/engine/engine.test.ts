@@ -5,6 +5,7 @@ import { normalizeEmploymentType } from './normalize'
 import { toScrapeError } from './errors'
 import { decideDelist, redirectedToListing } from './verify'
 import type { ExtractedJob } from './types'
+import { isFreshJob } from './validate'
 
 function job(n: number, overrides: Partial<ExtractedJob> = {}): ExtractedJob {
   return {
@@ -108,6 +109,31 @@ describe('planDiff delist guard', () => {
     const plan = planDiff({ existing, incoming: [job(1, { externalId: null })], complete: true, authoritative: false, lastGoodCount: 1 })
     expect(plan.inserts).toEqual([])
     expect(plan.seenIds).toEqual(['id-1'])
+  })
+})
+
+describe('isFreshJob', () => {
+  const now = Date.parse('2026-11-29T00:00:00.000Z')
+
+  it('keeps undated and unparseable jobs', () => {
+    expect(isFreshJob(null, now)).toBe(true)
+    expect(isFreshJob(undefined, now)).toBe(true)
+    expect(isFreshJob('not-a-date', now)).toBe(true)
+  })
+
+  it('keeps jobs posted within 90 days', () => {
+    expect(isFreshJob('2026-09-01T00:00:00.000Z', now)).toBe(true)
+    expect(isFreshJob(new Date(now).toISOString(), now)).toBe(true)
+  })
+
+  it('drops jobs older than 90 days', () => {
+    expect(isFreshJob('2017-01-01T00:00:00.000Z', now)).toBe(false)
+    expect(isFreshJob('2026-08-30T00:00:00.000Z', now)).toBe(false)
+  })
+
+  it('keeps jobs exactly at the 90-day boundary', () => {
+    expect(isFreshJob(new Date(now - 90 * 864e5).toISOString(), now)).toBe(true)
+    expect(isFreshJob(new Date(now - 90 * 864e5 - 1).toISOString(), now)).toBe(false)
   })
 })
 

@@ -1,6 +1,9 @@
 import Link from 'next/link'
+import { LiveRefresh } from '@/components/admin/live-refresh'
 import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { createServiceClient } from '@/lib/supabase/service'
+
+export const dynamic = 'force-dynamic'
 
 const STATUSES = ['error', 'suspect_empty', 'sanity_drop', 'success', 'unchanged', 'dry_run']
 
@@ -21,7 +24,9 @@ export default async function RunsPage({ searchParams }: PageProps<'/admin/runs'
       <PageHeader
         title="Runs"
         description="The latest 200 scrape runs. Dry runs count jobs found but never save them — those companies stay at 0 jobs until a real scrape."
-      />
+      >
+        <LiveRefresh />
+      </PageHeader>
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         <Link href="/admin/runs" className={`rounded-full px-3 py-1 ${!status ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
           all

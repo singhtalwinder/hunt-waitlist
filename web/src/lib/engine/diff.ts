@@ -13,6 +13,7 @@ export interface ExistingJob {
   url: string
   content_hash: string | null
   status: string
+  posted_at?: string | null
 }
 
 export type DiffStatus = 'success' | 'unchanged' | 'suspect_empty' | 'sanity_drop'
