@@ -8,7 +8,7 @@ import { runExtractor } from './extract'
 import { nextHealth, type Health, type Outcome } from './health'
 import { uploadSnapshot } from './snapshot'
 import { isAtsMethod, type ExtractResult, type Recipe, type SourceMethod } from './types'
-import { isFreshJob, validateJobs } from './validate'
+import { isFreshJob, STALE_CLOSE_REASON, validateJobs } from './validate'
 
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
 const MAX_QUARANTINE_PER_RUN = 25
@@ -218,7 +218,7 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     contentHash = resultHash(fresh)
     if (!dryRun) {
       for (const ids of chunk(staleIds, 1000)) {
-        must(await db.rpc('close_jobs', { p_ids: ids, p_reason: 'older_than_90_days' }))
+        must(await db.rpc('close_jobs', { p_ids: ids, p_reason: STALE_CLOSE_REASON }))
       }
       applied = await applyPlan(db, companyId, plan)
     }

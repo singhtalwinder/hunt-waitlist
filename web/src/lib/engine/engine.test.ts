@@ -121,19 +121,20 @@ describe('isFreshJob', () => {
     expect(isFreshJob('not-a-date', now)).toBe(true)
   })
 
-  it('keeps jobs posted within 90 days', () => {
-    expect(isFreshJob('2026-09-01T00:00:00.000Z', now)).toBe(true)
+  it('keeps jobs posted within 28 days', () => {
+    expect(isFreshJob('2026-11-15T00:00:00.000Z', now)).toBe(true)
     expect(isFreshJob(new Date(now).toISOString(), now)).toBe(true)
   })
 
-  it('drops jobs older than 90 days', () => {
+  it('drops jobs older than 28 days', () => {
     expect(isFreshJob('2017-01-01T00:00:00.000Z', now)).toBe(false)
-    expect(isFreshJob('2026-08-30T00:00:00.000Z', now)).toBe(false)
+    expect(isFreshJob('2026-10-31T00:00:00.000Z', now)).toBe(false)
+    expect(isFreshJob('2026-09-01T00:00:00.000Z', now)).toBe(false)
   })
 
-  it('keeps jobs exactly at the 90-day boundary', () => {
-    expect(isFreshJob(new Date(now - 90 * 864e5).toISOString(), now)).toBe(true)
-    expect(isFreshJob(new Date(now - 90 * 864e5 - 1).toISOString(), now)).toBe(false)
+  it('keeps jobs exactly at the 28-day boundary', () => {
+    expect(isFreshJob(new Date(now - 28 * 864e5).toISOString(), now)).toBe(true)
+    expect(isFreshJob(new Date(now - 28 * 864e5 - 1).toISOString(), now)).toBe(false)
   })
 })
 
