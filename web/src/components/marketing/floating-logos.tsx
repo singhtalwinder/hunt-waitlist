@@ -27,6 +27,10 @@ const SLOTS = [
   { side: 'right', x: 4, y: 64, dx: -14, dy: -18, rot: -6, dur: 9.5, delay: -5 },
   { side: 'left', x: 13, y: 82, dx: 10, dy: -16, rot: -4, dur: 7.8, delay: -6 },
   { side: 'right', x: 12, y: 84, dx: -16, dy: 12, rot: 5, dur: 8.2, delay: -2.5 },
+  { side: 'left', x: 9, y: 21, dx: -12, dy: 14, rot: 5, dur: 8.8, delay: -1.5 },
+  { side: 'right', x: 9, y: 25, dx: 12, dy: 18, rot: -5, dur: 7.4, delay: -4.5 },
+  { side: 'left', x: 8, y: 71, dx: 14, dy: -14, rot: -6, dur: 9.2, delay: -3.5 },
+  { side: 'right', x: 3, y: 40, dx: -10, dy: -16, rot: 4, dur: 8.4, delay: -5.5 },
 ] as const
 
 /**
