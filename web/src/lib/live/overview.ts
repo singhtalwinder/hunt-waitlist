@@ -18,8 +18,6 @@ export interface MapCompany {
   domain: string
   logo: string
   openRoles: number
-  /** Up to three recent open role titles, shown on hover. */
-  titles: string[]
 }
 
 export interface LiveRole {
@@ -119,8 +117,8 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
   }
 }
 
-const MAP_POPULAR = 10
-const MAP_NICHE = 20
+const MAP_POPULAR = 15
+const MAP_NICHE = 15
 
 type Db = ReturnType<typeof createServiceClient>
 interface MapRow {
@@ -132,10 +130,9 @@ interface MapRow {
 }
 
 /**
- * Companies for the landing map: a few recognisable employers mixed with lesser-known ones so it is not only the
- * famous names. Niche picks need a real stored logo (the favicon fallback looks poor at tile size) and are shuffled
+ * Companies for the landing map: an even mix of recognisable employers and lesser-known ones. Niche picks need a real stored logo (the favicon fallback looks poor at tile size) and are shuffled
  * with a daily seed, so the map stays put through the day and changes tomorrow. Recruitment firms are always dropped.
- * Returned interleaved (niche, niche, popular, ...) so any prefix is still a good mix; small screens show a prefix.
+ * Returned interleaved one for one (popular, niche, ...) so any prefix is still a good mix; small screens show a prefix.
  */
 async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[]> {
   try {
@@ -164,24 +161,9 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
     ).slice(0, MAP_NICHE)
 
     const chosen: MapRow[] = []
-    for (let n = 0, p = 0; n < niche.length || p < popular.length; ) {
-      for (let k = 0; k < 2 && n < niche.length; k++) chosen.push(niche[n++])
-      if (p < popular.length) chosen.push(popular[p++])
-    }
-
-    const { data: titleRows, error: titleError } = await db
-      .from('jobs')
-      .select('company_id, title')
-      .in('company_id', chosen.map((c) => c.id))
-      .eq('status', 'active')
-      .order('posted_at', { ascending: false, nullsFirst: false })
-      .limit(800)
-    if (titleError) throw titleError
-    const titles = new Map<string, string[]>()
-    for (const j of titleRows ?? []) {
-      const list = titles.get(j.company_id) ?? []
-      if (list.length < 3 && j.title.length <= 90 && !list.includes(j.title)) list.push(j.title)
-      titles.set(j.company_id, list)
+    for (let i = 0; i < Math.max(niche.length, popular.length); i++) {
+      if (i < popular.length) chosen.push(popular[i])
+      if (i < niche.length) chosen.push(niche[i])
     }
 
     return chosen.map((c) => ({
@@ -189,7 +171,6 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
       domain: c.domain,
       logo: logoFor(c.domain, c.logo_url),
       openRoles: c.active_job_count,
-      titles: titles.get(c.id) ?? [],
     }))
   } catch {
     return []
