@@ -29,6 +29,8 @@ An applicant tracking system (ATS) is software companies use to run hiring. Comm
 
 Think of it as a CRM for hiring. It organizes the work. It does not, in the typical case, read your resume and decide you are not good enough.
 
+![Five-step flow showing an application passing through an ATS that stores it, optional knockout questions, then a recruiter and a human decision.](/blog/what-an-ats-does.svg "What an ATS does, and who actually decides.")
+
 ## Does the ATS auto-reject resumes?
 
 In most mainstream systems, no, not by default. The widely repeated claim that "most resumes are rejected by robots before a human sees them" traces back to a marketing statistic from a resume-optimization vendor, not to research on how hiring teams actually work.

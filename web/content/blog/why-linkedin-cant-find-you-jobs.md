@@ -47,6 +47,8 @@ All three are "operations". They are not interchangeable. A recruiter hiring for
 
 A keyword or category system cannot tell them apart, so it hands you all three. You then spend your time reading and applying to jobs where the real requirements are very different from your background, and getting nowhere. This is the same issue we describe in [what recruiters are really looking for](/blog/what-recruiters-look-for-in-a-resume): recruiters read for context, not just titles.
 
+![Three columns showing that operations at a marketplace, a payments company and a SaaS startup are different jobs with different responsibilities.](/blog/same-title-different-job.svg "Same title, three different jobs.")
+
 ## 3. Recommendations lean on keywords and activity, not fit
 
 LinkedIn's recommendations draw on your profile, your search activity and how people with similar titles behave. That produces plenty of "similar title" results and little understanding of whether you can do the job, at the level the company needs, in the kind of company it is.

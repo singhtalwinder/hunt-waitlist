@@ -44,6 +44,8 @@ A typical hiring process starts the moment a job is posted, and sometimes before
 
 If you apply three weeks after a role went live, you are not competing in the review phase anymore. The team may already be several rounds in. Read more in [how early you should apply to a job](/blog/how-early-should-you-apply-to-a-job).
 
+![Timeline of a hiring process from job posted to offer, showing that applying in the first days has the best odds and applying once interviews begin is often too late.](/blog/application-timing-window.svg "Where your application lands in a typical hiring window. Timing varies by company and role.")
+
 ### 2. The job isn't a real, open opportunity
 
 Not every public listing represents a live search. Reasons include:

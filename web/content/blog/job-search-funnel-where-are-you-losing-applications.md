@@ -48,6 +48,8 @@ After 15 to 20 applications, patterns appear. Do not expect a perfect sample. Th
 
 ## Diagnose the stage where you are stuck
 
+![Four-stage job search funnel with the usual cause of a leak and the first fix at each stage, from applications to replies through to offers.](/blog/job-search-funnel-diagnosis.svg "The job search funnel: where it leaks and what to fix first.")
+
 ### Stage 1: Applications but almost no replies
 
 This is the most common stall, and the most fixable. Look at your columns:

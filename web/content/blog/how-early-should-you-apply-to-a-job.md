@@ -39,6 +39,8 @@ Every company is different, but the shape is familiar:
 
 If you apply during step 2, you are in the pool being actively reviewed. If you apply at step 4, you are applying to a process that has already started to narrow. That is the heart of [why many applications never get a reply](/blog/why-no-response-to-job-applications).
 
+![Funnel showing hiring stages from applications arriving to interviews, with your position being strongest early and weakest once interviews have started.](/blog/hiring-pipeline-narrows.svg "How the pipeline narrows, and where you stand at each stage.")
+
 ## What counts as "early"?
 
 There is no official window and it varies by company, role and seniority. As a practical rule of thumb:

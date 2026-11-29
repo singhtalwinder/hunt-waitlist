@@ -1,6 +1,7 @@
 import { getAllPosts } from '@/lib/blog/posts'
 import { postUrl } from '@/lib/blog/seo'
 import { siteUrl } from '@/lib/env'
+import { ROLE_GUIDES } from '@/lib/roles/content'
 
 /** https://llmstxt.org: a plain-text map of the site for AI assistants and answer engines. */
 // Built once at deploy time from the markdown in content/blog.
@@ -22,8 +23,17 @@ export function GET() {
 
 ${posts.map((p) => `- [${p.title}](${postUrl(p.slug)}): ${p.tldr}`).join('\n')}
 
+## Jobs by role
+
+${ROLE_GUIDES.map((g) => `- [${g.seoTitle}](${siteUrl()}/jobs/${g.slug}): ${g.description}`).join('\n')}
+
+## Author
+
+The blog is written by Talwinder Singh, founder of Hunt (https://x.com/talwinderbuilds).
+
 ## Links
 
+- [Jobs by role](${siteUrl()}/jobs)
 - [Blog index](${siteUrl()}/blog)
 - [Sign up](${siteUrl()}/signup)
 - [RSS feed](${siteUrl()}/blog/feed.xml)

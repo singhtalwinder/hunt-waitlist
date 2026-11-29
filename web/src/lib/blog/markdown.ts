@@ -19,6 +19,7 @@ export type Block =
   | { type: 'list'; ordered: boolean; items: Inline[][] }
   | { type: 'callout'; children: Inline[][] }
   | { type: 'table'; header: Inline[][]; rows: Inline[][][] }
+  | { type: 'image'; src: string; alt: string; caption: string }
   | { type: 'rule' }
   | { type: 'cta' }
 
@@ -141,6 +142,7 @@ export function parseBlocks(body: string): Block[] {
     /^>\s?/.test(line) ||
     /^---+\s*$/.test(line) ||
     /^\[\[cta\]\]\s*$/.test(line) ||
+    /^!\[[^\]]*\]\(\S+/.test(line) ||
     (line.includes('|') && next !== undefined && isTableDivider(next))
 
   while (i < lines.length) {
@@ -161,6 +163,13 @@ export function parseBlocks(body: string): Block[] {
         text: inlineToText(parseInline(text)),
         children: parseInline(text),
       })
+      i++
+      continue
+    }
+
+    const image = line.match(/^!\[([^\]]*)\]\((\S+?)(?:\s+"([^"]*)")?\)\s*$/)
+    if (image) {
+      blocks.push({ type: 'image', alt: image[1], src: image[2], caption: image[3] ?? '' })
       i++
       continue
     }
@@ -243,6 +252,7 @@ export function blocksToText(blocks: Block[]): string {
   const parts: string[] = []
   for (const b of blocks) {
     if (b.type === 'heading' || b.type === 'paragraph') parts.push(inlineToText(b.children))
+    else if (b.type === 'image') parts.push(b.caption)
     else if (b.type === 'list') parts.push(...b.items.map(inlineToText))
     else if (b.type === 'callout') parts.push(...b.children.map(inlineToText))
     else if (b.type === 'table') {

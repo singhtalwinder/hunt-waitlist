@@ -59,6 +59,8 @@ Far fewer applications, more replies, and more energy left for the part that mat
 
 The last row is the honest catch. Targeted applying only works if you can find the roles that fit, and that is the harder part of the job search. We cover how in [why LinkedIn can't find you the right jobs](/blog/why-linkedin-cant-find-you-jobs) and [how to find jobs that aren't on LinkedIn](/blog/find-jobs-not-on-linkedin).
 
+![Two-column comparison of mass applying versus targeted applying and the signal each sends to a recruiter.](/blog/spray-vs-targeted.svg "What a recruiter sees when you spray applications versus target them.")
+
 ## Are auto-apply tools worth it?
 
 Tools that fill and submit applications for you at scale increase the number of applications, which is the metric that does not matter. They usually cannot judge fit, cannot adapt your story to each role and often apply to jobs that are already stale. The employers receiving those applications are also increasingly adept at recognizing them.

@@ -1,4 +1,5 @@
 import { siteUrl } from '@/lib/env'
+import { authorJsonLd, authorUrl } from './author'
 import type { Post } from './post'
 
 export const BLOG_NAME = 'The Hunt Blog'
@@ -9,9 +10,9 @@ export const postUrl = (slug: string) => `${siteUrl()}${postPath(slug)}`
 export const ogImagePath = (slug: string) => `/og/blog/${slug}`
 
 /** Signup link with attribution so we can see which posts bring in users. */
-export function ctaHref(campaign: string, placement: string): string {
+export function ctaHref(campaign: string, placement: string, source = 'blog'): string {
   const params = new URLSearchParams({
-    utm_source: 'blog',
+    utm_source: source,
     utm_medium: placement,
     utm_campaign: campaign,
   })
@@ -47,6 +48,7 @@ export function blogIndexJsonLd(posts: Post[]) {
 export function postJsonLd(post: Post) {
   const url = postUrl(post.slug)
   const graph: Record<string, unknown>[] = [
+    authorJsonLd(),
     {
       '@type': 'BlogPosting',
       '@id': `${url}#article`,
@@ -55,10 +57,13 @@ export function postJsonLd(post: Post) {
       abstract: post.tldr,
       url,
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
-      image: `${siteUrl()}${ogImagePath(post.slug)}`,
+      image: [
+        `${siteUrl()}${ogImagePath(post.slug)}`,
+        ...post.blocks.flatMap((b) => (b.type === 'image' ? [`${siteUrl()}${b.src}`] : [])),
+      ],
       datePublished: post.date,
       dateModified: post.updated,
-      author: { '@type': 'Organization', name: 'Hunt', url: siteUrl() },
+      author: { '@id': `${authorUrl()}#person` },
       publisher: publisher(),
       articleSection: post.category,
       keywords: post.keywords.length ? post.keywords.join(', ') : post.tags.join(', '),

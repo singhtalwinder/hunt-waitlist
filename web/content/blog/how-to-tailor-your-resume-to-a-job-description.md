@@ -32,6 +32,8 @@ Recruiters skim, as we explain in [what recruiters are really looking for](/blog
 
 ## The 15-minute tailoring method
 
+![Five-step process for tailoring a resume: start from a master resume, pick core requirements, match evidence, reorder and reword, and save a tailored version.](/blog/master-resume-to-tailored.svg "Tailoring in 15 minutes, from master resume to tailored version.")
+
 ### Step 1: Read the job description for what matters
 
 Identify the three to five core requirements. They show up in the opening lines, in "what you will do" and in anything marked "required". Ignore the long tail of nice-to-haves at first.

@@ -28,6 +28,8 @@ That means:
 - Smaller teams and cost-conscious companies often skip paid boards entirely.
 - When a role is filled, the career page is also where it disappears first, so you are less likely to chase [ghost jobs](/blog/how-to-spot-ghost-jobs).
 
+![Four-step flow showing a job appearing first on the company career page, later on job boards, and sometimes never on big boards.](/blog/where-jobs-appear.svg "Where a job shows up first.")
+
 ## Method 1: Build a target company list and check their career pages
 
 The most reliable approach is also the simplest.

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Inline } from './markdown'
@@ -60,6 +60,21 @@ describe('blog content', () => {
     it('is long enough to rank and has a FAQ', () => {
       expect(post.wordCount).toBeGreaterThan(900)
       expect(post.faq.length).toBeGreaterThanOrEqual(4)
+    })
+
+    it('has at least one image with real alt text and a caption, and the file exists', () => {
+      const images = post.blocks.filter((b) => b.type === 'image')
+      expect(images.length).toBeGreaterThanOrEqual(1)
+      for (const img of images) {
+        if (img.type !== 'image') continue
+        expect(img.alt.length, `${img.src} alt`).toBeGreaterThanOrEqual(60)
+        expect(img.caption.length, `${img.src} caption`).toBeGreaterThan(10)
+        expect(existsSync(path.join(process.cwd(), 'public', img.src)), img.src).toBe(true)
+      }
+    })
+
+    it('has a table', () => {
+      expect(post.blocks.some((b) => b.type === 'table')).toBe(true)
     })
 
     it('has an inline CTA', () => {

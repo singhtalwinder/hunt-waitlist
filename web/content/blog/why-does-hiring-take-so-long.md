@@ -25,6 +25,8 @@ Treat any single number you see quoted with caution. What matters is that **a sl
 
 ## Why is hiring so slow?
 
+![Five hiring stages, headcount approval, recruiter screens, interviews, team debrief and offer checks, each with a common cause of delay.](/blog/why-hiring-takes-weeks.svg "Where the delays hide in a typical hiring process.")
+
 ### 1. Many people have a say
 
 A typical process involves a recruiter, a hiring manager, interviewers from the team and often someone senior or from another function who signs off. Each person has a day job. Scheduling interviews around four or five calendars takes time, and one person on vacation can stall everything.
@@ -52,6 +54,14 @@ A product launch, a reorg or a funding event can push hiring to the back burner.
 ### 7. Poor candidate communication is a normal failure mode
 
 Many companies simply do not update candidates promptly. Silence is often a process failure, not a verdict on you.
+
+| Stage | Common cause of delay | What you can do |
+| --- | --- | --- |
+| Approval | Headcount or budget under review | Check the posting date and look for freeze news |
+| Recruiter screen | One recruiter, many open roles | Apply early, and send a short follow-up |
+| Interviews | Scheduling across several calendars | Offer flexible availability |
+| Debrief | Team wants to compare more candidates | Keep your other processes moving |
+| Offer | Approvals, references, background checks | Respond quickly and stay in touch |
 
 ## What does the silence usually mean?
 

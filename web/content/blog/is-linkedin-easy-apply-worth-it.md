@@ -67,6 +67,8 @@ It is not useless. It is a tool with a narrow sweet spot.
 
 If both options exist for the same role, applying on the company's career page is usually the better move.
 
+![Flowchart helping decide between LinkedIn Easy Apply and the company career page: fit, freshness and whether the role is on the company site.](/blog/easy-apply-or-direct.svg "Easy Apply or the company page?")
+
 ## How to use Easy Apply better, if you do
 
 1. **Only apply to roles you fit.** Run the quick test in [how to check job fit before you apply](/blog/how-to-check-job-fit-before-applying) first.

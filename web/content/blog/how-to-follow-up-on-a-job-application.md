@@ -40,6 +40,8 @@ There is no universal rule, but these timings are sensible:
 
 As a guide, if you have heard nothing in two to three weeks, assume the application is not moving and keep your search going.
 
+![Timeline of follow-up timing after applying: wait to about day 7, follow up once or twice by about day 14, then move on around day 21.](/blog/follow-up-timeline.svg "A follow-up cadence that does not annoy anyone.")
+
 ## Who should you contact?
 
 In rough order of usefulness:

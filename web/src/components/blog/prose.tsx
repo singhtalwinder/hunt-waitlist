@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Fragment } from 'react'
 import type { Block, Inline } from '@/lib/blog/markdown'
 import { InlineCta } from './cta'
+import { BlogFigure } from './figure'
 
 function Inlines({ nodes }: { nodes: Inline[] }) {
   return (
@@ -137,6 +138,8 @@ export function Prose({ blocks, slug, ctaHeading, ctaText }: ProseProps) {
                 </table>
               </div>
             )
+          case 'image':
+            return <BlogFigure key={i} src={b.src} alt={b.alt} caption={b.caption} priority={false} />
           case 'rule':
             return <hr key={i} className="my-10 border-gray-200" />
           case 'cta':

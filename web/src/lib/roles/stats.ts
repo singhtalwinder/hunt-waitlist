@@ -1,0 +1,249 @@
+import 'server-only'
+import { selectAll } from '@/lib/db/paginate'
+import { logoFor } from '@/lib/live/brands'
+import { createServiceClient } from '@/lib/supabase/service'
+import { ROLE_GUIDES, type RoleGuide } from './content'
+
+export interface RecentRole {
+  title: string
+  company: string
+  domain: string
+  logo: string
+  where: string
+  /** Employer's posting date when known, otherwise when Hunt found it. */
+  at: string
+  atKind: 'posted' | 'found'
+}
+
+export interface TopCompany {
+  name: string
+  domain: string
+  logo: string
+  openRoles: number
+}
+
+export interface Share {
+  label: string
+  count: number
+  percent: number
+}
+
+export interface RoleStats {
+  openRoles: number
+  companies: number
+  newThisWeek: number
+  /** When Hunt first saw the newest open role in this family (ISO). */
+  newestAt: string
+  /** Share of roles with a known workplace that are remote, 0 to 100. */
+  remotePercent: number | null
+  topSkills: { name: string; percent: number }[]
+  topCompanies: TopCompany[]
+  topCountries: Share[]
+  /** Only roles that state a seniority; null when too few to be meaningful. */
+  seniority: Share[] | null
+  /** Typical posted USD base range; null when too few roles disclose pay. */
+  salary: { min: number; max: number; sample: number } | null
+  recent: RecentRole[]
+}
+
+interface Row {
+  company_id: string
+  skills: string[]
+  workplace: string
+  posted_at: string | null
+  first_seen_at: string
+  seniority: string | null
+  countries: string[]
+  salary_min: number | null
+  salary_max: number | null
+  salary_currency: string | null
+}
+
+// posted_at is the employer's listing date; first_seen_at is only when we ingested it.
+const WEEK_MS = 7 * 24 * 3600 * 1000
+const MIN_SAMPLE = 20
+const SENIORITY_ORDER = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal', 'director', 'executive']
+const SENIORITY_LABEL: Record<string, string> = {
+  intern: 'Intern',
+  junior: 'Junior',
+  mid: 'Mid-level',
+  senior: 'Senior',
+  staff: 'Staff',
+  principal: 'Principal',
+  director: 'Director',
+  executive: 'Executive',
+}
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+const countryName = (code: string) => {
+  try {
+    return regionNames.of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b)
+  return s[Math.floor(s.length / 2)]
+}
+
+function tally(values: string[], total: number, limit: number): Share[] {
+  const m = new Map<string, number>()
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1)
+  return [...m.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([label, count]) => ({ label, count, percent: Math.round((count / total) * 100) }))
+}
+
+/** Live numbers for one role family. Returns null if the database is unreachable so pages still render. */
+export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> {
+  try {
+    const db = createServiceClient()
+    const rows = await selectAll<Row>(
+      (from, to) =>
+        db
+          .from('jobs')
+          .select('company_id, skills, workplace, posted_at, first_seen_at, seniority, countries, salary_min, salary_max, salary_currency')
+          .eq('status', 'active')
+          .eq('role_family', guide.family)
+          .order('id')
+          .range(from, to),
+      20_000,
+    )
+    if (!rows.length) return null
+
+    const now = Date.now()
+    const perCompany = new Map<string, number>()
+    const skillCounts = new Map<string, number>()
+    const countries: string[] = []
+    const seniorities: string[] = []
+    const usd: { min: number; max: number }[] = []
+    let newThisWeek = 0
+    let remote = 0
+    let known = 0
+    let newest = rows[0].first_seen_at
+    for (const r of rows) {
+      perCompany.set(r.company_id, (perCompany.get(r.company_id) ?? 0) + 1)
+      if (r.first_seen_at > newest) newest = r.first_seen_at
+      if (r.posted_at && now - new Date(r.posted_at).getTime() < WEEK_MS) newThisWeek++
+      if (r.workplace !== 'unknown') {
+        known++
+        if (r.workplace === 'remote') remote++
+      }
+      for (const s of r.skills) skillCounts.set(s, (skillCounts.get(s) ?? 0) + 1)
+      if (r.countries[0]) countries.push(r.countries[0])
+      if (r.seniority) seniorities.push(r.seniority)
+      if (r.salary_currency === 'USD' && r.salary_min && r.salary_max && r.salary_min >= 20_000 && r.salary_max <= 1_500_000) {
+        usd.push({ min: r.salary_min, max: r.salary_max })
+      }
+    }
+
+    const topSkills = [...skillCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100) }))
+      .filter((s) => s.percent >= 2)
+
+    const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, label: countryName(s.label) }))
+
+    const seniority =
+      seniorities.length >= MIN_SAMPLE
+        ? tally(seniorities, seniorities.length, 8)
+            .filter((s) => SENIORITY_LABEL[s.label])
+            .sort((a, b) => SENIORITY_ORDER.indexOf(a.label) - SENIORITY_ORDER.indexOf(b.label))
+            .map((s) => ({ ...s, label: SENIORITY_LABEL[s.label] }))
+        : null
+
+    const salary = usd.length >= MIN_SAMPLE ? { min: median(usd.map((u) => u.min)), max: median(usd.map((u) => u.max)), sample: usd.length } : null
+
+    const topIds = [...perCompany.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+    const { data: companyRows } = await db.from('companies').select('id, name, domain, logo_url').in('id', topIds.map(([id]) => id))
+    const byId = new Map((companyRows ?? []).map((c) => [c.id, c]))
+    const topCompanies: TopCompany[] = topIds.flatMap(([id, n]) => {
+      const c = byId.get(id)
+      return c ? [{ name: c.name, domain: c.domain, logo: logoFor(c.domain, c.logo_url), openRoles: n }] : []
+    })
+
+    const { data } = await db
+      .from('jobs')
+      .select('title, locations, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)')
+      .eq('status', 'active')
+      .eq('role_family', guide.family)
+      .order('posted_at', { ascending: false, nullsFirst: false })
+      .limit(60)
+
+    const seen = new Set<string>()
+    const recent: RecentRole[] = []
+    for (const j of data ?? []) {
+      const c = j.companies as { name: string; domain: string; logo_url: string | null } | null
+      if (!c || j.title.length > 80 || seen.has(c.domain)) continue
+      seen.add(c.domain)
+      recent.push({
+        title: j.title,
+        company: c.name,
+        domain: c.domain,
+        logo: logoFor(c.domain, c.logo_url),
+        where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? (j.countries[0] ? countryName(j.countries[0]) : '')),
+        at: j.posted_at ?? j.first_seen_at,
+        atKind: j.posted_at ? 'posted' : 'found',
+      })
+      if (recent.length >= 8) break
+    }
+
+    return {
+      openRoles: rows.length,
+      companies: perCompany.size,
+      newThisWeek,
+      newestAt: newest,
+      remotePercent: known >= MIN_SAMPLE ? Math.round((remote / known) * 100) : null,
+      topSkills,
+      topCompanies,
+      topCountries: countries.length >= MIN_SAMPLE ? topCountries : [],
+      seniority,
+      salary,
+      recent,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Open-role counts per family for the hub page. */
+export async function getRoleCounts(): Promise<Record<string, number> | null> {
+  try {
+    const db = createServiceClient()
+    const entries = await Promise.all(
+      ROLE_GUIDES.map(async (g) => {
+        const { count, error } = await db
+          .from('jobs')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'active')
+          .eq('role_family', g.family)
+        if (error) throw error
+        return [g.slug, count ?? 0] as const
+      }),
+    )
+    return Object.fromEntries(entries)
+  } catch {
+    return null
+  }
+}
+
+export const formatCount = (n: number) => n.toLocaleString('en-US')
+
+export const formatUsd = (n: number) => `$${Math.round(n / 1000)}k`
+
+/** A plain-language summary built from the live numbers, so every role page reads differently. */
+export function summarize(guide: RoleGuide, s: RoleStats): string {
+  const role = guide.name.toLowerCase()
+  const parts = [`${formatCount(s.openRoles)} ${role} roles are open across ${formatCount(s.companies)} companies.`]
+  const names = s.topCompanies.slice(0, 3).map((c) => c.name)
+  if (names.length === 3) parts.push(`${names[0]}, ${names[1]} and ${names[2]} have the most openings.`)
+  if (s.topCountries[0]) parts.push(`Most are in ${s.topCountries[0].label} (${s.topCountries[0].percent}%).`)
+  if (s.remotePercent !== null) parts.push(`${s.remotePercent}% say remote.`)
+  const top = s.seniority && [...s.seniority].sort((a, b) => b.count - a.count)[0]
+  if (top) parts.push(`Among roles that state a level, ${top.label.toLowerCase()} is the most common (${top.percent}%).`)
+  return parts.join(' ')
+}

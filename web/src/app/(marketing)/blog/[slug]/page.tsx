@@ -4,6 +4,9 @@ import { notFound } from 'next/navigation'
 import { ArrowRight } from 'lucide-react'
 import { InlineCta } from '@/components/blog/cta'
 import { Prose } from '@/components/blog/prose'
+import { ROLE_GUIDES } from '@/lib/roles/content'
+import { AuthorBox } from '@/components/blog/author-box'
+import { AUTHOR, authorPath } from '@/lib/blog/author'
 import { getAllPosts, getPost, getRelatedPosts } from '@/lib/blog/posts'
 import { ctaHref, formatDate, ogImagePath, postJsonLd, postPath, serializeJsonLd } from '@/lib/blog/seo'
 
@@ -22,7 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title,
     description: post.description,
     keywords: post.keywords.length ? post.keywords : post.tags,
-    authors: [{ name: 'Hunt', url: '/' }],
+    authors: [{ name: AUTHOR.name, url: authorPath }],
+    creator: AUTHOR.name,
     alternates: { canonical: postPath(post.slug) },
     openGraph: {
       title: post.title,
@@ -38,6 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     },
     twitter: {
       card: 'summary_large_image',
+      creator: AUTHOR.handle,
       title: post.title,
       description: post.description,
       images: [ogImagePath(post.slug)],
@@ -88,7 +93,11 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
                 {post.title}
               </h1>
               <p className="text-sm text-gray-500">
-                By <span className="font-medium text-gray-700">the Hunt team</span> ·{' '}
+                By{' '}
+                <Link href={authorPath} rel="author" className="font-medium text-gray-700 hover:text-primary">
+                  {AUTHOR.name}
+                </Link>{' '}
+                ·{' '}
                 <time dateTime={post.date}>
                   {formatDate(post.date)}
                 </time>
@@ -118,6 +127,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             </div>
 
             <InlineCta slug={post.slug} heading={post.ctaHeading} text={post.ctaText} placement="end" />
+            <AuthorBox />
           </article>
 
           <aside className="hidden lg:block">
@@ -172,6 +182,24 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             </div>
           </section>
         )}
+
+        <section aria-labelledby="roles-heading" className="mt-12 border-t border-gray-200 pt-10">
+          <h2 id="roles-heading" className="font-hunt mb-4 text-xl font-bold text-black">
+            Find jobs by role
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {ROLE_GUIDES.map((g) => (
+              <li key={g.slug}>
+                <Link
+                  href={`/jobs/${g.slug}`}
+                  className="inline-block rounded-full border border-gray-200 px-4 py-2 text-sm text-gray-700 transition-colors hover:border-primary hover:text-primary"
+                >
+                  {g.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </main>
   )

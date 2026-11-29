@@ -70,19 +70,20 @@ Some things end an application regardless of skills:
 
 This is a rule of thumb, not a law. Use judgment, but notice how often "I feel like I could do it" turns into a "no" on the core once it is written down.
 
+![Flowchart of four questions to decide whether to apply to a job: core requirement evidence, must-haves, blockers and explaining gaps.](/blog/should-i-apply-flow.svg "The fit check as four questions.")
+
 ## A worked example
 
 Take a listing for a **Senior Operations Manager, Payments**. After sorting:
 
-**Must-haves**
-- 5+ years in operations: **Yes** (7 years)
-- Experience managing payment partners or processors: **No**
-- Comfortable with risk and compliance processes: **Partly** (worked with trust and safety)
-- Team leadership: **Yes** (managed a team of 6)
-
-**Nice-to-haves**
-- SQL: **Yes**
-- Experience with a startup: **Yes**
+| Requirement | Type | Mark | Evidence on the resume |
+| --- | --- | --- | --- |
+| 5+ years in operations | Must-have | **Yes** | 7 years in operations |
+| Managing payment partners or processors | Must-have (core) | **No** | None |
+| Comfortable with risk and compliance | Must-have | **Partly** | Worked with trust and safety |
+| Team leadership | Must-have | **Yes** | Managed a team of 6 |
+| SQL | Nice-to-have | **Yes** | Reporting and analysis |
+| Startup experience | Nice-to-have | **Yes** | Two startups |
 
 The core of this role is payments. You have strong operations experience at a marketplace, but no payment partner experience. That is a "no" on the center of the role. The honest decision is to skip it, and to look for operations roles at marketplaces where your experience is the match. This is the same context mismatch we describe in [why LinkedIn can't find you the right jobs](/blog/why-linkedin-cant-find-you-jobs): "operations" is not one thing.
 

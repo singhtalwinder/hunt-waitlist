@@ -37,6 +37,8 @@ Before comparing options, decide what you are optimizing for. For most tech job 
 | Recruiters and agencies | Varies | Depends on the recruiter | Varies | Low to medium |
 | Matching tools that monitor career pages | Early | Built in | High, from the source | Low |
 
+![Quadrant chart placing job sources by effort and earliness: matching tools and company career pages are early, general job boards are later.](/blog/job-sources-compared.svg "Job sources compared by earliness and effort (qualitative).")
+
 ## 1. Company career pages and ATS boards
 
 Most tech companies publish roles first on their own career page, powered by an applicant tracking system such as Greenhouse, Lever or Ashby. Going direct means you see roles early, avoid reposts, and apply into the employer's own system.

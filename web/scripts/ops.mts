@@ -5,12 +5,15 @@
  *                                      same, but stop after the time budget (used by CI)
  *   npm run ops -- match <email>       re-run matching for one user
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
+ *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
+ *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones where the site has one
  */
 import { closeBrowser } from '../src/lib/engine/browser'
 import { mapLimit } from '../src/lib/engine/http'
 import { scrapeCompany } from '../src/lib/engine/scrape'
 import { needsBrowser } from '../src/lib/engine/types'
 import { embedPending, enrichPending } from '../src/lib/engine/enrich'
+import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
 import { createServiceClient } from '../src/lib/supabase/service'
 
@@ -63,7 +66,11 @@ if (command === 'enrich') {
   }
   console.log(`scraped ${done} companies, ${jobsNew} new jobs`)
   await closeBrowser()
+} else if (command === 'logos') {
+  console.log(await backfillLogos(db, { limit: arg ? Number(arg) : 5000 }))
+} else if (command === 'logos-upgrade') {
+  console.log(await upgradeLogos(db))
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade')
   process.exit(1)
 }

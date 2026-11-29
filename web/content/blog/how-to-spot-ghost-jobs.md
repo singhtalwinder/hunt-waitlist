@@ -64,6 +64,8 @@ You can do most of this in five minutes:
 
 > **Related but different:** Some fake job postings are scams designed to collect personal data or money. If a listing asks you to pay for equipment, move money or hand over sensitive documents before an interview, walk away.
 
+![Four-question flowchart for spotting ghost jobs: on the career page, recently posted, names a team, no layoffs or freeze; failing a check flags caution, passing all means likely real.](/blog/is-this-job-real.svg "A 60-second check for whether a listing is real.")
+
 ## Can you avoid ghost jobs altogether?
 
 Not entirely, but you can tilt the odds heavily in your favor:

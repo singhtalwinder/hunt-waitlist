@@ -21,10 +21,12 @@ Once you see the job from their side, a lot of resume advice stops making sense 
 
 A recruiter's job is to fill open roles with people who can do the work, quickly, and who will say yes. They are usually measured on numbers such as:
 
-- **Time to fill:** how long a role stays open
-- **Submittal-to-interview rate:** how many of the candidates they send to hiring managers actually get interviewed
-- **Hiring manager satisfaction:** whether the people they send are the right ones
-- **Offer acceptance and quality of hire:** whether the people hired accept and succeed
+| Metric | What it measures | What it means for you |
+| --- | --- | --- |
+| Time to fill | How long a role stays open | They need to find a fit quickly, so clear matches win |
+| Submittal-to-interview rate | How many sent candidates get interviewed | They only send people they can defend |
+| Hiring manager satisfaction | Whether the people sent are the right ones | A poor-fit referral costs them credibility |
+| Offer acceptance and quality of hire | Whether hires accept and succeed | They favor candidates who genuinely want this role |
 
 Those goals shape everything they do. Sending a hiring manager someone who is clearly not qualified wastes the manager's time and hurts the recruiter's own numbers. Missing a strong candidate in the pile hurts them too. So they are not hunting for reasons to reject you, and they are not hunting for flair. They are hunting for **fit they can defend**.
 
@@ -40,6 +42,8 @@ In that skim they are typically asking:
 4. **Is there any obvious blocker?** Location, work authorization, salary range, seniority mismatch.
 
 If those four things line up, you go to the "maybe" pile and a closer read. If not, you do not.
+
+![Flow of four checks a recruiter runs on a resume: recent role match, must-haves, story, blockers, leading to the maybe pile.](/blog/how-recruiters-screen.svg "The four checks recruiters run in a first-pass skim.")
 
 Many people assume software, not a person, makes this call. Mostly it does not; see [does an ATS actually reject your resume](/blog/does-ats-reject-your-resume).
 
