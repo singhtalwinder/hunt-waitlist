@@ -1,0 +1,534 @@
+[
+ {
+  "name": "Stripe",
+  "domain": "stripe.com",
+  "careersUrl": "https://stripe.com/jobs",
+  "method": "greenhouse",
+  "slug": "stripe"
+ },
+ {
+  "name": "Airbnb",
+  "domain": "airbnb.com",
+  "careersUrl": "https://careers.airbnb.com",
+  "method": "greenhouse",
+  "slug": "airbnb"
+ },
+ {
+  "name": "Coinbase",
+  "domain": "coinbase.com",
+  "careersUrl": "https://www.coinbase.com/careers",
+  "method": "greenhouse",
+  "slug": "coinbase"
+ },
+ {
+  "name": "Notion",
+  "domain": "notion.so",
+  "careersUrl": "https://www.notion.so/careers",
+  "method": "greenhouse",
+  "slug": "notion"
+ },
+ {
+  "name": "Figma",
+  "domain": "figma.com",
+  "careersUrl": "https://www.figma.com/careers",
+  "method": "greenhouse",
+  "slug": "figma"
+ },
+ {
+  "name": "Plaid",
+  "domain": "plaid.com",
+  "careersUrl": "https://plaid.com/careers",
+  "method": "greenhouse",
+  "slug": "plaid"
+ },
+ {
+  "name": "Discord",
+  "domain": "discord.com",
+  "careersUrl": "https://discord.com/careers",
+  "method": "greenhouse",
+  "slug": "discord"
+ },
+ {
+  "name": "Databricks",
+  "domain": "databricks.com",
+  "careersUrl": "https://www.databricks.com/company/careers",
+  "method": "greenhouse",
+  "slug": "databricks"
+ },
+ {
+  "name": "Datadog",
+  "domain": "datadoghq.com",
+  "careersUrl": "https://careers.datadoghq.com",
+  "method": "greenhouse",
+  "slug": "datadog"
+ },
+ {
+  "name": "GitLab",
+  "domain": "gitlab.com",
+  "careersUrl": "https://about.gitlab.com/jobs",
+  "method": "greenhouse",
+  "slug": "gitlab"
+ },
+ {
+  "name": "Netflix",
+  "domain": "netflix.com",
+  "careersUrl": "https://jobs.netflix.com",
+  "method": "lever",
+  "slug": "netflix"
+ },
+ {
+  "name": "Cloudflare",
+  "domain": "cloudflare.com",
+  "careersUrl": "https://www.cloudflare.com/careers",
+  "method": "lever",
+  "slug": "cloudflare"
+ },
+ {
+  "name": "Ramp",
+  "domain": "ramp.com",
+  "careersUrl": "https://ramp.com/careers",
+  "method": "lever",
+  "slug": "ramp"
+ },
+ {
+  "name": "Retool",
+  "domain": "retool.com",
+  "careersUrl": "https://retool.com/careers",
+  "method": "lever",
+  "slug": "retool"
+ },
+ {
+  "name": "Vercel",
+  "domain": "vercel.com",
+  "careersUrl": "https://vercel.com/careers",
+  "method": "lever",
+  "slug": "vercel"
+ },
+ {
+  "name": "Anthropic",
+  "domain": "anthropic.com",
+  "careersUrl": "https://www.anthropic.com/careers",
+  "method": "ashby",
+  "slug": "anthropic"
+ },
+ {
+  "name": "OpenAI",
+  "domain": "openai.com",
+  "careersUrl": "https://openai.com/careers",
+  "method": "ashby",
+  "slug": "openai"
+ },
+ {
+  "name": "Supabase",
+  "domain": "supabase.com",
+  "careersUrl": "https://supabase.com/careers",
+  "method": "ashby",
+  "slug": "supabase"
+ },
+ {
+  "name": "Linear",
+  "domain": "linear.app",
+  "careersUrl": "https://linear.app/careers",
+  "method": "ashby",
+  "slug": "linear"
+ },
+ {
+  "name": "Resend",
+  "domain": "resend.com",
+  "careersUrl": "https://resend.com/careers",
+  "method": "ashby",
+  "slug": "resend"
+ },
+ {
+  "name": "Deel",
+  "domain": "deel.com",
+  "careersUrl": "https://www.deel.com/careers",
+  "method": "greenhouse",
+  "slug": "deel"
+ },
+ {
+  "name": "Rippling",
+  "domain": "rippling.com",
+  "careersUrl": "https://www.rippling.com/careers",
+  "method": "greenhouse",
+  "slug": "rippling"
+ },
+ {
+  "name": "Brex",
+  "domain": "brex.com",
+  "careersUrl": "https://www.brex.com/careers",
+  "method": "greenhouse",
+  "slug": "brex"
+ },
+ {
+  "name": "Scale AI",
+  "domain": "scale.com",
+  "careersUrl": "https://scale.com/careers",
+  "method": "greenhouse",
+  "slug": "scaleai"
+ },
+ {
+  "name": "Airtable",
+  "domain": "airtable.com",
+  "careersUrl": "https://airtable.com/careers",
+  "method": "greenhouse",
+  "slug": "airtable"
+ },
+ {
+  "name": "Webflow",
+  "domain": "webflow.com",
+  "careersUrl": "https://webflow.com/careers",
+  "method": "greenhouse",
+  "slug": "webflow"
+ },
+ {
+  "name": "Canva",
+  "domain": "canva.com",
+  "careersUrl": "https://www.canva.com/careers",
+  "method": "greenhouse",
+  "slug": "canva"
+ },
+ {
+  "name": "Mercury",
+  "domain": "mercury.com",
+  "careersUrl": "https://mercury.com/jobs",
+  "method": "lever",
+  "slug": "mercury"
+ },
+ {
+  "name": "Miro",
+  "domain": "miro.com",
+  "careersUrl": "https://miro.com/careers",
+  "method": "greenhouse",
+  "slug": "miro"
+ },
+ {
+  "name": "Loom",
+  "domain": "loom.com",
+  "careersUrl": "https://www.loom.com/careers",
+  "method": "greenhouse",
+  "slug": "loom"
+ },
+ {
+  "name": "Amplitude",
+  "domain": "amplitude.com",
+  "careersUrl": "https://amplitude.com/careers",
+  "method": "greenhouse",
+  "slug": "amplitude"
+ },
+ {
+  "name": "PostHog",
+  "domain": "posthog.com",
+  "careersUrl": "https://posthog.com/careers",
+  "method": "ashby",
+  "slug": "posthog"
+ },
+ {
+  "name": "Railway",
+  "domain": "railway.app",
+  "careersUrl": "https://railway.app/careers",
+  "method": "ashby",
+  "slug": "railway"
+ },
+ {
+  "name": "Render",
+  "domain": "render.com",
+  "careersUrl": "https://render.com/careers",
+  "method": "lever",
+  "slug": "render"
+ },
+ {
+  "name": "PlanetScale",
+  "domain": "planetscale.com",
+  "careersUrl": "https://planetscale.com/careers",
+  "method": "ashby",
+  "slug": "planetscale"
+ },
+ {
+  "name": "Neon",
+  "domain": "neon.tech",
+  "careersUrl": "https://neon.tech/careers",
+  "method": "ashby",
+  "slug": "neon"
+ },
+ {
+  "name": "Cal.com",
+  "domain": "cal.com",
+  "careersUrl": "https://cal.com/jobs",
+  "method": "ashby",
+  "slug": "cal"
+ },
+ {
+  "name": "Dub",
+  "domain": "dub.co",
+  "careersUrl": "https://dub.co/careers",
+  "method": "ashby",
+  "slug": "dub"
+ },
+ {
+  "name": "Clerk",
+  "domain": "clerk.com",
+  "careersUrl": "https://clerk.com/careers",
+  "method": "ashby",
+  "slug": "clerk"
+ },
+ {
+  "name": "Inngest",
+  "domain": "inngest.com",
+  "careersUrl": "https://www.inngest.com/careers",
+  "method": "ashby",
+  "slug": "inngest"
+ },
+ {
+  "name": "Trigger.dev",
+  "domain": "trigger.dev",
+  "careersUrl": "https://trigger.dev/careers",
+  "method": "ashby",
+  "slug": "trigger"
+ },
+ {
+  "name": "Tinybird",
+  "domain": "tinybird.co",
+  "careersUrl": "https://www.tinybird.co/careers",
+  "method": "greenhouse",
+  "slug": "tinybird"
+ },
+ {
+  "name": "Prisma",
+  "domain": "prisma.io",
+  "careersUrl": "https://www.prisma.io/careers",
+  "method": "greenhouse",
+  "slug": "prisma"
+ },
+ {
+  "name": "Turso",
+  "domain": "turso.tech",
+  "careersUrl": "https://turso.tech/careers",
+  "method": "ashby",
+  "slug": "turso"
+ },
+ {
+  "name": "Upstash",
+  "domain": "upstash.com",
+  "careersUrl": "https://upstash.com/careers",
+  "method": "ashby",
+  "slug": "upstash"
+ },
+ {
+  "name": "Fly.io",
+  "domain": "fly.io",
+  "careersUrl": "https://fly.io/jobs",
+  "method": "lever",
+  "slug": "fly"
+ },
+ {
+  "name": "Sentry",
+  "domain": "sentry.io",
+  "careersUrl": "https://sentry.io/careers",
+  "method": "greenhouse",
+  "slug": "sentry"
+ },
+ {
+  "name": "LaunchDarkly",
+  "domain": "launchdarkly.com",
+  "careersUrl": "https://launchdarkly.com/careers",
+  "method": "greenhouse",
+  "slug": "launchdarkly"
+ },
+ {
+  "name": "Auth0",
+  "domain": "auth0.com",
+  "careersUrl": "https://auth0.com/careers",
+  "method": "greenhouse",
+  "slug": "auth0"
+ },
+ {
+  "name": "HashiCorp",
+  "domain": "hashicorp.com",
+  "careersUrl": "https://www.hashicorp.com/careers",
+  "method": "greenhouse",
+  "slug": "hashicorp"
+ },
+ {
+  "name": "Temporal",
+  "domain": "temporal.io",
+  "careersUrl": "https://temporal.io/careers",
+  "method": "greenhouse",
+  "slug": "temporal"
+ },
+ {
+  "name": "Grafana Labs",
+  "domain": "grafana.com",
+  "careersUrl": "https://grafana.com/about/careers",
+  "method": "greenhouse",
+  "slug": "grafanalabs"
+ },
+ {
+  "name": "Pulumi",
+  "domain": "pulumi.com",
+  "careersUrl": "https://www.pulumi.com/careers",
+  "method": "greenhouse",
+  "slug": "pulumi"
+ },
+ {
+  "name": "Snyk",
+  "domain": "snyk.io",
+  "careersUrl": "https://snyk.io/careers",
+  "method": "greenhouse",
+  "slug": "snyk"
+ },
+ {
+  "name": "Kong",
+  "domain": "konghq.com",
+  "careersUrl": "https://konghq.com/careers",
+  "method": "greenhouse",
+  "slug": "kong"
+ },
+ {
+  "name": "CircleCI",
+  "domain": "circleci.com",
+  "careersUrl": "https://circleci.com/careers",
+  "method": "greenhouse",
+  "slug": "circleci"
+ },
+ {
+  "name": "Twilio",
+  "domain": "twilio.com",
+  "careersUrl": "https://www.twilio.com/company/jobs",
+  "method": "greenhouse",
+  "slug": "twilio"
+ },
+ {
+  "name": "Segment",
+  "domain": "segment.com",
+  "careersUrl": "https://segment.com/jobs",
+  "method": "greenhouse",
+  "slug": "segment"
+ },
+ {
+  "name": "Mixpanel",
+  "domain": "mixpanel.com",
+  "careersUrl": "https://mixpanel.com/jobs",
+  "method": "greenhouse",
+  "slug": "mixpanel"
+ },
+ {
+  "name": "Intercom",
+  "domain": "intercom.com",
+  "careersUrl": "https://www.intercom.com/careers",
+  "method": "greenhouse",
+  "slug": "intercom"
+ },
+ {
+  "name": "Asana",
+  "domain": "asana.com",
+  "careersUrl": "https://asana.com/jobs",
+  "method": "greenhouse",
+  "slug": "asana"
+ },
+ {
+  "name": "Atlassian",
+  "domain": "atlassian.com",
+  "careersUrl": "https://www.atlassian.com/company/careers",
+  "method": "greenhouse",
+  "slug": "atlassian"
+ },
+ {
+  "name": "HubSpot",
+  "domain": "hubspot.com",
+  "careersUrl": "https://www.hubspot.com/careers",
+  "method": "greenhouse",
+  "slug": "hubspot"
+ },
+ {
+  "name": "Zapier",
+  "domain": "zapier.com",
+  "careersUrl": "https://zapier.com/jobs",
+  "method": "greenhouse",
+  "slug": "zapier"
+ },
+ {
+  "name": "Monday.com",
+  "domain": "monday.com",
+  "careersUrl": "https://monday.com/careers",
+  "method": "greenhouse",
+  "slug": "mondaycom"
+ },
+ {
+  "name": "Gusto",
+  "domain": "gusto.com",
+  "careersUrl": "https://gusto.com/about/careers",
+  "method": "greenhouse",
+  "slug": "gusto"
+ },
+ {
+  "name": "Square",
+  "domain": "squareup.com",
+  "careersUrl": "https://careers.squareup.com",
+  "method": "greenhouse",
+  "slug": "squareup"
+ },
+ {
+  "name": "Robinhood",
+  "domain": "robinhood.com",
+  "careersUrl": "https://robinhood.com/careers",
+  "method": "greenhouse",
+  "slug": "robinhood"
+ },
+ {
+  "name": "Chime",
+  "domain": "chime.com",
+  "careersUrl": "https://www.chime.com/careers",
+  "method": "greenhouse",
+  "slug": "chime"
+ },
+ {
+  "name": "Instacart",
+  "domain": "instacart.com",
+  "careersUrl": "https://instacart.careers",
+  "method": "greenhouse",
+  "slug": "instacart"
+ },
+ {
+  "name": "DoorDash",
+  "domain": "doordash.com",
+  "careersUrl": "https://careers.doordash.com",
+  "method": "greenhouse",
+  "slug": "doordash"
+ },
+ {
+  "name": "Lyft",
+  "domain": "lyft.com",
+  "careersUrl": "https://www.lyft.com/careers",
+  "method": "greenhouse",
+  "slug": "lyft"
+ },
+ {
+  "name": "Spotify",
+  "domain": "spotify.com",
+  "careersUrl": "https://www.lifeatspotify.com",
+  "method": "greenhouse",
+  "slug": "spotify"
+ },
+ {
+  "name": "Shopify",
+  "domain": "shopify.com",
+  "careersUrl": "https://www.shopify.com/careers",
+  "method": "greenhouse",
+  "slug": "shopify"
+ },
+ {
+  "name": "Slack",
+  "domain": "slack.com",
+  "careersUrl": "https://slack.com/careers",
+  "method": "greenhouse",
+  "slug": "slack"
+ },
+ {
+  "name": "Dropbox",
+  "domain": "dropbox.com",
+  "careersUrl": "https://www.dropbox.com/jobs",
+  "method": "greenhouse",
+  "slug": "dropbox"
+ }
+]

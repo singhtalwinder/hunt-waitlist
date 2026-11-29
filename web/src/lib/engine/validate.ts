@@ -1,0 +1,42 @@
+import { extractedJobSchema, type ExtractedJob, type RawJob } from './types'
+import { normalizeUrl } from './text'
+
+export interface ValidationResult {
+  valid: ExtractedJob[]
+  invalid: { payload: RawJob; reason: string }[]
+}
+
+export function jobKey(job: { externalId?: string | null; url: string }): string {
+  return job.externalId ? `id:${job.externalId}` : `url:${normalizeUrl(job.url)}`
+}
+
+/** Validates every raw row independently; one bad row never sinks the rest. Dedupes by key. */
+export function validateJobs(raw: RawJob[]): ValidationResult {
+  const valid: ExtractedJob[] = []
+  const invalid: ValidationResult['invalid'] = []
+  const seenKeys = new Set<string>()
+  const seenUrls = new Set<string>()
+
+  for (const payload of raw) {
+    const parsed = extractedJobSchema.safeParse(payload)
+    if (!parsed.success) {
+      const reason = parsed.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join('.') || 'row'}: ${i.message}`)
+        .join('; ')
+      invalid.push({ payload, reason })
+      continue
+    }
+    const job = parsed.data
+    if (job.salaryMin !== null && job.salaryMax !== null && job.salaryMin > job.salaryMax) {
+      ;[job.salaryMin, job.salaryMax] = [job.salaryMax, job.salaryMin]
+    }
+    const key = jobKey(job)
+    const url = normalizeUrl(job.url)
+    if (seenKeys.has(key) || seenUrls.has(url)) continue
+    seenKeys.add(key)
+    seenUrls.add(url)
+    valid.push(job)
+  }
+  return { valid, invalid }
+}

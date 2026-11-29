@@ -1,0 +1,60 @@
+import Stripe from 'stripe'
+import { billingEnabled } from '@/lib/env'
+import type { ServiceClient } from '@/lib/supabase/service'
+
+/** Free accounts see this many matches (in the app and in the weekly email) once billing is on. */
+export const FREE_MATCH_LIMIT = 3
+
+const ACTIVE = new Set(['active', 'trialing', 'past_due'])
+
+let client: Stripe | null = null
+export function stripe(): Stripe {
+  if (!process.env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not set')
+  client ??= new Stripe(process.env.STRIPE_SECRET_KEY)
+  return client
+}
+
+export function billingReady(): boolean {
+  return billingEnabled() && !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_PRICE_ID
+}
+
+/** Everyone has full access until billing is switched on; then it needs an active subscription. */
+export async function hasFullAccess(db: ServiceClient, userId: string): Promise<boolean> {
+  if (!billingEnabled()) return true
+  const { data } = await db.from('subscriptions').select('status').eq('user_id', userId).maybeSingle()
+  return !!data?.status && ACTIVE.has(data.status)
+}
+
+export async function getOrCreateCustomer(db: ServiceClient, userId: string, email: string): Promise<string> {
+  const { data } = await db.from('subscriptions').select('stripe_customer_id').eq('user_id', userId).maybeSingle()
+  if (data?.stripe_customer_id) return data.stripe_customer_id
+  const customer = await stripe().customers.create({ email, metadata: { user_id: userId } }, { idempotencyKey: `customer:${userId}` })
+  const { error } = await db.from('subscriptions').upsert({ user_id: userId, stripe_customer_id: customer.id }, { onConflict: 'user_id' })
+  if (error) throw error
+  return customer.id
+}
+
+/** Webhooks can arrive out of order, so every event re-reads the subscription and writes its current state. */
+export async function syncSubscription(db: ServiceClient, subscriptionId: string): Promise<void> {
+  const sub = await stripe().subscriptions.retrieve(subscriptionId)
+  const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id
+  let userId: string | undefined = sub.metadata?.user_id
+  if (!userId) {
+    const { data } = await db.from('subscriptions').select('user_id').eq('stripe_customer_id', customerId).maybeSingle()
+    userId = data?.user_id ?? undefined
+  }
+  if (!userId) throw new Error(`No user for Stripe customer ${customerId}`)
+  const item = sub.items.data[0]
+  const { error } = await db.from('subscriptions').upsert(
+    {
+      user_id: userId,
+      stripe_customer_id: customerId,
+      stripe_subscription_id: sub.id,
+      status: sub.status,
+      price_id: item?.price.id ?? null,
+      current_period_end: item?.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null,
+    },
+    { onConflict: 'user_id' },
+  )
+  if (error) throw error
+}

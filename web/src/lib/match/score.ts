@@ -1,0 +1,105 @@
+import type { Preferences, ResumeProfile } from '@/lib/candidate/profile'
+import type { Seniority } from '@/lib/engine/classify'
+
+export interface MatchableJob {
+  id: string
+  title: string
+  company_id: string
+  role_family: string | null
+  seniority: string | null
+  skills: string[] | null
+  regions: string[] | null
+  remote_scope: string | null
+  workplace: string | null
+  employment_type: string | null
+  salary_min: number | null
+  salary_max: number | null
+  salary_currency: string | null
+}
+
+export type Verdict = 'strong' | 'stretch' | 'skip'
+
+/** A type alias (not an interface) so it's assignable to the jsonb column type. */
+export type Explanation = {
+  why: string
+  strengths: string[]
+  stretches: string[]
+  interviewLikelihood: 'low' | 'medium' | 'high'
+  similarity: number | null
+  source: 'llm' | 'heuristic'
+}
+
+const LADDER: Seniority[] = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal']
+
+/** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
+export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolean {
+  if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
+  if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
+  if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
+  if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
+  if (prefs.avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
+  if (prefs.minSalary && job.salary_currency === prefs.salaryCurrency) {
+    const top = job.salary_max ?? job.salary_min
+    if (top && top < prefs.minSalary * 0.9) return false
+  }
+  return true
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]/g, '')
+
+export function skillOverlap(jobSkills: string[] | null, candidateSkills: string[]): { shared: string[]; ratio: number } {
+  if (!jobSkills?.length || !candidateSkills.length) return { shared: [], ratio: 0 }
+  const mine = new Set(candidateSkills.map(norm))
+  const shared = jobSkills.filter((s) => mine.has(norm(s)))
+  return { shared, ratio: shared.length / Math.min(jobSkills.length, 8) }
+}
+
+function seniorityFit(jobLevel: string | null, profile: ResumeProfile, prefs: Preferences): number {
+  if (!jobLevel) return 0.6
+  if (prefs.seniorities.includes(jobLevel as never)) return 1
+  const a = LADDER.indexOf(jobLevel as Seniority)
+  const b = LADDER.indexOf(profile.seniority)
+  if (a < 0 || b < 0) return jobLevel === profile.seniority ? 1 : 0.3
+  return Math.max(0, 1 - Math.abs(a - b) * 0.4)
+}
+
+/**
+ * Cheap, explainable score used when the model is unavailable and as a tie-breaker for which
+ * shortlisted jobs are worth sending to the model at all.
+ */
+export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null) {
+  const skills = skillOverlap(job.skills, profile.skills)
+  const family = !job.role_family ? 0.5 : (prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies).includes(job.role_family as never) ? 1 : 0
+  const level = seniorityFit(job.seniority, profile, prefs)
+  const sim = similarity === null ? 0.5 : Math.min(1, Math.max(0, (similarity - 0.45) / 0.35))
+  const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skills.ratio) + 0.2 * family + 0.15 * level))
+  return { score, shared: skills.shared, level }
+}
+
+export function verdictFor(score: number): Verdict {
+  return score >= 70 ? 'strong' : score >= 50 ? 'stretch' : 'skip'
+}
+
+export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null): { score: number; verdict: Verdict; explanation: Explanation } {
+  const { score, shared, level } = heuristicScore(job, profile, prefs, similarity)
+  const strengths = shared.length ? [`Uses ${shared.slice(0, 4).join(', ')}`] : []
+  if (level >= 1) strengths.push('Right level for you')
+  const stretches = level < 0.6 ? ['Different level from your current role'] : []
+  return {
+    score,
+    verdict: verdictFor(score),
+    explanation: {
+      why: shared.length ? `Overlaps with your experience in ${shared.slice(0, 3).join(', ')}.` : `Matches the kind of ${job.role_family ?? ''} role you're looking for.`.replace('  ', ' '),
+      strengths,
+      stretches,
+      interviewLikelihood: score >= 75 ? 'high' : score >= 55 ? 'medium' : 'low',
+      similarity,
+      source: 'heuristic',
+    },
+  }
+}
+
+/** Which verdicts a candidate sees, by how picky they asked us to be. Skips are stored, never shown. */
+export function visibleVerdicts(strictness: Preferences['strictness']): Verdict[] {
+  return strictness === 'strict' ? ['strong'] : ['strong', 'stretch']
+}

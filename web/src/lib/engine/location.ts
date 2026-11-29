@@ -1,0 +1,161 @@
+import type { Workplace } from './types'
+
+export type MarketRegion = 'us' | 'uk' | 'eu'
+export type RemoteScope = 'us' | 'uk' | 'eu' | 'global' | 'other'
+
+/** EU member states plus the EEA and Switzerland: European employers hire across all of them. */
+const EU_CODES = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU',
+  'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'NO', 'IS', 'LI', 'CH',
+])
+
+export function regionForCountry(code: string): MarketRegion | null {
+  const c = code.toUpperCase()
+  if (c === 'US') return 'us'
+  if (c === 'GB' || c === 'UK') return 'uk'
+  return EU_CODES.has(c) ? 'eu' : null
+}
+
+const COUNTRY_NAMES: [RegExp, string][] = [
+  [/\b(united states|u\.s\.a?\.?|usa|america)\b/i, 'US'],
+  [/\b(united kingdom|great britain|england|scotland|wales|northern ireland|u\.k\.)\b/i, 'GB'],
+  [/\bgermany|deutschland\b/i, 'DE'], [/\bfrance\b/i, 'FR'], [/\b(netherlands|holland|the netherlands)\b/i, 'NL'],
+  [/\bireland\b/i, 'IE'], [/\bspain|españa\b/i, 'ES'], [/\bportugal\b/i, 'PT'], [/\bitaly|italia\b/i, 'IT'],
+  [/\bsweden|sverige\b/i, 'SE'], [/\bdenmark\b/i, 'DK'], [/\bfinland\b/i, 'FI'], [/\bnorway\b/i, 'NO'],
+  [/\bpoland|polska\b/i, 'PL'], [/\b(czech republic|czechia)\b/i, 'CZ'], [/\baustria\b/i, 'AT'],
+  [/\bswitzerland|schweiz|suisse\b/i, 'CH'], [/\bbelgium\b/i, 'BE'], [/\bluxembourg\b/i, 'LU'],
+  [/\bgreece\b/i, 'GR'], [/\bromania\b/i, 'RO'], [/\bbulgaria\b/i, 'BG'], [/\bhungary\b/i, 'HU'],
+  [/\bcroatia\b/i, 'HR'], [/\bestonia\b/i, 'EE'], [/\blatvia\b/i, 'LV'], [/\blithuania\b/i, 'LT'],
+  [/\bslovakia\b/i, 'SK'], [/\bslovenia\b/i, 'SI'], [/\bcyprus\b/i, 'CY'], [/\bmalta\b/i, 'MT'], [/\biceland\b/i, 'IS'],
+  [/\bcanada\b/i, 'CA'], [/\bindia\b/i, 'IN'], [/\bsingapore\b/i, 'SG'], [/\baustralia\b/i, 'AU'], [/\bjapan\b/i, 'JP'],
+  [/\bbrazil|brasil\b/i, 'BR'], [/\bmexico|méxico\b/i, 'MX'], [/\bisrael\b/i, 'IL'], [/\bchina\b/i, 'CN'],
+  [/\bphilippines\b/i, 'PH'], [/\bargentina\b/i, 'AR'], [/\bcolombia\b/i, 'CO'], [/\bsouth africa\b/i, 'ZA'],
+  [/\bunited arab emirates|uae|dubai\b/i, 'AE'], [/\bturkey|türkiye\b/i, 'TR'], [/\bukraine\b/i, 'UA'],
+  [/\bserbia\b/i, 'RS'], [/\bkorea\b/i, 'KR'], [/\bnew zealand\b/i, 'NZ'], [/\bhong kong\b/i, 'HK'],
+]
+
+const CITIES: [RegExp, string][] = [
+  // US
+  [/\b(new york|nyc|brooklyn|manhattan|san francisco|sf bay|bay area|los angeles|seattle|austin|boston|chicago|denver|boulder|atlanta|miami|dallas|houston|san jose|palo alto|mountain view|menlo park|sunnyvale|redwood city|san mateo|oakland|santa monica|san diego|portland|philadelphia|pittsburgh|washington,? d\.?c\.?|arlington|baltimore|minneapolis|detroit|nashville|raleigh|durham|charlotte|salt lake city|phoenix|las vegas|columbus|cincinnati|cleveland|st\.? louis|kansas city|indianapolis|madison|ann arbor|cambridge, ma|somerville|irvine|sacramento|tampa|orlando|jersey city|hoboken|stamford|princeton)\b/i, 'US'],
+  // UK
+  [/\b(london|manchester|edinburgh|glasgow|bristol|cambridge, uk|oxford|birmingham|leeds|belfast|cardiff|newcastle|sheffield|nottingham|liverpool|brighton|reading|milton keynes|bath)\b/i, 'GB'],
+  // EU / EEA / CH
+  [/\b(berlin|munich|münchen|hamburg|frankfurt|cologne|köln|stuttgart|düsseldorf|leipzig|dresden)\b/i, 'DE'],
+  [/\b(paris|lyon|marseille|toulouse|nantes|bordeaux|lille|nice)\b/i, 'FR'],
+  [/\b(amsterdam|rotterdam|utrecht|the hague|den haag|eindhoven|delft)\b/i, 'NL'],
+  [/\b(dublin|cork|galway|limerick)\b/i, 'IE'],
+  [/\b(madrid|barcelona|valencia|seville|sevilla|malaga|málaga|bilbao)\b/i, 'ES'],
+  [/\b(lisbon|lisboa|porto)\b/i, 'PT'],
+  [/\b(milan|milano|rome|roma|turin|torino|bologna)\b/i, 'IT'],
+  [/\b(stockholm|gothenburg|göteborg|malmö|malmo)\b/i, 'SE'],
+  [/\b(copenhagen|københavn|aarhus)\b/i, 'DK'],
+  [/\b(helsinki|espoo|tampere)\b/i, 'FI'],
+  [/\b(oslo|bergen|trondheim)\b/i, 'NO'],
+  [/\b(warsaw|warszawa|krakow|kraków|wroclaw|wrocław|gdansk|gdańsk|poznan|poznań)\b/i, 'PL'],
+  [/\b(prague|praha|brno)\b/i, 'CZ'],
+  [/\b(vienna|wien|graz|linz)\b/i, 'AT'],
+  [/\b(zurich|zürich|geneva|genève|basel|lausanne|bern|zug)\b/i, 'CH'],
+  [/\b(brussels|bruxelles|antwerp|ghent)\b/i, 'BE'],
+  [/\b(athens|thessaloniki)\b/i, 'GR'],
+  [/\b(bucharest|cluj)\b/i, 'RO'],
+  [/\b(sofia)\b/i, 'BG'],
+  [/\b(budapest)\b/i, 'HU'],
+  [/\b(tallinn|tartu)\b/i, 'EE'],
+  [/\b(riga)\b/i, 'LV'],
+  [/\b(vilnius|kaunas)\b/i, 'LT'],
+  [/\b(zagreb)\b/i, 'HR'],
+  [/\b(ljubljana)\b/i, 'SI'],
+  [/\b(bratislava)\b/i, 'SK'],
+  [/\b(reykjavik)\b/i, 'IS'],
+  // Common non-market hubs, so they aren't mistaken for unknowns.
+  [/\b(toronto|vancouver|montreal|montréal|ottawa|calgary|waterloo)\b/i, 'CA'],
+  [/\b(bangalore|bengaluru|hyderabad|pune|mumbai|delhi|gurgaon|gurugram|noida|chennai)\b/i, 'IN'],
+  [/\b(sydney|melbourne|brisbane)\b/i, 'AU'],
+  [/\b(tel aviv|herzliya)\b/i, 'IL'],
+  [/\b(são paulo|sao paulo)\b/i, 'BR'],
+  [/\b(tokyo)\b/i, 'JP'],
+]
+
+const US_STATES = new Set([
+  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
+  'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
+  'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'DC',
+])
+const US_STATE_NAMES =
+  /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia(?!n)|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming)\b/i
+
+const REMOTE = /\b(remote|anywhere|distributed|work from home|wfh|telecommute|fully remote)\b/i
+const HYBRID = /\bhybrid\b/i
+const GLOBAL = /\b(anywhere|worldwide|global(ly)?|international|any location|all locations)\b/i
+const EUROPE = /\b(europe|european union|emea|eu|eea|cet|cest)\b/i
+const AMERICAS = /\b(north america|americas|us|usa|u\.s\.|united states|us[- ]based)\b/i
+const UK = /\b(uk|united kingdom|gb)\b/i
+
+export interface ParsedLocation {
+  countries: string[]
+  regions: MarketRegion[]
+  workplace: Workplace
+  remoteScope: RemoteScope | null
+  /** null when the posting gives no usable location at all. */
+  inRegion: boolean | null
+}
+
+export function countriesFromText(text: string): string[] {
+  const found = new Set<string>()
+  for (const [re, code] of COUNTRY_NAMES) if (re.test(text)) found.add(code)
+  for (const [re, code] of CITIES) if (re.test(text)) found.add(code)
+  if (US_STATE_NAMES.test(text)) found.add('US')
+  // "Austin, TX" / "Remote - CA, US" style state codes, only after a comma or dash to avoid words like "IN".
+  for (const m of text.matchAll(/[,\-–(]\s*([A-Z]{2})\b(?!\s*[a-z])/g)) {
+    if (US_STATES.has(m[1]) && !(m[1] === 'CA' && /canada/i.test(text))) found.add('US')
+  }
+  // "Georgia" the country is rare in tech listings but appears; guard the US state match.
+  if (/\btbilisi\b/i.test(text)) found.delete('US')
+  return [...found]
+}
+
+function remoteScopeFrom(text: string, countries: string[]): RemoteScope | null {
+  if (!REMOTE.test(text)) return null
+  if (GLOBAL.test(text)) return 'global'
+  if (EUROPE.test(text)) return 'eu'
+  if (UK.test(text)) return 'uk'
+  if (AMERICAS.test(text)) return 'us'
+  const regions = new Set(countries.map(regionForCountry))
+  if (regions.size === 1) {
+    const [only] = regions
+    return only ?? 'other'
+  }
+  return countries.length ? 'other' : null
+}
+
+/**
+ * Parses free-text locations ("London, UK · Hybrid", "Remote - US", "Berlin or Remote (EMEA)") into
+ * countries, our market regions, workplace and remote scope. ATS-provided country codes are trusted first.
+ */
+export function parseLocation(raw: string | null, options: { countryCodes?: string[]; workplace?: Workplace } = {}): ParsedLocation {
+  const text = (raw ?? '').replace(/\s+/g, ' ').trim()
+  const countries = new Set((options.countryCodes ?? []).map((c) => c.toUpperCase()))
+  for (const c of countriesFromText(text)) countries.add(c)
+  const list = [...countries]
+
+  let workplace: Workplace = options.workplace && options.workplace !== 'unknown' ? options.workplace : 'unknown'
+  if (workplace === 'unknown') {
+    if (HYBRID.test(text)) workplace = 'hybrid'
+    else if (REMOTE.test(text)) workplace = 'remote'
+    else if (list.length) workplace = 'onsite'
+  }
+
+  const remoteScope = workplace === 'remote' || REMOTE.test(text) ? remoteScopeFrom(text, list) ?? (list.length ? null : 'global') : null
+  const regions = new Set<MarketRegion>()
+  for (const c of list) {
+    const r = regionForCountry(c)
+    if (r) regions.add(r)
+  }
+  if (remoteScope === 'us' || remoteScope === 'uk' || remoteScope === 'eu') regions.add(remoteScope)
+
+  let inRegion: boolean | null = null
+  if (regions.size || remoteScope === 'global') inRegion = true
+  else if (list.length || remoteScope === 'other') inRegion = false
+
+  return { countries: list, regions: [...regions], workplace, remoteScope, inRegion }
+}

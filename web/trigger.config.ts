@@ -1,0 +1,50 @@
+import { defineConfig } from '@trigger.dev/sdk'
+import { playwright } from '@trigger.dev/build/extensions/playwright'
+import { syncEnvVars } from '@trigger.dev/build/extensions/core'
+
+const SYNCED_ENV = [
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'NEXT_PUBLIC_SITE_URL',
+  'GOOGLE_GENERATIVE_AI_API_KEY',
+  'AI_MODEL_FAST',
+  'AI_MODEL_SMART',
+  'AI_EMBEDDING_MODEL',
+  'UNSUBSCRIBE_SECRET',
+  'RESEND_API_KEY',
+  'EMAIL_FROM',
+  'ALERT_EMAIL',
+  'SENTRY_DSN',
+  'DRY_RUN',
+]
+
+export default defineConfig({
+  project: process.env.TRIGGER_PROJECT_REF ?? 'proj_set_TRIGGER_PROJECT_REF',
+  runtime: 'node',
+  logLevel: 'info',
+  dirs: ['./src/trigger'],
+  maxDuration: 900,
+  machine: 'small-1x',
+  retries: {
+    enabledInDev: false,
+    default: {
+      maxAttempts: 3,
+      minTimeoutInMs: 5_000,
+      maxTimeoutInMs: 120_000,
+      factor: 3,
+      randomize: true,
+    },
+  },
+  build: {
+    external: ['playwright', 'playwright-core'],
+    extensions: [
+      playwright({ browsers: ['chromium'] }),
+      syncEnvVars(async () =>
+        SYNCED_ENV.filter((name) => process.env[name]).map((name) => ({
+          name,
+          value: process.env[name] as string,
+        })),
+      ),
+    ],
+  },
+})

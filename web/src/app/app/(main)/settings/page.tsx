@@ -1,0 +1,97 @@
+import Link from 'next/link'
+import { DeleteAccount, EmailToggle } from '@/components/app/settings-controls'
+import { Button } from '@/components/ui/button'
+import { requireUser } from '@/lib/auth'
+import { billingReady, FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
+import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { billingEnabled } from '@/lib/env'
+import { createServiceClient } from '@/lib/supabase/service'
+
+const BILLING_NOTICE: Record<string, string> = {
+  success: "You're upgraded. Thanks for supporting Hunt!",
+  cancelled: 'Checkout cancelled. Nothing was charged.',
+  unavailable: "Upgrades aren't available yet.",
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-gray-200 bg-white p-6">
+      <h2 className="mb-4 font-hunt text-lg font-bold text-black">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+export default async function SettingsPage({ searchParams }: PageProps<'/app/settings'>) {
+  const { billing } = await searchParams
+  const user = await requireUser('/app/settings')
+  const candidate = await getOrCreateCandidate(user)
+  const db = createServiceClient()
+  const [{ data: sub }, full] = await Promise.all([
+    db.from('subscriptions').select('status, current_period_end, stripe_customer_id').eq('user_id', user.id).maybeSingle(),
+    hasFullAccess(db, user.id),
+  ])
+  const notice = typeof billing === 'string' ? BILLING_NOTICE[billing] : undefined
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <h1 className="font-hunt text-3xl font-bold text-black">Settings</h1>
+      {notice && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
+
+      <Card title="Email">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <p className="font-medium text-gray-900">Weekly matches</p>
+            <p className="mt-1 text-sm text-gray-500">Every Monday: the new roles we think you&apos;d genuinely get. If nothing fits, we say so.</p>
+          </div>
+          <EmailToggle frequency={candidate.email_frequency === 'off' ? 'off' : 'weekly'} />
+        </div>
+      </Card>
+
+      <Card title="Plan">
+        {!billingEnabled() ? (
+          <p className="text-sm text-gray-600">Hunt is free while we&apos;re in early access. Every feature is included.</p>
+        ) : full ? (
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium text-gray-900">Hunt Pro</p>
+              <p className="mt-1 text-sm text-gray-500">
+                {sub?.status === 'past_due' ? 'Your last payment failed. Update your card to keep Pro.' : 'All matches, every week.'}
+                {sub?.current_period_end && ` Renews ${new Date(sub.current_period_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.`}
+              </p>
+            </div>
+            {sub?.stripe_customer_id && (
+              <form action="/api/stripe/portal" method="post">
+                <Button variant="outline">Manage billing</Button>
+              </form>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium text-gray-900">Free</p>
+              <p className="mt-1 text-sm text-gray-500">Your top {FREE_MATCH_LIMIT} matches each week. Upgrade to see every match with full explanations.</p>
+            </div>
+            {billingReady() && (
+              <form action="/api/stripe/checkout" method="post">
+                <Button className="rounded-full">Upgrade</Button>
+              </form>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <Card title="Account">
+        <p className="text-sm text-gray-600">
+          Signed in as <span className="font-medium text-gray-900">{user.email}</span>.{' '}
+          <Link href="/forgot-password" className="text-primary hover:underline">
+            Change password
+          </Link>
+        </p>
+        <div className="mt-5">
+          <DeleteAccount />
+        </div>
+      </Card>
+    </div>
+  )
+}

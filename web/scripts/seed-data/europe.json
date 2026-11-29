@@ -1,0 +1,1172 @@
+[
+ {
+  "name": "Monzo",
+  "domain": "monzo.com",
+  "region": "uk"
+ },
+ {
+  "name": "Revolut",
+  "domain": "revolut.com",
+  "region": "uk"
+ },
+ {
+  "name": "Wise",
+  "domain": "wise.com",
+  "region": "uk"
+ },
+ {
+  "name": "Deliveroo",
+  "domain": "deliveroo.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Starling Bank",
+  "domain": "starlingbank.com",
+  "region": "uk"
+ },
+ {
+  "name": "Checkout.com",
+  "domain": "checkout.com",
+  "region": "uk"
+ },
+ {
+  "name": "GoCardless",
+  "domain": "gocardless.com",
+  "region": "uk"
+ },
+ {
+  "name": "Darktrace",
+  "domain": "darktrace.com",
+  "region": "uk"
+ },
+ {
+  "name": "Snyk",
+  "domain": "snyk.io",
+  "region": "uk"
+ },
+ {
+  "name": "Paddle",
+  "domain": "paddle.com",
+  "region": "uk"
+ },
+ {
+  "name": "Cleo",
+  "domain": "meetcleo.com",
+  "region": "uk"
+ },
+ {
+  "name": "Octopus Energy",
+  "domain": "octopus.energy",
+  "region": "uk"
+ },
+ {
+  "name": "Ocado Technology",
+  "domain": "ocadogroup.com",
+  "region": "uk"
+ },
+ {
+  "name": "Skyscanner",
+  "domain": "skyscanner.net",
+  "region": "uk"
+ },
+ {
+  "name": "Synthesia",
+  "domain": "synthesia.io",
+  "region": "uk"
+ },
+ {
+  "name": "Wayve",
+  "domain": "wayve.ai",
+  "region": "uk"
+ },
+ {
+  "name": "Stability AI",
+  "domain": "stability.ai",
+  "region": "uk"
+ },
+ {
+  "name": "Thought Machine",
+  "domain": "thoughtmachine.net",
+  "region": "uk"
+ },
+ {
+  "name": "Tide",
+  "domain": "tide.co",
+  "region": "uk"
+ },
+ {
+  "name": "Zopa",
+  "domain": "zopa.com",
+  "region": "uk"
+ },
+ {
+  "name": "Moneybox",
+  "domain": "moneyboxapp.com",
+  "region": "uk"
+ },
+ {
+  "name": "Curve",
+  "domain": "curve.com",
+  "region": "uk"
+ },
+ {
+  "name": "TrueLayer",
+  "domain": "truelayer.com",
+  "region": "uk"
+ },
+ {
+  "name": "Marshmallow",
+  "domain": "marshmallow.com",
+  "region": "uk"
+ },
+ {
+  "name": "Multiverse",
+  "domain": "multiverse.io",
+  "region": "uk"
+ },
+ {
+  "name": "Cera",
+  "domain": "ceracare.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Huma",
+  "domain": "huma.com",
+  "region": "uk"
+ },
+ {
+  "name": "Babylon",
+  "domain": "babylonhealth.com",
+  "region": "uk"
+ },
+ {
+  "name": "Zego",
+  "domain": "zego.com",
+  "region": "uk"
+ },
+ {
+  "name": "Cazoo",
+  "domain": "cazoo.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Bloom & Wild",
+  "domain": "bloomandwild.com",
+  "region": "uk"
+ },
+ {
+  "name": "Gymshark",
+  "domain": "gymshark.com",
+  "region": "uk"
+ },
+ {
+  "name": "ASOS",
+  "domain": "asos.com",
+  "region": "uk"
+ },
+ {
+  "name": "Farfetch",
+  "domain": "farfetch.com",
+  "region": "uk"
+ },
+ {
+  "name": "Depop",
+  "domain": "depop.com",
+  "region": "uk"
+ },
+ {
+  "name": "Vinted",
+  "domain": "vinted.com",
+  "region": "eu"
+ },
+ {
+  "name": "Improbable",
+  "domain": "improbable.io",
+  "region": "uk"
+ },
+ {
+  "name": "Graphcore",
+  "domain": "graphcore.ai",
+  "region": "uk"
+ },
+ {
+  "name": "Arm",
+  "domain": "arm.com",
+  "region": "uk"
+ },
+ {
+  "name": "DeepMind",
+  "domain": "deepmind.google",
+  "region": "uk"
+ },
+ {
+  "name": "Faculty",
+  "domain": "faculty.ai",
+  "region": "uk"
+ },
+ {
+  "name": "Tractable",
+  "domain": "tractable.ai",
+  "region": "uk"
+ },
+ {
+  "name": "PolyAI",
+  "domain": "poly.ai",
+  "region": "uk"
+ },
+ {
+  "name": "ElevenLabs",
+  "domain": "elevenlabs.io",
+  "region": "uk"
+ },
+ {
+  "name": "Quantexa",
+  "domain": "quantexa.com",
+  "region": "uk"
+ },
+ {
+  "name": "Featurespace",
+  "domain": "featurespace.com",
+  "region": "uk"
+ },
+ {
+  "name": "Signal AI",
+  "domain": "signal-ai.com",
+  "region": "uk"
+ },
+ {
+  "name": "Onfido",
+  "domain": "onfido.com",
+  "region": "uk"
+ },
+ {
+  "name": "ComplyAdvantage",
+  "domain": "complyadvantage.com",
+  "region": "uk"
+ },
+ {
+  "name": "Ravelin",
+  "domain": "ravelin.com",
+  "region": "uk"
+ },
+ {
+  "name": "Primer",
+  "domain": "primer.io",
+  "region": "uk"
+ },
+ {
+  "name": "Yapily",
+  "domain": "yapily.com",
+  "region": "uk"
+ },
+ {
+  "name": "Ometria",
+  "domain": "ometria.com",
+  "region": "uk"
+ },
+ {
+  "name": "Beamery",
+  "domain": "beamery.com",
+  "region": "uk"
+ },
+ {
+  "name": "Hopin",
+  "domain": "hopin.com",
+  "region": "uk"
+ },
+ {
+  "name": "Pleo",
+  "domain": "pleo.io",
+  "region": "eu"
+ },
+ {
+  "name": "Lendable",
+  "domain": "lendable.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Freetrade",
+  "domain": "freetrade.io",
+  "region": "uk"
+ },
+ {
+  "name": "Nutmeg",
+  "domain": "nutmeg.com",
+  "region": "uk"
+ },
+ {
+  "name": "Bulb",
+  "domain": "bulb.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Kraken Tech",
+  "domain": "kraken.tech",
+  "region": "uk"
+ },
+ {
+  "name": "Motorway",
+  "domain": "motorway.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Paysend",
+  "domain": "paysend.com",
+  "region": "uk"
+ },
+ {
+  "name": "Sorare",
+  "domain": "sorare.com",
+  "region": "eu"
+ },
+ {
+  "name": "Unmind",
+  "domain": "unmind.com",
+  "region": "uk"
+ },
+ {
+  "name": "Trainline",
+  "domain": "thetrainline.com",
+  "region": "uk"
+ },
+ {
+  "name": "Just Eat Takeaway",
+  "domain": "justeattakeaway.com",
+  "region": "eu"
+ },
+ {
+  "name": "Rightmove",
+  "domain": "rightmove.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Auto Trader",
+  "domain": "autotrader.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Sage",
+  "domain": "sage.com",
+  "region": "uk"
+ },
+ {
+  "name": "Moonpig",
+  "domain": "moonpig.com",
+  "region": "uk"
+ },
+ {
+  "name": "Mindful Chef",
+  "domain": "mindfulchef.com",
+  "region": "uk"
+ },
+ {
+  "name": "Hargreaves Lansdown",
+  "domain": "hl.co.uk",
+  "region": "uk"
+ },
+ {
+  "name": "Funding Circle",
+  "domain": "fundingcircle.com",
+  "region": "uk"
+ },
+ {
+  "name": "Ziglu",
+  "domain": "ziglu.io",
+  "region": "uk"
+ },
+ {
+  "name": "Kroo",
+  "domain": "kroo.com",
+  "region": "uk"
+ },
+ {
+  "name": "Lunar",
+  "domain": "lunar.app",
+  "region": "eu"
+ },
+ {
+  "name": "Vivid Money",
+  "domain": "vivid.money",
+  "region": "eu"
+ },
+ {
+  "name": "Qonto",
+  "domain": "qonto.com",
+  "region": "eu"
+ },
+ {
+  "name": "Alan",
+  "domain": "alan.com",
+  "region": "eu"
+ },
+ {
+  "name": "Doctolib",
+  "domain": "doctolib.fr",
+  "region": "eu"
+ },
+ {
+  "name": "BlaBlaCar",
+  "domain": "blablacar.com",
+  "region": "eu"
+ },
+ {
+  "name": "Back Market",
+  "domain": "backmarket.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mirakl",
+  "domain": "mirakl.com",
+  "region": "eu"
+ },
+ {
+  "name": "Contentsquare",
+  "domain": "contentsquare.com",
+  "region": "eu"
+ },
+ {
+  "name": "Dataiku",
+  "domain": "dataiku.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mistral AI",
+  "domain": "mistral.ai",
+  "region": "eu"
+ },
+ {
+  "name": "Hugging Face",
+  "domain": "huggingface.co",
+  "region": "eu"
+ },
+ {
+  "name": "Algolia",
+  "domain": "algolia.com",
+  "region": "eu"
+ },
+ {
+  "name": "Ledger",
+  "domain": "ledger.com",
+  "region": "eu"
+ },
+ {
+  "name": "Swile",
+  "domain": "swile.co",
+  "region": "eu"
+ },
+ {
+  "name": "PayFit",
+  "domain": "payfit.com",
+  "region": "eu"
+ },
+ {
+  "name": "Spendesk",
+  "domain": "spendesk.com",
+  "region": "eu"
+ },
+ {
+  "name": "Pennylane",
+  "domain": "pennylane.com",
+  "region": "eu"
+ },
+ {
+  "name": "Ankorstore",
+  "domain": "ankorstore.com",
+  "region": "eu"
+ },
+ {
+  "name": "Malt",
+  "domain": "malt.com",
+  "region": "eu"
+ },
+ {
+  "name": "Lydia",
+  "domain": "lydia-app.com",
+  "region": "eu"
+ },
+ {
+  "name": "Shift Technology",
+  "domain": "shift-technology.com",
+  "region": "eu"
+ },
+ {
+  "name": "Aircall",
+  "domain": "aircall.io",
+  "region": "eu"
+ },
+ {
+  "name": "Ivalua",
+  "domain": "ivalua.com",
+  "region": "eu"
+ },
+ {
+  "name": "Personio",
+  "domain": "personio.com",
+  "region": "eu"
+ },
+ {
+  "name": "Celonis",
+  "domain": "celonis.com",
+  "region": "eu"
+ },
+ {
+  "name": "N26",
+  "domain": "n26.com",
+  "region": "eu"
+ },
+ {
+  "name": "Trade Republic",
+  "domain": "traderepublic.com",
+  "region": "eu"
+ },
+ {
+  "name": "Scalable Capital",
+  "domain": "scalable.capital",
+  "region": "eu"
+ },
+ {
+  "name": "GetYourGuide",
+  "domain": "getyourguide.com",
+  "region": "eu"
+ },
+ {
+  "name": "Zalando",
+  "domain": "zalando.com",
+  "region": "eu"
+ },
+ {
+  "name": "Delivery Hero",
+  "domain": "deliveryhero.com",
+  "region": "eu"
+ },
+ {
+  "name": "HelloFresh",
+  "domain": "hellofresh.com",
+  "region": "eu"
+ },
+ {
+  "name": "SumUp",
+  "domain": "sumup.com",
+  "region": "eu"
+ },
+ {
+  "name": "Solaris",
+  "domain": "solarisgroup.com",
+  "region": "eu"
+ },
+ {
+  "name": "Raisin",
+  "domain": "raisin.com",
+  "region": "eu"
+ },
+ {
+  "name": "Contentful",
+  "domain": "contentful.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mambu",
+  "domain": "mambu.com",
+  "region": "eu"
+ },
+ {
+  "name": "Forto",
+  "domain": "forto.com",
+  "region": "eu"
+ },
+ {
+  "name": "Sennder",
+  "domain": "sennder.com",
+  "region": "eu"
+ },
+ {
+  "name": "Tier Mobility",
+  "domain": "tier.app",
+  "region": "eu"
+ },
+ {
+  "name": "FlixBus",
+  "domain": "flix.com",
+  "region": "eu"
+ },
+ {
+  "name": "Wefox",
+  "domain": "wefox.com",
+  "region": "eu"
+ },
+ {
+  "name": "Taxfix",
+  "domain": "taxfix.de",
+  "region": "eu"
+ },
+ {
+  "name": "Pitch",
+  "domain": "pitch.com",
+  "region": "eu"
+ },
+ {
+  "name": "DeepL",
+  "domain": "deepl.com",
+  "region": "eu"
+ },
+ {
+  "name": "Aleph Alpha",
+  "domain": "aleph-alpha.com",
+  "region": "eu"
+ },
+ {
+  "name": "Helsing",
+  "domain": "helsing.ai",
+  "region": "eu"
+ },
+ {
+  "name": "Enpal",
+  "domain": "enpal.de",
+  "region": "eu"
+ },
+ {
+  "name": "1Komma5°",
+  "domain": "1komma5.com",
+  "region": "eu"
+ },
+ {
+  "name": "Gorillas",
+  "domain": "gorillas.io",
+  "region": "eu"
+ },
+ {
+  "name": "Flink",
+  "domain": "goflink.com",
+  "region": "eu"
+ },
+ {
+  "name": "Adyen",
+  "domain": "adyen.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mollie",
+  "domain": "mollie.com",
+  "region": "eu"
+ },
+ {
+  "name": "Booking.com",
+  "domain": "booking.com",
+  "region": "eu"
+ },
+ {
+  "name": "Bunq",
+  "domain": "bunq.com",
+  "region": "eu"
+ },
+ {
+  "name": "Picnic",
+  "domain": "picnic.app",
+  "region": "eu"
+ },
+ {
+  "name": "Bitvavo",
+  "domain": "bitvavo.com",
+  "region": "eu"
+ },
+ {
+  "name": "MessageBird",
+  "domain": "bird.com",
+  "region": "eu"
+ },
+ {
+  "name": "Miro",
+  "domain": "miro.com",
+  "region": "eu"
+ },
+ {
+  "name": "Elastic",
+  "domain": "elastic.co",
+  "region": "eu"
+ },
+ {
+  "name": "Backbase",
+  "domain": "backbase.com",
+  "region": "eu"
+ },
+ {
+  "name": "Catawiki",
+  "domain": "catawiki.com",
+  "region": "eu"
+ },
+ {
+  "name": "WeTransfer",
+  "domain": "wetransfer.com",
+  "region": "eu"
+ },
+ {
+  "name": "Spotify",
+  "domain": "spotify.com",
+  "region": "eu"
+ },
+ {
+  "name": "Klarna",
+  "domain": "klarna.com",
+  "region": "eu"
+ },
+ {
+  "name": "Tink",
+  "domain": "tink.com",
+  "region": "eu"
+ },
+ {
+  "name": "Kry",
+  "domain": "kry.se",
+  "region": "eu"
+ },
+ {
+  "name": "Northvolt",
+  "domain": "northvolt.com",
+  "region": "eu"
+ },
+ {
+  "name": "Epidemic Sound",
+  "domain": "epidemicsound.com",
+  "region": "eu"
+ },
+ {
+  "name": "Truecaller",
+  "domain": "truecaller.com",
+  "region": "eu"
+ },
+ {
+  "name": "Voi",
+  "domain": "voi.com",
+  "region": "eu"
+ },
+ {
+  "name": "Einride",
+  "domain": "einride.tech",
+  "region": "eu"
+ },
+ {
+  "name": "Lovable",
+  "domain": "lovable.dev",
+  "region": "eu"
+ },
+ {
+  "name": "Legora",
+  "domain": "legora.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mentimeter",
+  "domain": "mentimeter.com",
+  "region": "eu"
+ },
+ {
+  "name": "Sinch",
+  "domain": "sinch.com",
+  "region": "eu"
+ },
+ {
+  "name": "Trustpilot",
+  "domain": "trustpilot.com",
+  "region": "eu"
+ },
+ {
+  "name": "Unity",
+  "domain": "unity.com",
+  "region": "eu"
+ },
+ {
+  "name": "Too Good To Go",
+  "domain": "toogoodtogo.com",
+  "region": "eu"
+ },
+ {
+  "name": "Vivino",
+  "domain": "vivino.com",
+  "region": "eu"
+ },
+ {
+  "name": "Templafy",
+  "domain": "templafy.com",
+  "region": "eu"
+ },
+ {
+  "name": "Supercell",
+  "domain": "supercell.com",
+  "region": "eu"
+ },
+ {
+  "name": "Wolt",
+  "domain": "wolt.com",
+  "region": "eu"
+ },
+ {
+  "name": "Oura",
+  "domain": "ouraring.com",
+  "region": "eu"
+ },
+ {
+  "name": "Aiven",
+  "domain": "aiven.io",
+  "region": "eu"
+ },
+ {
+  "name": "ICEYE",
+  "domain": "iceye.com",
+  "region": "eu"
+ },
+ {
+  "name": "Smartly.io",
+  "domain": "smartly.io",
+  "region": "eu"
+ },
+ {
+  "name": "Kahoot!",
+  "domain": "kahoot.com",
+  "region": "eu"
+ },
+ {
+  "name": "Oda",
+  "domain": "oda.com",
+  "region": "eu"
+ },
+ {
+  "name": "Cognite",
+  "domain": "cognite.com",
+  "region": "eu"
+ },
+ {
+  "name": "Vipps",
+  "domain": "vipps.no",
+  "region": "eu"
+ },
+ {
+  "name": "Bolt",
+  "domain": "bolt.eu",
+  "region": "eu"
+ },
+ {
+  "name": "Pipedrive",
+  "domain": "pipedrive.com",
+  "region": "eu"
+ },
+ {
+  "name": "Veriff",
+  "domain": "veriff.com",
+  "region": "eu"
+ },
+ {
+  "name": "Glia",
+  "domain": "glia.com",
+  "region": "eu"
+ },
+ {
+  "name": "Intercom",
+  "domain": "intercom.com",
+  "region": "eu"
+ },
+ {
+  "name": "Workhuman",
+  "domain": "workhuman.com",
+  "region": "eu"
+ },
+ {
+  "name": "Flipdish",
+  "domain": "flipdish.com",
+  "region": "eu"
+ },
+ {
+  "name": "Tines",
+  "domain": "tines.com",
+  "region": "eu"
+ },
+ {
+  "name": "Wayflyer",
+  "domain": "wayflyer.com",
+  "region": "eu"
+ },
+ {
+  "name": "LetsGetChecked",
+  "domain": "letsgetchecked.com",
+  "region": "eu"
+ },
+ {
+  "name": "Fenergo",
+  "domain": "fenergo.com",
+  "region": "eu"
+ },
+ {
+  "name": "Glovo",
+  "domain": "glovoapp.com",
+  "region": "eu"
+ },
+ {
+  "name": "Cabify",
+  "domain": "cabify.com",
+  "region": "eu"
+ },
+ {
+  "name": "Factorial",
+  "domain": "factorialhr.com",
+  "region": "eu"
+ },
+ {
+  "name": "TravelPerk",
+  "domain": "travelperk.com",
+  "region": "eu"
+ },
+ {
+  "name": "Typeform",
+  "domain": "typeform.com",
+  "region": "eu"
+ },
+ {
+  "name": "Wallapop",
+  "domain": "wallapop.com",
+  "region": "eu"
+ },
+ {
+  "name": "Jobandtalent",
+  "domain": "jobandtalent.com",
+  "region": "eu"
+ },
+ {
+  "name": "Idealista",
+  "domain": "idealista.com",
+  "region": "eu"
+ },
+ {
+  "name": "Red Points",
+  "domain": "redpoints.com",
+  "region": "eu"
+ },
+ {
+  "name": "Seedtag",
+  "domain": "seedtag.com",
+  "region": "eu"
+ },
+ {
+  "name": "Feedzai",
+  "domain": "feedzai.com",
+  "region": "eu"
+ },
+ {
+  "name": "OutSystems",
+  "domain": "outsystems.com",
+  "region": "eu"
+ },
+ {
+  "name": "Talkdesk",
+  "domain": "talkdesk.com",
+  "region": "eu"
+ },
+ {
+  "name": "Sword Health",
+  "domain": "swordhealth.com",
+  "region": "eu"
+ },
+ {
+  "name": "Remote",
+  "domain": "remote.com",
+  "region": "eu"
+ },
+ {
+  "name": "Unbabel",
+  "domain": "unbabel.com",
+  "region": "eu"
+ },
+ {
+  "name": "Satispay",
+  "domain": "satispay.com",
+  "region": "eu"
+ },
+ {
+  "name": "Scalapay",
+  "domain": "scalapay.com",
+  "region": "eu"
+ },
+ {
+  "name": "Bending Spoons",
+  "domain": "bendingspoons.com",
+  "region": "eu"
+ },
+ {
+  "name": "Prima",
+  "domain": "prima.it",
+  "region": "eu"
+ },
+ {
+  "name": "DocPlanner",
+  "domain": "docplanner.com",
+  "region": "eu"
+ },
+ {
+  "name": "Booksy",
+  "domain": "booksy.com",
+  "region": "eu"
+ },
+ {
+  "name": "Brainly",
+  "domain": "brainly.com",
+  "region": "eu"
+ },
+ {
+  "name": "Productboard",
+  "domain": "productboard.com",
+  "region": "eu"
+ },
+ {
+  "name": "Rohlik",
+  "domain": "rohlik.cz",
+  "region": "eu"
+ },
+ {
+  "name": "Kiwi.com",
+  "domain": "kiwi.com",
+  "region": "eu"
+ },
+ {
+  "name": "Avast",
+  "domain": "avast.com",
+  "region": "eu"
+ },
+ {
+  "name": "GoodData",
+  "domain": "gooddata.com",
+  "region": "eu"
+ },
+ {
+  "name": "Bitpanda",
+  "domain": "bitpanda.com",
+  "region": "eu"
+ },
+ {
+  "name": "GoStudent",
+  "domain": "gostudent.org",
+  "region": "eu"
+ },
+ {
+  "name": "Refurbed",
+  "domain": "refurbed.com",
+  "region": "eu"
+ },
+ {
+  "name": "Dynatrace",
+  "domain": "dynatrace.com",
+  "region": "eu"
+ },
+ {
+  "name": "Tricentis",
+  "domain": "tricentis.com",
+  "region": "eu"
+ },
+ {
+  "name": "Scandit",
+  "domain": "scandit.com",
+  "region": "eu"
+ },
+ {
+  "name": "Nothing",
+  "domain": "nothing.tech",
+  "region": "uk"
+ },
+ {
+  "name": "Yoti",
+  "domain": "yoti.com",
+  "region": "uk"
+ },
+ {
+  "name": "Pigment",
+  "domain": "pigment.com",
+  "region": "eu"
+ },
+ {
+  "name": "Photoroom",
+  "domain": "photoroom.com",
+  "region": "eu"
+ },
+ {
+  "name": "Agicap",
+  "domain": "agicap.com",
+  "region": "eu"
+ },
+ {
+  "name": "Tibber",
+  "domain": "tibber.com",
+  "region": "eu"
+ },
+ {
+  "name": "Mews",
+  "domain": "mews.com",
+  "region": "eu"
+ },
+ {
+  "name": "Collibra",
+  "domain": "collibra.com",
+  "region": "eu"
+ },
+ {
+  "name": "Odoo",
+  "domain": "odoo.com",
+  "region": "eu"
+ },
+ {
+  "name": "Showpad",
+  "domain": "showpad.com",
+  "region": "eu"
+ },
+ {
+  "name": "Isomorphic Labs",
+  "domain": "isomorphiclabs.com",
+  "region": "uk"
+ },
+ {
+  "name": "Granola",
+  "domain": "granola.ai",
+  "region": "uk"
+ },
+ {
+  "name": "Prolific",
+  "domain": "prolific.com",
+  "region": "uk"
+ },
+ {
+  "name": "Lindus Health",
+  "domain": "lindushealth.com",
+  "region": "uk"
+ },
+ {
+  "name": "Flagstone",
+  "domain": "flagstoneim.com",
+  "region": "uk"
+ },
+ {
+  "name": "Incident.io",
+  "domain": "incident.io",
+  "region": "uk"
+ },
+ {
+  "name": "Pact",
+  "domain": "pactcoffee.com",
+  "region": "uk"
+ },
+ {
+  "name": "Thriva",
+  "domain": "thriva.co",
+  "region": "uk"
+ },
+ {
+  "name": "Juro",
+  "domain": "juro.com",
+  "region": "uk"
+ },
+ {
+  "name": "Tessian",
+  "domain": "tessian.com",
+  "region": "uk"
+ },
+ {
+  "name": "Form3",
+  "domain": "form3.tech",
+  "region": "uk"
+ }
+]

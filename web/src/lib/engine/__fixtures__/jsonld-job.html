@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <script type="application/ld+json">{ this is broken json </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "Organization", "name": "Acme" },
+          {
+            "@type": "JobPosting",
+            "title": "Staff Platform Engineer",
+            "url": "/careers/staff-platform-engineer",
+            "identifier": { "@type": "PropertyValue", "value": "ACME-77" },
+            "description": "&lt;p&gt;Build the &lt;strong&gt;platform&lt;/strong&gt;.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Go&lt;/li&gt;&lt;li&gt;Kubernetes&lt;/li&gt;&lt;/ul&gt;",
+            "datePosted": "2026-11-01",
+            "employmentType": ["FULL_TIME"],
+            "jobLocationType": "TELECOMMUTE",
+            "applicantLocationRequirements": [{ "@type": "Country", "name": "United States" }],
+            "jobLocation": {
+              "@type": "Place",
+              "address": { "@type": "PostalAddress", "addressLocality": "New York", "addressRegion": "NY", "addressCountry": "US" }
+            },
+            "baseSalary": {
+              "@type": "MonetaryAmount",
+              "currency": "USD",
+              "value": { "@type": "QuantitativeValue", "minValue": 210000, "maxValue": 250000, "unitText": "YEAR" }
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body><h1>Staff Platform Engineer</h1></body>
+</html>

@@ -1,0 +1,139 @@
+export const SENIORITIES = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal', 'manager', 'director', 'executive'] as const
+export type Seniority = (typeof SENIORITIES)[number]
+
+const SENIORITY_RULES: [RegExp, Seniority][] = [
+  [/\b(intern(ship)?|werkstudent|working student|co-?op|placement|apprentice(ship)?|summer analyst)\b/i, 'intern'],
+  [/\b(chief|cto|ceo|cfo|coo|cpo|ciso|cmo|founder|vp|vice president|svp|evp|general manager)\b/i, 'executive'],
+  [/\b(director|head of)\b/i, 'director'],
+  [/\bprincipal|distinguished|fellow\b/i, 'principal'],
+  [/\bstaff\b/i, 'staff'],
+  // People managers only: "Product Manager" and "Account Manager" are individual contributor roles in tech.
+  [/\b(engineering|software|development|data science|design|people|team) manager\b|^manager,|\bmanager of\b|\bteam lead\b|\bmanaging director\b/i, 'manager'],
+  [/\b(senior|sr\.?|snr|lead|expert|iii|iv)\b/i, 'senior'],
+  [/\b(junior|jr\.?|graduate|grad|entry[- ]level|new grad|early career|associate|trainee|i)\b(?!\.)/i, 'junior'],
+]
+
+/**
+ * Null when the title carries no level signal. Many companies (Stripe, for one) never put levels in
+ * titles, and guessing "mid" would hide those jobs from senior candidates.
+ */
+export function seniorityFromTitle(title: string): Seniority | null {
+  for (const [re, level] of SENIORITY_RULES) if (re.test(title)) return level
+  if (/\b(mid[- ]?(level|senior)?|intermediate|ii|level 2|l[34])\b/i.test(title)) return 'mid'
+  return null
+}
+
+export const ROLE_FAMILIES = [
+  'engineering',
+  'data',
+  'ml_ai',
+  'infrastructure',
+  'security',
+  'product',
+  'design',
+  'sales',
+  'marketing',
+  'customer',
+  'operations',
+  'people',
+  'finance',
+  'legal',
+  'other',
+] as const
+export type RoleFamily = (typeof ROLE_FAMILIES)[number]
+
+const FAMILY_RULES: [RegExp, RoleFamily][] = [
+  [/\b(security|appsec|infosec|penetration|soc analyst|threat|detection and response|offensive)\b/i, 'security'],
+  [/\b(machine learning|ml|ai|artificial intelligence|deep learning|llm|nlp|computer vision|research scientist|applied scientist|ml ops|mlops)\b/i, 'ml_ai'],
+  [/\b(data (engineer|scientist|analyst|architect|platform)|analytics|business intelligence|bi (developer|analyst)|statistician|quantitative|data science)\b/i, 'data'],
+  [/\b(devops|sre|site reliability|infrastructure|platform engineer|cloud engineer|systems engineer|network engineer|kubernetes|reliability)\b/i, 'infrastructure'],
+  [/\b(solutions? (engineer|architect|consultant)|sales engineer|pre-?sales|forward deployed)\b/i, 'sales'],
+  [/\b(support engineer|technical support|customer (success|support|experience)|client services|implementation (manager|specialist|consultant))\b/i, 'customer'],
+  // Before engineering: "Product Manager, Mobile" and "Program Manager, Backend" are product roles.
+  [/\b(product manager|product owner|product lead|head of product|product management|technical program manager|program manager|tpm)\b/i, 'product'],
+  [/\b(software|engineer|engineering manager|developer|programmer|frontend|front-end|backend|back-end|full[- ]?stack|mobile|ios|android|qa|test automation|sdet|firmware|embedded)\b/i, 'engineering'],
+  [/\b(product designer|ux|ui|user experience|user interface|visual designer|interaction designer|design(er)?|researcher, ux|brand designer)\b/i, 'design'],
+  [/\b(account executive|sales|business development|bdr|sdr|account manager|partnerships)\b/i, 'sales'],
+  [/\b(marketing|growth|seo|content|brand|communications|pr|social media|demand generation|copywriter)\b/i, 'marketing'],
+  [/\b(recruit(er|ing)|talent|people|hr|human resources|people partner)\b/i, 'people'],
+  [/\b(finance|accountant|accounting|controller|fp&a|treasury|tax|payroll|audit)\b/i, 'finance'],
+  [/\b(legal|counsel|attorney|lawyer|paralegal|compliance)\b/i, 'legal'],
+  [/\b(operations|ops|logistics|supply chain|procurement|office manager|executive assistant|chief of staff|strategy)\b/i, 'operations'],
+]
+
+export function roleFamilyFromTitle(title: string): RoleFamily {
+  for (const [re, family] of FAMILY_RULES) if (re.test(title)) return family
+  return 'other'
+}
+
+/** Canonical skill name → pattern. Patterns use explicit boundaries because of names like C++ and .NET. */
+const SKILLS: [string, RegExp][] = [
+  ['TypeScript', /\btypescript\b/i], ['JavaScript', /\bjavascript\b/i], ['Python', /\bpython\b/i], ['Java', /\bjava\b(?!script)/i],
+  ['Kotlin', /\bkotlin\b/i], ['Swift', /\bswift\b(?!\s*code)/i], ['Go', /\b[Gg]olang\b|\bGo\b(?= ?(?:,|\/|and\b|or\b|developer|engineer|services|microservices|programming))/], ['Rust', /\brust\b/i],
+  ['C++', /(^|[^a-z])c\+\+/i], ['C#', /(^|[^a-z])c#/i], ['.NET', /\.net\b/i], ['Ruby', /\bruby\b/i], ['Rails', /\brails\b/i],
+  ['PHP', /\bphp\b/i], ['Scala', /\bscala\b/i], ['Elixir', /\belixir\b/i], ['Haskell', /\bhaskell\b/i], ['Clojure', /\bclojure\b/i],
+  ['SQL', /\bsql\b/i], ['PostgreSQL', /\bpostgres(ql)?\b/i], ['MySQL', /\bmysql\b/i], ['MongoDB', /\bmongo(db)?\b/i], ['Redis', /\bredis\b/i],
+  ['Elasticsearch', /\belasticsearch\b/i], ['Kafka', /\bkafka\b/i], ['RabbitMQ', /\brabbitmq\b/i], ['GraphQL', /\bgraphql\b/i], ['gRPC', /\bgrpc\b/i],
+  ['React', /\breact(\.js|js)?\b(?! native)/i], ['React Native', /\breact native\b/i], ['Next.js', /\bnext\.?js\b/i], ['Vue', /\bvue(\.js|js)?\b/i],
+  ['Angular', /\bangular\b/i], ['Svelte', /\bsvelte\b/i], ['Node.js', /\bnode(\.js|js)?\b/i], ['Django', /\bdjango\b/i], ['Flask', /\bflask\b/i],
+  ['FastAPI', /\bfastapi\b/i], ['Spring', /\bspring( boot)?\b/i], ['Flutter', /\bflutter\b/i], ['iOS', /\bios\b/i], ['Android', /\bandroid\b/i],
+  ['AWS', /\baws\b|amazon web services/i], ['GCP', /\bgcp\b|google cloud/i], ['Azure', /\bazure\b/i], ['Kubernetes', /\bkubernetes\b|\bk8s\b/i],
+  ['Docker', /\bdocker\b/i], ['Terraform', /\bterraform\b/i], ['Ansible', /\bansible\b/i], ['Linux', /\blinux\b/i], ['CI/CD', /\bci\/cd\b/i],
+  ['Spark', /\bspark\b/i], ['Airflow', /\bairflow\b/i], ['dbt', /\bdbt\b/i], ['Snowflake', /\bsnowflake\b/i], ['BigQuery', /\bbigquery\b/i],
+  ['Databricks', /\bdatabricks\b/i], ['Pandas', /\bpandas\b/i], ['NumPy', /\bnumpy\b/i], ['PyTorch', /\bpytorch\b/i], ['TensorFlow', /\btensorflow\b/i],
+  ['scikit-learn', /\bscikit|sklearn\b/i], ['LLMs', /\bllms?\b|large language model/i], ['RAG', /\brag\b|retrieval[- ]augmented/i],
+  ['Machine Learning', /\bmachine learning\b/i], ['Computer Vision', /\bcomputer vision\b/i], ['NLP', /\bnlp\b|natural language processing/i],
+  ['Tableau', /\btableau\b/i], ['Looker', /\blooker\b/i], ['Power BI', /\bpower ?bi\b/i], ['Excel', /\bexcel\b/i], ['Figma', /\bfigma\b/i],
+  ['Salesforce', /\bsalesforce\b/i], ['HubSpot', /\bhubspot\b/i], ['Jira', /\bjira\b/i], ['Git', /\bgit\b(?!hub|lab)/i],
+  ['Microservices', /\bmicroservices?\b/i], ['Distributed Systems', /\bdistributed systems?\b/i], ['REST APIs', /\brest(ful)? apis?\b/i],
+  ['HTML/CSS', /\bhtml\b|\bcss\b/i], ['Tailwind', /\btailwind\b/i], ['Solidity', /\bsolidity\b/i], ['Unity', /\bunity\b(?= ?(3d|engine|developer|c#))/i],
+  ['Unreal', /\bunreal\b/i], ['Embedded C', /\bembedded c\b/i], ['FPGA', /\bfpga\b/i], ['Verilog', /\bverilog\b/i], ['MATLAB', /\bmatlab\b/i],
+]
+
+export function extractSkills(title: string, description: string | null, max = 20): string[] {
+  const text = `${title}\n${(description ?? '').slice(0, 20_000)}`
+  const found: string[] = []
+  for (const [name, re] of SKILLS) {
+    if (re.test(text)) found.push(name)
+    if (found.length >= max) break
+  }
+  return found
+}
+
+export interface Salary {
+  min: number
+  max: number
+  currency: string
+}
+
+const CURRENCY_SYMBOLS: Record<string, string> = { $: 'USD', '£': 'GBP', '€': 'EUR' }
+const AMOUNT = String.raw`(\d{1,3}(?:[,.\s]\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?`
+const SALARY_RE = new RegExp(
+  String.raw`(?:(USD|GBP|EUR|CHF|CAD)\s*|([$£€])\s?)${AMOUNT}\s*(?:-|–|—|to)\s*(?:(?:USD|GBP|EUR|CHF|CAD)\s*|[$£€]\s?)?${AMOUNT}(?:\s*(USD|GBP|EUR|CHF|CAD))?`,
+  'i',
+)
+
+function toAmount(raw: string, k: string | undefined): number {
+  let digits = raw.replace(/\s/g, '')
+  // "70.000" (EU thousands) vs "72.5" (decimal): a separator followed by exactly three digits is thousands.
+  digits = /[.,]\d{3}(\D|$)/.test(digits) ? digits.replace(/[.,]/g, '') : digits.replace(',', '.')
+  const n = Number.parseFloat(digits)
+  return Math.round(k ? n * 1000 : n)
+}
+
+/** Pulls an annual salary range from posting text, ignoring hourly rates and implausible numbers. */
+export function extractSalary(text: string | null): Salary | null {
+  if (!text) return null
+  const m = text.match(SALARY_RE)
+  if (!m) return null
+  const context = text.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + m[0].length + 40)
+  if (/per hour|\/hr|\/hour|hourly|an hour/i.test(context)) return null
+  const currency = (m[1] ?? m[8] ?? CURRENCY_SYMBOLS[m[2] ?? ''] ?? '').toUpperCase()
+  if (!currency) return null
+  let min = toAmount(m[3], m[4])
+  let max = toAmount(m[5], m[6] ?? m[4])
+  if (m[6] && !m[4] && min < 1000) min *= 1000
+  if (min > max) [min, max] = [max, min]
+  if (min < 10_000 || max > 2_000_000 || max > min * 4) return null
+  return { min, max, currency }
+}

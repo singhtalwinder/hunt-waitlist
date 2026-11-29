@@ -1,236 +1,86 @@
 # Hunt
 
-> Real tech jobs early—directly from company career pages—matched to candidates based on who is actually a fit.
+Real tech jobs early, straight from company career pages, matched to candidates on actual fit. Live at [hunt.careers](https://hunt.careers).
 
-Hunt is a job discovery and matching system that:
-- Surfaces **real tech jobs before they hit job boards**
-- Matches candidates only to jobs they're **meaningfully qualified for**
-- Explicitly shows **"no jobs found"** when appropriate
+Everything is one Next.js app in [`web/`](web): the marketing site, the candidate app (`/app`), the admin area (`/admin`), and the background job engine (`web/src/trigger`, run on Trigger.dev).
 
-## Architecture
+## How it works
 
-```
-hunt-waitlist/
-├── frontend/           # Next.js 16 + React 19 + Tailwind
-│   ├── app/            # Pages (waitlist, dashboard, jobs, settings)
-│   ├── components/     # React components
-│   └── lib/            # API client, types, utilities
-├── backend/            # Python + FastAPI
-│   ├── app/
-│   │   ├── api/        # REST endpoints
-│   │   ├── db/         # SQLAlchemy models
-│   │   ├── engines/    # Core business logic
-│   │   │   ├── discovery/   # Company & ATS detection
-│   │   │   ├── crawl/       # Web crawling
-│   │   │   ├── render/      # JS rendering (Playwright)
-│   │   │   ├── extract/     # Job extraction (ATS parsers + LLM)
-│   │   │   ├── normalize/   # Role/seniority/location normalization
-│   │   │   ├── match/       # Candidate matching
-│   │   │   ├── feedback/    # Explanations & notifications
-│   │   │   └── monitor/     # System health metrics
-│   │   └── workers/    # Background tasks (Dramatiq)
-│   └── tests/
-├── infra/              # Docker & Fly.io configs
-└── supabase-migration-hunt.sql
-```
+1. **Companies.** About 2,000 US/UK/EU tech companies, each with a *recipe*: how to fetch its jobs (an ATS API such as Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or Workday; or JSON-LD, sitemap, HTML, headless browser, or LLM extraction).
+2. **Scraping.** `scrape-due` runs every 15 minutes, leases companies whose next scrape is due, and fans them out in batches. ATS companies scrape every 12–24 hours on small machines; browser and LLM recipes run on a separate low-concurrency queue.
+3. **Robustness.** One broken site never breaks a run:
+   - every failure is classified (network, 4xx, 5xx, blocked, empty, invalid, config) and recorded as data, not thrown;
+   - only network and 5xx errors retry;
+   - invalid rows go to quarantine while the rest are kept;
+   - an empty result, a drop of more than half, or a partial list never delists jobs;
+   - jobs need two missed scrapes plus a verification check before they close;
+   - each company carries a health state (healthy → degraded → broken → paused) with exponential backoff, and a broken recipe triggers automatic re-detection.
+4. **Enrichment.** `enrich-jobs` parses location into countries/regions/remote scope, classifies seniority, role family and skills, fills missing descriptions, and embeds each job.
+5. **Matching.** `match-candidate` applies hard filters, shortlists by vector similarity, then has an LLM rank and explain each fit (strong / stretch). Candidates see matches in `/app/matches` and get a weekly email digest.
+6. **Discovery.** `discover-companies` follows outbound links and ATS references from known companies. It auto-approves only when the evidence is on the company's own site; everything else waits in `/admin/discovery`.
+7. **Alerts.** Failures go to Sentry; `health-check` emails immediately when a large share of scrapes or a whole method fails, and `health-digest` sends a daily summary.
 
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Frontend | Next.js 16, React 19, Tailwind CSS |
-| Backend | Python 3.11, FastAPI, Pydantic |
-| Database | PostgreSQL (Supabase) + pgvector |
-| Caching | Redis (Upstash) |
-| Browser | Playwright (Chromium) |
-| NLP | spaCy, sentence-transformers |
-| LLM | OpenAI GPT-4o-mini |
-| Email | Resend |
-| Hosting | Fly.io (backend), Vercel (frontend) |
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.11+
-- Node.js 20+
-- Docker (for local development)
-- Supabase account
-- Upstash Redis account
-
-### Backend Setup
+## Local development
 
 ```bash
-cd backend
-
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate
-
-# Install dependencies
-pip install -e ".[dev]"
-
-# Install Playwright browsers
-playwright install chromium
-
-# Download spaCy model
-python -m spacy download en_core_web_sm
-
-# Copy environment variables
-cp .env.example .env
-# Edit .env with your values
-
-# Run migrations
-# (Apply supabase-migration-hunt.sql to your Supabase project)
-
-# Start the API
-uvicorn app.main:app --reload
-
-# In another terminal, start the worker
-dramatiq app.workers.tasks
-```
-
-### Frontend Setup
-
-```bash
-cd frontend
-
-# Install dependencies
+cd web
 npm install
-
-# Copy environment variables
-cp .env.example .env.local
-# Edit .env.local with your values
-
-# Start development server
-npm run dev
+cp .env.example .env.local   # or ask for the current values
+npm run dev                  # http://localhost:3000
 ```
 
-### Running with Docker
+With `TRIGGER_INLINE=1` in `.env.local`, user-facing tasks (resume parsing, matching) run in-process so you don't need a Trigger worker locally. To run the real worker: `npm run trigger:dev`.
+
+Useful scripts (all run from `web/`):
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests (extractors against real fixtures, delist guard, health, location, matching) |
+| `npm run typecheck` / `npm run lint` | Static checks, also run in CI |
+| `npm run replay -- stripe.com` | Dry-run one company's stored recipe; add `--write` to apply it |
+| `npm run replay -- --detect acme.com` | Run source detection for a domain |
+| `npm run replay -- --recipe greenhouse:stripe` | Run any recipe without touching the database |
+| `npm run dry-run` | Dry-run every active company and report the success rate by method |
+| `npm run seed` | Gather, validate and insert the initial company list (resumable) |
+| `npm run ops -- enrich` / `npm run ops -- match <email>` | Run enrichment or matching by hand |
+| `npm run db:types` | Regenerate `src/lib/db/database.types.ts` |
+
+## Database
+
+Supabase project `mzxtayjoxerndfkopfjz`. Migrations live in `web/supabase/migrations`. Apply a new one with:
 
 ```bash
-# Build images
-docker build -f infra/docker/Dockerfile.api -t hunt-api .
-docker build -f infra/docker/Dockerfile.worker -t hunt-worker .
-
-# Run API
-docker run -p 8000:8000 --env-file backend/.env hunt-api
-
-# Run Worker
-docker run --env-file backend/.env hunt-worker
+cd web
+npx supabase db query --linked -f supabase/migrations/<file>.sql
+npm run db:types
 ```
 
-## Database Schema
+All tables use row-level security. Engine tables are service-role only. Users can read listings and their own candidate and match rows, and can update only specific columns.
 
-The main tables are:
-
-- `companies` - Companies with career pages to crawl
-- `crawl_snapshots` - Raw HTML from crawled pages
-- `jobs_raw` - Extracted job data before normalization
-- `jobs` - Canonical normalized jobs with embeddings
-- `candidate_profiles` - User preferences for matching
-- `matches` - Job-candidate match results with scores
-
-Run `supabase-migration-hunt.sql` in your Supabase SQL Editor to create all tables.
-
-## Engines
-
-### 1. Discovery Engine
-Identifies companies and their ATS types (Greenhouse, Lever, Ashby).
-
-### 2. Crawl Engine
-Fetches pages with rate limiting, robots.txt respect, and change detection.
-
-### 3. Render Engine
-Uses Playwright to render JavaScript-heavy pages when needed.
-
-### 4. Extraction Engine
-ATS-specific parsers with LLM fallback for unknown layouts.
-
-### 5. Normalization Engine
-Maps titles to role families, detects seniority, normalizes locations.
-
-### 6. Matching Engine
-Hard constraints + soft scoring for candidate-job matching.
-
-### 7. Feedback Engine
-Generates match explanations and weekly email digests.
-
-### 8. Monitoring Engine
-Tracks crawl success rates, job freshness, match yield.
-
-## API Endpoints
-
-### Public
-- `GET /api/jobs` - List jobs with filters
-- `GET /api/jobs/{id}` - Get job details
-- `GET /api/candidates/{id}/matches` - Get matched jobs
-
-### Admin
-- `GET /api/admin/metrics` - System metrics
-- `GET /api/admin/companies` - List companies
-- `POST /api/admin/companies` - Add company
-
-### Internal (Workers)
-- `POST /api/internal/crawl/trigger` - Trigger crawl
-- `POST /api/internal/match/trigger` - Trigger matching
+Signup uses an emailed one-time code; see [`web/docs/supabase-email-templates.md`](web/docs/supabase-email-templates.md) for the required Supabase email template.
 
 ## Deployment
 
-### Fly.io
+- **Vercel** builds the site from the `web/` root directory.
+- **Trigger.dev** tasks deploy from GitHub Actions on every push to `main` (`.github/workflows/ci.yml`), once the `TRIGGER_ACCESS_TOKEN` secret and `TRIGGER_PROJECT_REF` variable are set in the repository settings. Manual deploy: `cd web && npm run trigger:deploy`.
 
-```bash
-# Install flyctl
-curl -L https://fly.io/install.sh | sh
+### Environment variables
 
-# Login
-flyctl auth login
-
-# Create apps
-flyctl apps create hunt-api
-flyctl apps create hunt-worker
-
-# Set secrets
-flyctl secrets set DATABASE_URL=... REDIS_URL=... -a hunt-api
-flyctl secrets set DATABASE_URL=... REDIS_URL=... -a hunt-worker
-
-# Deploy
-flyctl deploy --config infra/fly.api.toml
-flyctl deploy --config infra/fly.worker.toml
-```
-
-### GitHub Actions
-
-Set `FLY_API_TOKEN` secret in your repository, then push to `main` to trigger deployment.
-
-## Environment Variables
-
-### Backend (`.env`)
-
-```bash
-DATABASE_URL=postgresql+asyncpg://...
-REDIS_URL=redis://...
-SUPABASE_URL=https://...
-SUPABASE_ANON_KEY=...
-OPENAI_API_KEY=sk-...
-RESEND_API_KEY=re_...
-```
-
-### Frontend (`.env.local`)
-
-```bash
-NEXT_PUBLIC_SUPABASE_URL=https://...
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-NEXT_PUBLIC_API_URL=http://localhost:8000
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
-
-## License
-
-Private - All rights reserved.
+| Name | Vercel | Trigger.dev | Notes |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | yes | yes | |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | | Supabase publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | yes | Supabase secret key; never prefix with `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_SITE_URL` | yes | yes | `https://hunt.careers` |
+| `TRIGGER_SECRET_KEY` | yes | | Trigger.dev **prod** secret key, so the site can start tasks |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | yes | yes | Gemini: resume parsing, ranking, embeddings |
+| `AI_MODEL_FAST`, `AI_MODEL_SMART`, `AI_EMBEDDING_MODEL` | optional | optional | Model overrides |
+| `RESEND_API_KEY`, `EMAIL_FROM` | yes | yes | Digest and alert email |
+| `ALERT_EMAIL` | | yes | Where health alerts go |
+| `ADMIN_EMAILS` | yes | | Comma-separated; these accounts get `/admin` |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | yes | `SENTRY_DSN` | Optional; errors are reported when set |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | optional | | Source map upload |
+| `NEXT_PUBLIC_BILLING_ENABLED` | yes | | `false` until Stripe is ready |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | when billing is on | | Webhook endpoint: `/api/stripe/webhook` |
+| `UNSUBSCRIBE_SECRET` | optional | optional | Signs unsubscribe links; defaults to the service-role key |
+| `DRY_RUN` | | optional | `true` makes scheduled scrapes record results without writing jobs |

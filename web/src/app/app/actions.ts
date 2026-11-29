@@ -1,0 +1,152 @@
+'use server'
+
+import { refresh } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+import { requireUser } from '@/lib/auth'
+import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
+import { emptyProfile, preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
+import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { createServiceClient } from '@/lib/supabase/service'
+import { dispatchMatch, dispatchParseResume } from '@/lib/trigger/dispatch'
+
+export type ActionResult = { ok: boolean; message: string }
+
+async function currentCandidate() {
+  const user = await requireUser()
+  return { user, candidate: await getOrCreateCandidate(user) }
+}
+
+export async function submitResume(path: string): Promise<ActionResult> {
+  const { user, candidate } = await currentCandidate()
+  // The storage policy already scopes uploads to the user's folder; this stops a forged path being recorded.
+  if (!path.startsWith(`${user.id}/`) || !path.endsWith('.pdf') || path.includes('..')) {
+    return { ok: false, message: 'Invalid upload path.' }
+  }
+  const db = createServiceClient()
+  const { error } = await db
+    .from('candidates')
+    .update({ resume_path: path, parse_status: 'pending', parse_error: null })
+    .eq('id', candidate.id)
+  if (error) return { ok: false, message: error.message }
+  try {
+    await dispatchParseResume(candidate.id, path)
+  } catch (err) {
+    await db.from('candidates').update({ parse_status: 'failed', parse_error: 'We could not start reading your resume. Try again, or fill in your profile yourself.' }).eq('id', candidate.id)
+    return { ok: false, message: err instanceof Error ? err.message : 'Could not start parsing.' }
+  }
+  refresh()
+  return { ok: true, message: 'Uploaded' }
+}
+
+export async function retryParse(): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.resume_path) return { ok: false, message: 'Upload a resume first.' }
+  await createServiceClient().from('candidates').update({ parse_status: 'pending', parse_error: null }).eq('id', candidate.id)
+  await dispatchParseResume(candidate.id, `${candidate.resume_path}#${Date.now()}`)
+  refresh()
+  return { ok: true, message: 'Retrying' }
+}
+
+/** Lets people without a PDF to hand fill in the profile form themselves. */
+export async function skipResume(): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.parsed_profile) {
+    await createServiceClient().from('candidates').update({ parsed_profile: emptyProfile() }).eq('id', candidate.id)
+  }
+  refresh()
+  return { ok: true, message: 'Skipped' }
+}
+
+const saveSchema = z.object({
+  fullName: z.string().trim().max(120).nullable(),
+  profile: resumeProfileSchema,
+  preferences: preferencesSchema,
+})
+export type SaveProfileInput = z.infer<typeof saveSchema>
+
+async function persistProfile(input: SaveProfileInput, completeOnboarding: boolean): Promise<ActionResult & { candidateId?: string }> {
+  const parsed = saveSchema.safeParse(input)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return { ok: false, message: `${issue.path.join('.') || 'Profile'}: ${issue.message}` }
+  }
+  const { candidate } = await currentCandidate()
+  const { fullName, profile, preferences } = parsed.data
+  const db = createServiceClient()
+  const { error } = await db
+    .from('candidates')
+    .update({
+      full_name: fullName || profile.fullName,
+      parsed_profile: profile,
+      preferences,
+      ...(completeOnboarding && !candidate.onboarding_completed_at ? { onboarding_completed_at: new Date().toISOString() } : {}),
+    })
+    .eq('id', candidate.id)
+  if (error) return { ok: false, message: error.message }
+
+  // Matching still works on hard filters if embedding fails, so neither step blocks saving.
+  await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
+  await dispatchMatch(candidate.id, { reason: completeOnboarding ? 'onboarding' : 'profile' }).catch((err) =>
+    console.error('dispatch match failed', err),
+  )
+  return { ok: true, message: 'Saved', candidateId: candidate.id }
+}
+
+export async function completeOnboarding(input: SaveProfileInput): Promise<ActionResult> {
+  const result = await persistProfile(input, true)
+  if (!result.ok) return result
+  redirect('/app/matches?welcome=1')
+}
+
+export async function saveProfile(input: SaveProfileInput): Promise<ActionResult> {
+  const result = await persistProfile(input, false)
+  if (result.ok) refresh()
+  return result.ok ? { ok: true, message: 'Saved. Your matches are being refreshed.' } : result
+}
+
+const STATES = ['new', 'saved', 'dismissed', 'applied'] as const
+
+export async function setMatchState(matchId: string, state: (typeof STATES)[number]): Promise<ActionResult> {
+  if (!STATES.includes(state)) return { ok: false, message: 'Invalid state' }
+  const { candidate } = await currentCandidate()
+  const { error } = await createServiceClient()
+    .from('matches')
+    .update({ state })
+    .eq('id', matchId)
+    .eq('candidate_id', candidate.id)
+  if (error) return { ok: false, message: error.message }
+  refresh()
+  return { ok: true, message: state }
+}
+
+/** Erases everything: resume files, Stripe subscription, then the auth user (rows cascade from it). */
+export async function deleteAccount(confirmation: string): Promise<ActionResult> {
+  if (confirmation !== 'delete') return { ok: false, message: 'Type "delete" to confirm.' }
+  const user = await requireUser()
+  const db = createServiceClient()
+
+  const { data: files } = await db.storage.from('resumes').list(user.id, { limit: 1000 })
+  if (files?.length) await db.storage.from('resumes').remove(files.map((f) => `${user.id}/${f.name}`))
+
+  const { data: sub } = await db.from('subscriptions').select('stripe_subscription_id, status').eq('user_id', user.id).maybeSingle()
+  if (sub?.stripe_subscription_id && sub.status !== 'canceled' && process.env.STRIPE_SECRET_KEY) {
+    const { stripe } = await import('@/lib/billing/stripe')
+    await stripe().subscriptions.cancel(sub.stripe_subscription_id).catch((err) => console.error('cancel subscription failed', err))
+  }
+
+  const { error } = await db.auth.admin.deleteUser(user.id)
+  if (error) return { ok: false, message: error.message }
+  const { createClient } = await import('@/lib/supabase/server')
+  await (await createClient()).auth.signOut()
+  redirect('/?deleted=1')
+}
+
+export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<ActionResult> {
+  if (frequency !== 'weekly' && frequency !== 'off') return { ok: false, message: 'Invalid value' }
+  const { candidate } = await currentCandidate()
+  const { error } = await createServiceClient().from('candidates').update({ email_frequency: frequency }).eq('id', candidate.id)
+  if (error) return { ok: false, message: error.message }
+  refresh()
+  return { ok: true, message: frequency === 'off' ? 'Weekly email turned off' : 'Weekly email turned on' }
+}

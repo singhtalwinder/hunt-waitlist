@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  check:
+    name: Typecheck, lint, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  deploy-trigger:
+    name: Deploy Trigger.dev tasks
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+      TRIGGER_PROJECT_REF: ${{ vars.TRIGGER_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Skip when Trigger.dev is not configured
+        if: env.TRIGGER_ACCESS_TOKEN == '' || env.TRIGGER_PROJECT_REF == ''
+        run: echo "Set the TRIGGER_ACCESS_TOKEN secret and TRIGGER_PROJECT_REF variable to enable deploys."
+      - if: env.TRIGGER_ACCESS_TOKEN != '' && env.TRIGGER_PROJECT_REF != ''
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      # Runtime env vars (Supabase, Gemini, Resend, Sentry) live in the Trigger.dev dashboard, not here.
+      - if: env.TRIGGER_ACCESS_TOKEN != '' && env.TRIGGER_PROJECT_REF != ''
+        run: npx trigger.dev deploy --env prod --skip-sync-env-vars --skip-update-check --external-id ${{ github.sha }}

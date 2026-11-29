@@ -1,0 +1,82 @@
+import type { Browser } from 'playwright'
+import { ScrapeError, toScrapeError } from './errors'
+import { USER_AGENT } from './http'
+
+export interface RenderedPage {
+  html: string
+  finalUrl: string
+  frameUrls: string[]
+  status: number | null
+  /** True when a "load more" control was still visible after expanding. */
+  truncated: boolean
+}
+
+let browserPromise: Promise<Browser> | null = null
+
+async function getBrowser(): Promise<Browser> {
+  if (!browserPromise) {
+    browserPromise = import('playwright').then(({ chromium }) =>
+      chromium.launch({ headless: true, args: ['--disable-dev-shm-usage', '--no-sandbox'] }),
+    )
+    browserPromise.catch(() => {
+      browserPromise = null
+    })
+  }
+  return browserPromise
+}
+
+export async function closeBrowser(): Promise<void> {
+  if (!browserPromise) return
+  const browser = await browserPromise.catch(() => null)
+  browserPromise = null
+  await browser?.close().catch(() => undefined)
+}
+
+const LOAD_MORE = /^(load more|show more|view more|see more|more jobs|show all|view all|see all)( jobs| positions| roles| openings)?$/i
+
+/** Renders a page in headless Chromium, expanding "load more" lists a few times. */
+export async function renderPage(url: string, options: { timeoutMs?: number } = {}): Promise<RenderedPage> {
+  const timeoutMs = options.timeoutMs ?? 30_000
+  const browser = await getBrowser()
+  const context = await browser.newContext({ userAgent: USER_AGENT, locale: 'en-US', viewport: { width: 1366, height: 900 } })
+  try {
+    await context.route('**/*', (route) => {
+      const type = route.request().resourceType()
+      return ['image', 'media', 'font'].includes(type) ? route.abort() : route.continue()
+    })
+    const page = await context.newPage()
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs })
+    const status = response?.status() ?? null
+    if (status && status >= 400) {
+      throw new ScrapeError(status >= 500 ? 'http_5xx' : status === 403 || status === 429 ? 'blocked' : 'http_4xx', `HTTP ${status} rendering ${url}`, { status })
+    }
+    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined)
+
+    let truncated = false
+    for (let i = 0; i < 5; i++) {
+      const button = page.getByRole('button', { name: LOAD_MORE }).or(page.getByRole('link', { name: LOAD_MORE })).first()
+      if (!(await button.isVisible().catch(() => false))) {
+        truncated = false
+        break
+      }
+      truncated = true
+      await button.click({ timeout: 5_000 }).catch(() => undefined)
+      await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => undefined)
+    }
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)).catch(() => undefined)
+    await page.waitForTimeout(800)
+
+    return {
+      html: await page.content(),
+      finalUrl: page.url(),
+      frameUrls: page.frames().map((f) => f.url()).filter((u) => u.startsWith('http')),
+      status,
+      truncated,
+    }
+  } catch (err) {
+    throw toScrapeError(err)
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}

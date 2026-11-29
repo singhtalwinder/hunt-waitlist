@@ -1,0 +1,98 @@
+import { generateText, Output } from 'ai'
+import { z } from 'zod'
+import { smartModel } from '@/lib/ai/models'
+import { AVOID, DIRECTIONS, STRENGTHS, STRICTNESS, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
+import type { Explanation, Verdict } from './score'
+
+export const RANK_CHUNK = 10
+
+export interface RankJob {
+  id: string
+  title: string
+  company: string
+  location: string | null
+  seniority: string | null
+  employmentType: string | null
+  salary: string | null
+  description: string | null
+}
+
+const rankSchema = z.object({
+  results: z.array(
+    z.object({
+      n: z.number().int().describe('The job number from the list'),
+      score: z.number().int().min(0).max(100),
+      verdict: z.enum(['strong', 'stretch', 'skip']),
+      why: z.string().describe('One or two sentences, addressed to the candidate as "you"'),
+      strengths: z.array(z.string()).max(3).describe('Specific reasons they fit, citing their experience'),
+      stretches: z.array(z.string()).max(3).describe('Honest gaps or risks'),
+      interviewLikelihood: z.enum(['low', 'medium', 'high']),
+    }),
+  ),
+})
+
+const label = <T extends readonly { id: string; label: string }[]>(list: T, id: string | null) => list.find((o) => o.id === id)?.label
+
+function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
+  const exp = profile.experience
+    .slice(0, 5)
+    .map((e) => `- ${e.title} at ${e.company} (${e.start ?? '?'}–${e.end ?? 'now'})${e.highlights.length ? `: ${e.highlights.join('; ')}` : ''}`)
+  return [
+    `Headline: ${profile.headline}`,
+    `Summary: ${profile.summary}`,
+    `Level: ${profile.seniority}${profile.yearsExperience != null ? `, ${profile.yearsExperience} years` : ''}`,
+    `Skills: ${profile.skills.join(', ')}`,
+    exp.length ? `Experience:\n${exp.join('\n')}` : '',
+    `Wants: ${label(DIRECTIONS, prefs.direction) ?? 'open'}. Strictness: ${label(STRICTNESS, prefs.strictness)}.`,
+    prefs.strengths.length ? `Does best work on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
+    prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',
+    prefs.notes ? `Their notes: ${prefs.notes}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function jobBlock(job: RankJob, n: number): string {
+  return [
+    `### Job ${n}: ${job.title} at ${job.company}`,
+    [job.location, job.seniority, job.employmentType, job.salary].filter(Boolean).join(' · '),
+    (job.description ?? '').replace(/\s+/g, ' ').slice(0, 1800),
+  ].join('\n')
+}
+
+/**
+ * One model call judges up to ten jobs for one candidate. Jobs the model skips or garbles come back
+ * missing, and the caller falls back to the heuristic for those, so a bad response never loses a match.
+ */
+export async function rankJobs(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[]) {
+  const { output } = await generateText({
+    model: smartModel(),
+    output: Output.object({ schema: rankSchema }),
+    temperature: 0.2,
+    prompt: [
+      'You are a senior tech recruiter judging whether a candidate should apply to each job.',
+      'Score 0-100 for how well they fit AND how likely they would get an interview.',
+      'verdict: "strong" = clearly qualified and aligned with what they want; "stretch" = plausible but with real gaps;',
+      '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
+      'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
+      'Return one result for every job number.',
+      '',
+      '## Candidate',
+      candidateBrief(profile, prefs),
+      '',
+      '## Jobs',
+      jobs.map((j, i) => jobBlock(j, i + 1)).join('\n\n'),
+    ].join('\n'),
+  })
+  const out = new Map<string, { score: number; verdict: Verdict; explanation: Omit<Explanation, 'similarity'> }>()
+  for (const r of output.results) {
+    const job = jobs[r.n - 1]
+    if (!job || out.has(job.id)) continue
+    out.set(job.id, {
+      score: Math.round(r.score),
+      verdict: r.verdict,
+      explanation: { why: r.why, strengths: r.strengths, stretches: r.stretches, interviewLikelihood: r.interviewLikelihood, source: 'llm' },
+    })
+  }
+  return out
+}

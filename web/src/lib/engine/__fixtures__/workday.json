@@ -1,0 +1,24 @@
+{
+ "total": 2000,
+ "jobPostings": [
+  {
+   "title": "Senior Software Engineer \u2014 Parking for Autonomous Vehicles",
+   "externalPath": "/job/Germany-Remote/Senior-Software-Engineer---Parking-for-Autonomous-Vehicles_JR2028385-1",
+   "locationsText": "Germany, Remote",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR2028385"
+   ]
+  },
+  {
+   "title": "Senior Software Engineer \u2014 Active Safety for Autonomous Vehicles",
+   "externalPath": "/job/Germany-Remote/Senior-Software-Engineer---Active-Safety-for-Autonomous-Vehicles_JR2028382",
+   "locationsText": "Germany, Remote",
+   "postedOn": "Posted Today",
+   "bulletFields": [
+    "JR2028382"
+   ]
+  }
+ ],
+ "userAuthenticated": false
+}
