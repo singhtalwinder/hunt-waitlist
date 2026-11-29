@@ -1,34 +1,51 @@
 /**
- * Recognisable employers for the landing-page logo strip, in display order.
- * Only domains that exist in our database with open roles are shown, so this list can safely
- * name companies we do not (yet) track. Keep to companies whose domain is correct in `companies`.
+ * Recognisable employers, most famous first. Used for the landing logo strip and for "most popular companies" on
+ * role pages (ranked by this order, not by job volume). Only domains in our database with open roles are shown, so
+ * the list can safely name companies we do not (yet) track. Check a company's `domain` is correct before adding it.
  */
-export const LOGO_DOMAINS = [
-  'stripe.com',
+export const POPULAR_DOMAINS = [
   'openai.com',
+  'stripe.com',
   'anthropic.com',
-  'databricks.com',
-  'cloudflare.com',
-  'coinbase.com',
   'airbnb.com',
+  'spotify.com',
+  'coinbase.com',
   'figma.com',
   'notion.so',
+  'databricks.com',
   'snowflake.com',
+  'cloudflare.com',
   'doordash.com',
-  'gitlab.com',
-  'ramp.com',
-  'plaid.com',
-  'brex.com',
+  'linkedin.com',
   'robinhood.com',
-  'wise.com',
-  'spotify.com',
   'canva.com',
-  'twilio.com',
-  'vercel.com',
-  'lyft.com',
   'discord.com',
+  'duolingo.com',
+  'dropbox.com',
   'asana.com',
+  'twilio.com',
+  'lyft.com',
+  'instacart.com',
+  'gitlab.com',
+  'servicenow.com',
+  'wise.com',
+  'ramp.com',
+  'brex.com',
+  'plaid.com',
+  'vercel.com',
+  'box.com',
+  'zscaler.com',
+  'elastic.co',
+  'affirm.com',
+  'chime.com',
+  'monzo.com',
+  'mercury.com',
+  'n26.com',
+  'gusto.com',
+  'scale.com',
 ] as const
+
+export const LOGO_DOMAINS = POPULAR_DOMAINS
 
 /** Favicon-service URL for a company domain. Returns 404 when no icon exists, which the logo component handles. */
 export const logoFor = (domain: string, logoUrl?: string | null) =>

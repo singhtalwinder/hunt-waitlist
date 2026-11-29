@@ -1,6 +1,6 @@
 import 'server-only'
 import { selectAll } from '@/lib/db/paginate'
-import { logoFor } from '@/lib/live/brands'
+import { POPULAR_DOMAINS, logoFor } from '@/lib/live/brands'
 import { createServiceClient } from '@/lib/supabase/service'
 import { ROLE_GUIDES, type RoleGuide } from './content'
 
@@ -38,7 +38,10 @@ export interface RoleStats {
   remotePercent: number | null
   topSkills: { name: string; percent: number }[]
   topCompanies: TopCompany[]
-  topCountries: Share[]
+  /** Top countries for the legend. */
+  topCountries: (Share & { code: string })[]
+  /** Share of roles (0 to 100) for every country, to shade the map. */
+  countryPercents: Record<string, number>
   /** Only roles that state a seniority; null when too few to be meaningful. */
   seniority: Share[] | null
   /** Typical posted USD base range; null when too few roles disclose pay. */
@@ -146,7 +149,10 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
       .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100) }))
       .filter((s) => s.percent >= 2)
 
-    const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, label: countryName(s.label) }))
+    const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, code: s.label, label: countryName(s.label) }))
+    const countryCounts = new Map<string, number>()
+    for (const c of countries) countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1)
+    const countryPercents = Object.fromEntries([...countryCounts].map(([code, n]) => [code, (n / (countries.length || 1)) * 100]))
 
     const seniority =
       seniorities.length >= MIN_SAMPLE
@@ -158,13 +164,24 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
 
     const salary = usd.length >= MIN_SAMPLE ? { min: median(usd.map((u) => u.min)), max: median(usd.map((u) => u.max)), sample: usd.length } : null
 
-    const topIds = [...perCompany.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
-    const { data: companyRows } = await db.from('companies').select('id, name, domain, logo_url').in('id', topIds.map(([id]) => id))
-    const byId = new Map((companyRows ?? []).map((c) => [c.id, c]))
-    const topCompanies: TopCompany[] = topIds.flatMap(([id, n]) => {
-      const c = byId.get(id)
-      return c ? [{ name: c.name, domain: c.domain, logo: logoFor(c.domain, c.logo_url), openRoles: n }] : []
-    })
+    // Popular = well-known employers first (by fame, not volume), then the biggest remaining hirers.
+    const { data: popularRows } = await db.from('companies').select('id, name, domain, logo_url').in('domain', [...POPULAR_DOMAINS])
+    const popular = (popularRows ?? [])
+      .filter((c) => perCompany.has(c.id))
+      .sort((a, b) => POPULAR_DOMAINS.indexOf(a.domain as (typeof POPULAR_DOMAINS)[number]) - POPULAR_DOMAINS.indexOf(b.domain as (typeof POPULAR_DOMAINS)[number]))
+      .slice(0, 6)
+    const fillIds = [...perCompany.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id)
+      .filter((id) => !popular.some((c) => c.id === id))
+      .slice(0, 6 - popular.length)
+    const { data: fillRows } = fillIds.length ? await db.from('companies').select('id, name, domain, logo_url').in('id', fillIds) : { data: [] }
+    const topCompanies: TopCompany[] = [...popular, ...(fillRows ?? [])].map((c) => ({
+      name: c.name,
+      domain: c.domain,
+      logo: logoFor(c.domain, c.logo_url),
+      openRoles: perCompany.get(c.id) ?? 0,
+    }))
 
     const { data } = await db
       .from('jobs')
@@ -201,6 +218,7 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
       topSkills,
       topCompanies,
       topCountries: countries.length >= MIN_SAMPLE ? topCountries : [],
+      countryPercents: countries.length >= MIN_SAMPLE ? countryPercents : {},
       seniority,
       salary,
       recent,
@@ -240,7 +258,7 @@ export function summarize(guide: RoleGuide, s: RoleStats): string {
   const role = guide.name.toLowerCase()
   const parts = [`${formatCount(s.openRoles)} ${role} roles are open across ${formatCount(s.companies)} companies.`]
   const names = s.topCompanies.slice(0, 3).map((c) => c.name)
-  if (names.length === 3) parts.push(`${names[0]}, ${names[1]} and ${names[2]} have the most openings.`)
+  if (names.length === 3) parts.push(`Popular employers hiring include ${names[0]}, ${names[1]} and ${names[2]}.`)
   if (s.topCountries[0]) parts.push(`Most are in ${s.topCountries[0].label} (${s.topCountries[0].percent}%).`)
   if (s.remotePercent !== null) parts.push(`${s.remotePercent}% say remote.`)
   const top = s.seniority && [...s.seniority].sort((a, b) => b.count - a.count)[0]

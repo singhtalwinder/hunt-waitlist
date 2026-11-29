@@ -2,20 +2,32 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-/** Company logo with a lettered fallback when the icon service has nothing for the domain. */
+/**
+ * Company logo that fills its rounded square edge to edge. Near-square icons are cropped to fill (no white gaps);
+ * wide logos are contained instead, so they are never cut off. Falls back to a letter when no icon loads.
+ */
 export function CompanyLogo({ name, src, size = 28 }: { name: string; src: string; size?: number }) {
   const [failed, setFailed] = useState(false)
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover')
   const ref = useRef<HTMLImageElement>(null)
 
-  // An image can fail before hydration attaches onError, so check once on mount.
+  const inspect = (img: HTMLImageElement) => {
+    if (img.naturalWidth === 0) return
+    const ratio = img.naturalWidth / img.naturalHeight
+    setFit(ratio >= 0.8 && ratio <= 1.25 ? 'cover' : 'contain')
+  }
+
+  // An image can load or fail before hydration attaches handlers, so check once on mount.
   useEffect(() => {
     const img = ref.current
-    if (img?.complete && img.naturalWidth === 0) setFailed(true)
+    if (!img?.complete) return
+    if (img.naturalWidth === 0) setFailed(true)
+    else inspect(img)
   }, [])
 
   return (
     <span
-      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-white"
+      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white"
       style={{ width: size, height: size }}
     >
       {failed ? (
@@ -28,15 +40,15 @@ export function CompanyLogo({ name, src, size = 28 }: { name: string; src: strin
           ref={ref}
           src={src}
           alt=""
-          width={size}
-          height={size}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          onLoad={(e) => inspect(e.currentTarget)}
           onError={() => setFailed(true)}
-          className="h-full w-full object-contain p-0.5"
+          className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain p-1'}`}
         />
       )}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-black/10" />
     </span>
   )
 }

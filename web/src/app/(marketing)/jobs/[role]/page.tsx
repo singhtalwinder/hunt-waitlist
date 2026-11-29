@@ -5,14 +5,17 @@ import { ArrowRight, BellRing, Check, X } from 'lucide-react'
 import { getAllPosts } from '@/lib/blog/posts'
 import { ctaHref, postPath, serializeJsonLd } from '@/lib/blog/seo'
 import { ROLE_GUIDES, getRoleGuide } from '@/lib/roles/content'
-import { formatCount, formatUsd, getRoleStats, summarize, type Share } from '@/lib/roles/stats'
+import { formatCount, formatUsd, getRoleStats, summarize } from '@/lib/roles/stats'
 import { CompanyLogo } from '@/components/marketing/company-logo'
 import { RelativeTime } from '@/components/marketing/relative-time'
+import { BarList, ColumnChart, StatCard, WorldMap } from '@/components/marketing/role-charts'
 import { siteUrl } from '@/lib/env'
 
 // Live numbers refresh every six hours.
 export const revalidate = 21600
 export const dynamicParams = false
+
+const LEVEL_SHORT: Record<string, string> = { 'Mid-level': 'Mid', Principal: 'Princ.', Director: 'Dir.', Executive: 'Exec.' }
 
 export function generateStaticParams() {
   return ROLE_GUIDES.map((g) => ({ role: g.slug }))
@@ -86,7 +89,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
       <section className="bg-gradient-to-b from-orange-50/40 to-white px-6 pb-14 pt-12 md:px-12 md:pt-16">
-        <div className="mx-auto max-w-4xl">
+        <div className="mx-auto max-w-5xl">
           <nav aria-label="Breadcrumb" className="mb-6 text-sm text-gray-500">
             <ol className="flex flex-wrap items-center gap-2">
               <li>
@@ -106,11 +109,11 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
               </li>
             </ol>
           </nav>
-          <h1 className="font-hunt mb-5 text-4xl font-bold leading-tight text-black md:text-5xl">
+          <h1 className="font-hunt mb-5 max-w-3xl text-balance text-4xl font-bold leading-tight text-black md:text-5xl">
             {guide.name} jobs you&apos;ll actually fit
           </h1>
-          <p className="mb-7 max-w-3xl text-lg leading-8 text-gray-600">{guide.intro}</p>
-          <div className="flex flex-wrap items-center gap-4">
+          <p className="mb-7 max-w-3xl text-pretty text-lg leading-8 text-gray-600">{guide.intro}</p>
+          <div className="flex flex-col items-start gap-3">
             <Link
               href={ctaHref(guide.slug, 'hero', 'roles')}
               className="inline-flex items-center gap-2 rounded-full bg-primary px-8 py-3.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition-colors hover:bg-orange-600"
@@ -118,7 +121,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
               Match me to {guide.name.toLowerCase()} jobs <ArrowRight className="h-4 w-4" />
             </Link>
             <p className="flex items-center gap-1.5 text-sm text-gray-500">
-              <BellRing className="h-4 w-4" /> Free to try. We aim to alert you as soon as a new match is listed.
+              <BellRing className="h-4 w-4 shrink-0" /> Free to try. We aim to alert you as soon as a new match is listed.
             </p>
           </div>
         </div>
@@ -126,7 +129,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
 
       {stats && (
         <section aria-labelledby="live-heading" className="border-y border-gray-100 bg-gray-50 px-6 py-12 md:px-12">
-          <div className="mx-auto max-w-4xl">
+          <div className="mx-auto max-w-5xl">
             <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="relative flex h-2.5 w-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
@@ -139,86 +142,90 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
                 Newest found <RelativeTime iso={stats.newestAt} />
               </p>
             </div>
-            <p className="mb-6 max-w-3xl text-lg leading-8 text-gray-700">{summarize(guide, stats)}</p>
+            <p className="mb-7 max-w-3xl text-pretty text-lg leading-8 text-gray-700">{summarize(guide, stats)}</p>
 
-            <dl className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-4">
+            <dl className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
               {[
-                { label: 'Open roles', value: formatCount(stats.openRoles) },
-                { label: 'Companies hiring', value: formatCount(stats.companies) },
-                { label: 'Posted in the last 7 days', value: formatCount(stats.newThisWeek) },
+                { label: 'Open roles', value: formatCount(stats.openRoles), hint: 'active listings' },
+                { label: 'Companies hiring', value: formatCount(stats.companies), hint: 'with open roles' },
+                { label: 'Posted this week', value: formatCount(stats.newThisWeek), hint: 'in the last 7 days' },
                 stats.salary
-                  ? { label: `Typical posted pay (USD, ${stats.salary.sample} roles)`, value: `${formatUsd(stats.salary.min)}-${formatUsd(stats.salary.max)}` }
-                  : { label: 'Remote (where stated)', value: stats.remotePercent === null ? 'n/a' : `${stats.remotePercent}%` },
+                  ? { label: 'Typical posted pay', value: `${formatUsd(stats.salary.min)}\u2013${formatUsd(stats.salary.max)}`, hint: `USD, median of ${stats.salary.sample} roles` }
+                  : { label: 'Remote', value: stats.remotePercent === null ? 'n/a' : `${stats.remotePercent}%`, hint: 'of roles that state it' },
               ].map((c) => (
-                <div key={c.label} className="rounded-2xl border border-gray-200 bg-white p-5">
-                  <dd className="font-hunt text-2xl font-bold text-black md:text-3xl">{c.value}</dd>
-                  <dt className="mt-1 text-sm text-gray-500">{c.label}</dt>
+                <div key={c.label} className="flex flex-col gap-1 rounded-2xl border border-gray-200 bg-white px-5 py-5">
+                  <dt className="text-sm text-gray-500">{c.label}</dt>
+                  <dd className="font-hunt whitespace-nowrap text-2xl font-bold leading-tight text-black sm:text-3xl">{c.value}</dd>
+                  <dd className="text-xs text-gray-400">{c.hint}</dd>
                 </div>
               ))}
             </dl>
 
-            <div className="grid gap-8 md:grid-cols-2">
+            <div className="mb-6 grid gap-6 md:grid-cols-2 md:auto-rows-fr">
               {stats.topCompanies.length > 0 && (
-                <div>
-                  <h3 className="mb-3 font-semibold text-gray-900">Who is hiring most</h3>
-                  <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white">
-                    {stats.topCompanies.slice(0, 6).map((c) => (
-                      <li key={c.domain} className="flex items-center gap-3 px-4 py-2.5">
-                        <CompanyLogo name={c.name} src={c.logo} />
+                <StatCard title="Most popular companies" subtitle={`Well-known employers hiring ${guide.name.toLowerCase()}`}>
+                  <ul className="flex flex-1 flex-col justify-between gap-2">
+                    {stats.topCompanies.map((c) => (
+                      <li key={c.domain} className="flex items-center gap-3">
+                        <CompanyLogo name={c.name} src={c.logo} size={36} />
                         <span className="flex-1 truncate font-medium text-gray-900">{c.name}</span>
                         <span className="text-sm tabular-nums text-gray-500">{formatCount(c.openRoles)} open</span>
                       </li>
                     ))}
                   </ul>
-                </div>
+                </StatCard>
               )}
-
-              <div className="space-y-6">
-                {stats.topCountries.length > 0 && <ShareBars title="Where the jobs are" shares={stats.topCountries} />}
-                {stats.seniority && <ShareBars title="Levels (roles that state one)" shares={stats.seniority} />}
-              </div>
-
+              {stats.topCountries.length > 0 && (
+                <StatCard title="Where the jobs are" subtitle="Share of open roles by country">
+                  <WorldMap percents={stats.countryPercents} top={stats.topCountries} />
+                </StatCard>
+              )}
+              {stats.seniority && (
+                <StatCard title="Levels" subtitle="Share of roles that state a level">
+                  <ColumnChart items={stats.seniority.map((l) => ({ ...l, short: LEVEL_SHORT[l.label] }))} />
+                </StatCard>
+              )}
               {stats.topSkills.length > 0 && (
-                <div>
-                  <h3 className="mb-3 font-semibold text-gray-900">Most requested skills</h3>
-                  <ul className="flex flex-wrap gap-2">
-                    {stats.topSkills.map((sk) => (
-                      <li key={sk.name} className="rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-sm text-gray-700">
-                        {sk.name} <span className="text-gray-400">{sk.percent}%</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-xs text-gray-500">Share of open {guide.name.toLowerCase()} roles that mention each skill.</p>
-                </div>
-              )}
-
-              {stats.recent.length > 0 && (
-                <div>
-                  <h3 className="mb-3 font-semibold text-gray-900">Recently listed</h3>
-                  <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white">
-                    {stats.recent.map((r) => (
-                      <li key={`${r.domain}-${r.title}`} className="flex items-center gap-3 px-4 py-2.5">
-                        <CompanyLogo name={r.company} src={r.logo} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-gray-900">{r.title}</p>
-                          <p className="truncate text-sm text-gray-500">
-                            {r.company}
-                            {r.where ? ` · ${r.where}` : ''}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-xs text-gray-400">
-                          {r.atKind === 'posted' ? 'Posted ' : 'Found '}
-                          <RelativeTime iso={r.at} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-xs text-gray-500">
-                    A sample. <Link href={ctaHref(guide.slug, 'live', 'roles')} className="text-primary underline">Upload your resume</Link> to see which ones fit you.
-                  </p>
-                </div>
+                <StatCard title="Most requested skills" subtitle={`Share of open ${guide.name.toLowerCase()} roles that mention each`}>
+                  <BarList items={stats.topSkills.map((sk) => ({ label: sk.name, percent: sk.percent }))} />
+                </StatCard>
               )}
             </div>
+
+            {stats.recent.length > 0 && (
+              <section aria-labelledby="recent-heading" className="rounded-2xl border border-gray-200 bg-white p-6">
+                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 id="recent-heading" className="font-hunt text-lg font-bold text-black">
+                    Recently listed
+                  </h3>
+                  <p className="text-sm text-gray-500">
+                    A sample.{' '}
+                    <Link href={ctaHref(guide.slug, 'live', 'roles')} className="font-medium text-primary underline underline-offset-2">
+                      Upload your resume
+                    </Link>{' '}
+                    to see which ones fit you.
+                  </p>
+                </div>
+                <ul className="divide-y divide-gray-100">
+                  {stats.recent.map((r) => (
+                    <li key={`${r.domain}-${r.title}`} className="flex items-center gap-4 py-3">
+                      <CompanyLogo name={r.company} src={r.logo} size={40} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-gray-900">{r.title}</p>
+                        <p className="truncate text-sm text-gray-500">
+                          {r.company}
+                          {r.where ? ` \u00b7 ${r.where}` : ''}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-sm text-gray-400">
+                        {r.atKind === 'posted' ? 'Posted ' : 'Found '}
+                        <RelativeTime iso={r.at} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <p className="mt-6 text-xs text-gray-400">
               Company names and logos belong to their owners. Hunt is not affiliated with them. Pay figures are medians of posted USD ranges.
             </p>
@@ -226,7 +233,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
         </section>
       )}
 
-      <div className="mx-auto max-w-4xl px-6 py-16 md:px-12">
+      <div className="mx-auto max-w-5xl px-6 py-16 md:px-12">
         <section aria-labelledby="look-for" className="mb-14">
           <h2 id="look-for" className="font-hunt mb-5 text-2xl font-bold text-black md:text-3xl">
             What hiring teams look for in {guide.name.toLowerCase()} candidates
@@ -370,20 +377,3 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
   )
 }
 
-function ShareBars({ title, shares }: { title: string; shares: Share[] }) {
-  const max = Math.max(1, ...shares.map((x) => x.percent))
-  return (
-    <div>
-      <h3 className="mb-3 font-semibold text-gray-900">{title}</h3>
-      <ul className="space-y-1.5">
-        {shares.map((x) => (
-          <li key={x.label} className="relative flex items-center justify-between overflow-hidden rounded-lg px-3 py-1.5 text-sm">
-            <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-lg bg-orange-100/80" style={{ width: `${Math.max(4, Math.round((x.percent / max) * 100))}%` }} />
-            <span className="relative font-medium text-gray-800">{x.label}</span>
-            <span className="relative tabular-nums text-gray-600">{x.percent}%</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
