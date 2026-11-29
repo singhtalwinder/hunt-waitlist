@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { ActionForm } from '@/components/admin/action-form'
 import { ago, PageHeader, Pill, Stat, Table, Td } from '@/components/admin/ui'
 import { createServiceClient } from '@/lib/supabase/service'
+import { queueDueScrapes } from './actions'
 
 type Overview = {
   companies_active: number
@@ -23,7 +25,7 @@ const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
 export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
-  const [{ data: overview }, { data: stats }, { data: failing }] = await Promise.all([
+  const [{ data: overview }, { data: stats }, { data: failing }, { count: neverScraped }] = await Promise.all([
     db.rpc('admin_overview'),
     db.rpc('run_stats', { p_since: since }),
     db
@@ -33,10 +35,12 @@ export default async function AdminOverview() {
       .gte('started_at', since)
       .order('started_at', { ascending: false })
       .limit(12),
+    db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'active').is('last_scraped_at', null),
   ])
   const o = (overview ?? {}) as Overview
   const runs = o.runs_24h ?? {}
-  const totalRuns = Object.values(runs).reduce((a, b) => a + b, 0)
+  const dryRuns = runs.dry_run ?? 0
+  const totalRuns = Object.values(runs).reduce((a, b) => a + b, 0) - dryRuns
   const okRuns = (runs.success ?? 0) + (runs.unchanged ?? 0)
   const health = o.companies_by_health ?? {}
 
@@ -44,9 +48,36 @@ export default async function AdminOverview() {
     <>
       <PageHeader title="Overview" description="Last 24 hours across the scrape engine." />
 
+      {!!neverScraped && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>
+            <span className="font-medium">{neverScraped.toLocaleString()} companies have never had jobs saved.</span>{' '}
+            {dryRuns > 0 && (
+              <>
+                The latest {dryRuns.toLocaleString()} runs were dry runs: they count jobs found but do not write them, so
+                the companies list stays at 0.
+              </>
+            )}
+          </p>
+          <div className="mt-3">
+            <ActionForm
+              action={queueDueScrapes}
+              label="Queue a real scrape"
+              variant="default"
+              confirm="Scrape every company that has never been written to? This writes jobs."
+            />
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Active companies" value={o.companies_active ?? 0} hint={`${o.companies_candidate ?? 0} awaiting review`} href="/admin/companies" />
-        <Stat label="Run success" value={pct(okRuns, totalRuns)} hint={`${okRuns} of ${totalRuns} runs`} href="/admin/runs" />
+        <Stat
+          label="Run success"
+          value={pct(okRuns, totalRuns)}
+          hint={`${okRuns} of ${totalRuns} real runs${dryRuns ? ` · ${dryRuns} dry` : ''}`}
+          href="/admin/runs"
+        />
         <Stat label="Matchable jobs" value={(o.jobs_active_in_region ?? 0).toLocaleString()} hint={`${(o.jobs_active ?? 0).toLocaleString()} active overall`} />
         <Stat label="Jobs today" value={`+${o.jobs_new_24h ?? 0}`} hint={`${o.jobs_closed_24h ?? 0} closed · ${o.jobs_unenriched ?? 0} waiting for enrichment`} />
         <Stat label="Healthy" value={health.healthy ?? 0} href="/admin/companies?health=healthy" />

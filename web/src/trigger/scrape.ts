@@ -101,55 +101,86 @@ export const browserScrape = schemaTask({
   },
 })
 
+async function dispatchDue(opts: { dryRun?: boolean; limit?: number; key?: string } = {}) {
+  const db = createServiceClient()
+  const { data, error } = await db.rpc('claim_due_companies', { p_limit: opts.limit ?? CLAIM_LIMIT })
+  if (error) throw error
+  if (!data?.length) return { claimed: 0, batches: 0, browser: 0, undetected: 0 }
+
+  const dryRun = opts.dryRun ?? isDryRun()
+  const key = opts.key ?? slot()
+  const byMethod = new Map<string, string[]>()
+  const browser: string[] = []
+  const undetected: string[] = []
+  for (const { company_id, method } of data) {
+    if (!method) undetected.push(company_id)
+    else if (needsBrowser(method)) browser.push(company_id)
+    else byMethod.set(method, [...(byMethod.get(method) ?? []), company_id])
+  }
+
+  const batchItems = [...byMethod.entries()].flatMap(([method, ids]) =>
+    chunk(ids, BATCH_SIZE).map((companyIds, i) => ({
+      payload: { companyIds, method, dryRun },
+      options: { concurrencyKey: method, idempotencyKey: `scrape-batch:${method}:${key}:${i}`, idempotencyKeyTTL: '1h' },
+    })),
+  )
+  for (const items of chunk(batchItems, 500)) await scrapeBatch.batchTrigger(items)
+
+  for (const ids of chunk(browser, 500)) {
+    await browserScrape.batchTrigger(
+      ids.map((companyId) => ({
+        payload: { companyId, dryRun },
+        options: { idempotencyKey: `browser-scrape:${companyId}:${key}`, idempotencyKeyTTL: '1h' },
+      })),
+    )
+  }
+  for (const ids of chunk(undetected, 500)) {
+    await tasks.batchTrigger<typeof detectSource>(
+      'detect-source',
+      ids.map((companyId) => ({
+        payload: { companyId, reason: 'missing' as const },
+        options: { idempotencyKey: `detect:${companyId}`, idempotencyKeyTTL: '12h' },
+      })),
+    )
+  }
+  const counts = { claimed: data.length, batches: batchItems.length, browser: browser.length, undetected: undetected.length }
+  logger.info('Dispatched due companies', counts)
+  return counts
+}
+
 /** Leases every company that is due and fans the work out by method. */
 export const scrapeDue = schedules.task({
   id: 'scrape-due',
   cron: '*/15 * * * *',
   maxDuration: 300,
-  run: async () => {
+  run: async () => dispatchDue(),
+})
+
+/** Manual catch-up: mark never-scraped companies due and dispatch real (non-dry-run) scrapes. */
+export const scrapeNow = schemaTask({
+  id: 'scrape-now',
+  schema: z.object({
+    dryRun: z.boolean().optional(),
+    markNeverScraped: z.boolean().optional(),
+  }),
+  maxDuration: 300,
+  run: async ({ dryRun, markNeverScraped }) => {
     const db = createServiceClient()
-    const { data, error } = await db.rpc('claim_due_companies', { p_limit: CLAIM_LIMIT })
-    if (error) throw error
-    if (!data?.length) return { claimed: 0 }
-
-    const dryRun = isDryRun()
-    const key = slot()
-    const byMethod = new Map<string, string[]>()
-    const browser: string[] = []
-    const undetected: string[] = []
-    for (const { company_id, method } of data) {
-      if (!method) undetected.push(company_id)
-      else if (needsBrowser(method)) browser.push(company_id)
-      else byMethod.set(method, [...(byMethod.get(method) ?? []), company_id])
+    if (markNeverScraped) {
+      await db
+        .from('companies')
+        .update({ next_scrape_at: new Date().toISOString() })
+        .eq('status', 'active')
+        .is('last_scraped_at', null)
     }
-
-    const batchItems = [...byMethod.entries()].flatMap(([method, ids]) =>
-      chunk(ids, BATCH_SIZE).map((companyIds, i) => ({
-        payload: { companyIds, method, dryRun },
-        options: { concurrencyKey: method, idempotencyKey: `scrape-batch:${method}:${key}:${i}`, idempotencyKeyTTL: '1h' },
-      })),
-    )
-    for (const items of chunk(batchItems, 500)) await scrapeBatch.batchTrigger(items)
-
-    for (const ids of chunk(browser, 500)) {
-      await browserScrape.batchTrigger(
-        ids.map((companyId) => ({
-          payload: { companyId, dryRun },
-          options: { idempotencyKey: `browser-scrape:${companyId}:${key}`, idempotencyKeyTTL: '1h' },
-        })),
-      )
+    const parts = []
+    let claimed = 0
+    for (let pass = 0; pass < 4; pass++) {
+      const result = await dispatchDue({ dryRun: dryRun ?? false, key: `${slot()}:now${pass}` })
+      claimed += result.claimed
+      parts.push(result)
+      if (!result.claimed) break
     }
-    for (const ids of chunk(undetected, 500)) {
-      await tasks.batchTrigger<typeof detectSource>(
-        'detect-source',
-        ids.map((companyId) => ({
-          payload: { companyId, reason: 'missing' as const },
-          options: { idempotencyKey: `detect:${companyId}`, idempotencyKeyTTL: '12h' },
-        })),
-      )
-    }
-    const counts = { claimed: data.length, batches: batchItems.length, browser: browser.length, undetected: undetected.length }
-    logger.info('Dispatched due companies', counts)
-    return counts
+    return { claimed, parts }
   },
 })

@@ -42,7 +42,7 @@ Useful scripts (all run from `web/`):
 | `npm run replay -- --recipe greenhouse:stripe` | Run any recipe without touching the database |
 | `npm run dry-run` | Dry-run every active company and report the success rate by method |
 | `npm run seed` | Gather, validate and insert the initial company list (resumable) |
-| `npm run ops -- enrich` / `npm run ops -- match <email>` | Run enrichment or matching by hand |
+| `npm run ops -- enrich` / `npm run ops -- match <email>` / `npm run ops -- scrape` | Run enrichment, matching, or a real (non-dry-run) scrape by hand |
 | `npm run db:types` | Regenerate `src/lib/db/database.types.ts` |
 
 ## Database

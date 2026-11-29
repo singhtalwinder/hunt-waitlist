@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/admin/action-form'
+import { CompanyRow } from '@/components/admin/company-row'
 import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { Input } from '@/components/ui/input'
 import { DOMAIN_UNVERIFIED } from '@/lib/db/types'
@@ -33,6 +34,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/admin/
       count: 'exact',
     })
     .eq('status', search.status || 'active')
+    .order('active_job_count', { ascending: false })
     .order('consecutive_failures', { ascending: false })
     .order('name')
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
@@ -46,7 +48,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/admin/
 
   return (
     <>
-      <PageHeader title="Companies" description={`${count ?? 0} companies match.`}>
+      <PageHeader title="Companies" description={`${count ?? 0} companies match. Sorted by open jobs.`}>
         <ActionForm action={addCompany} label="Add company" variant="default">
           <Input name="domain" placeholder="acme.com" className="h-8 w-40" required />
           <Input name="name" placeholder="Name (optional)" className="h-8 w-40" />
@@ -90,13 +92,15 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/admin/
         {(companies ?? []).map((c) => {
           const source = (Array.isArray(c.company_sources) ? c.company_sources[0] : c.company_sources) as { method: string } | null
           return (
-            <tr key={c.id} className="hover:bg-slate-50">
+            <CompanyRow key={c.id} href={`/admin/companies/${c.id}`}>
               <Td>
                 <Link href={`/admin/companies/${c.id}`} className="font-medium text-slate-900 hover:underline">
                   {c.name}
                 </Link>
                 <div className="text-xs text-slate-500">
-                  {c.domain}
+                  <a href={`https://${c.domain}`} target="_blank" rel="noreferrer" className="hover:underline">
+                    {c.domain} ↗
+                  </a>
                   {c.review_reason?.startsWith(DOMAIN_UNVERIFIED) && <span className="ml-1.5 text-amber-700">· check domain</span>}
                 </div>
               </Td>
@@ -109,7 +113,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/admin/
               <Td className="whitespace-nowrap text-slate-500">{ago(c.last_success_at)}</Td>
               <Td className="whitespace-nowrap text-slate-500">{ago(c.next_scrape_at)}</Td>
               <Td className="uppercase text-slate-500">{c.region}</Td>
-            </tr>
+            </CompanyRow>
           )
         })}
       </Table>

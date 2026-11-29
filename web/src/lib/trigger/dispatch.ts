@@ -6,7 +6,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { parseResumeTask } from '@/trigger/candidate'
 import type { matchCandidateTask } from '@/trigger/match'
 import type { detectSource } from '@/trigger/detect'
-import type { browserScrape, scrapeCompanyTask } from '@/trigger/scrape'
+import type { browserScrape, scrapeCompanyTask, scrapeNow } from '@/trigger/scrape'
 
 /**
  * Without Trigger.dev (local dev, or before it's set up) user-facing work runs inline in the
@@ -54,5 +54,14 @@ export async function dispatchDetect(companyId: string) {
     'detect-source',
     { companyId, reason: 'manual' },
     { idempotencyKey: `manual-detect:${companyId}:${Math.floor(Date.now() / 60_000)}` },
+  )
+}
+
+/** Claims due companies and fans out real (non-dry-run) scrapes. */
+export async function dispatchScrapeNow(options: { markNeverScraped?: boolean } = {}) {
+  return tasks.trigger<typeof scrapeNow>(
+    'scrape-now',
+    { dryRun: false, markNeverScraped: options.markNeverScraped ?? true },
+    { idempotencyKey: `scrape-now:${Math.floor(Date.now() / 60_000)}` },
   )
 }

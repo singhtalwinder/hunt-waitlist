@@ -8,34 +8,59 @@ import { SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
 import { redetect, rerunScrape, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
 
-export default async function CompanyPage({ params }: PageProps<'/admin/companies/[id]'>) {
+const JOB_PAGE_SIZE = 50
+
+type Search = { q?: string; page?: string }
+
+function jobsHref(id: string, current: Search, patch: Partial<Search>): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...current, ...patch })) if (v) params.set(k, v)
+  const s = params.toString()
+  return s ? `/admin/companies/${id}?${s}` : `/admin/companies/${id}`
+}
+
+export default async function CompanyPage({ params, searchParams }: PageProps<'/admin/companies/[id]'>) {
   const { id } = await params
+  const search = (await searchParams) as Search
+  const jobPage = Math.max(1, Number(search.page) || 1)
+  const q = (search.q ?? '').replace(/[%,()]/g, '')
   const db = createServiceClient()
-  const [{ data: company }, { data: source }, { data: runs }, { data: jobStatus }, { data: recentJobs }, { count: openQuarantine }] = await Promise.all([
+
+  const from = (jobPage - 1) * JOB_PAGE_SIZE
+  let jobsQuery = db
+    .from('jobs')
+    .select('id, title, url, location_raw, status, in_region, seniority, posted_at, first_seen_at')
+    .eq('company_id', id)
+    .neq('status', 'closed')
+    .order('posted_at', { ascending: false, nullsFirst: false })
+    .range(from, from + JOB_PAGE_SIZE)
+  if (q) jobsQuery = jobsQuery.ilike('title', `%${q}%`)
+
+  const [{ data: company }, { data: source }, { data: runs }, jobsResult, { count: openQuarantine }] = await Promise.all([
     db.from('companies').select('*').eq('id', id).maybeSingle(),
     db.from('company_sources').select('*').eq('company_id', id).maybeSingle(),
     db.from('scrape_runs').select('*').eq('company_id', id).order('started_at', { ascending: false }).limit(25),
-    db.from('jobs').select('status').eq('company_id', id).limit(5000),
-    db
-      .from('jobs')
-      .select('id, title, url, location_raw, status, in_region, seniority, first_seen_at')
-      .eq('company_id', id)
-      .neq('status', 'closed')
-      .order('first_seen_at', { ascending: false })
-      .limit(15),
+    jobsQuery,
     db.from('quarantine').select('id', { count: 'exact', head: true }).eq('company_id', id).is('resolved_at', null),
   ])
   if (!company) notFound()
 
-  const counts = (jobStatus ?? []).reduce<Record<string, number>>((acc, j) => ((acc[j.status] = (acc[j.status] ?? 0) + 1), acc), {})
+  const { data: jobRows, error: jobsError } = jobsResult
+  const hasMore = (jobRows?.length ?? 0) > JOB_PAGE_SIZE
+  const jobs = (jobRows ?? []).slice(0, JOB_PAGE_SIZE)
+  const jobTotalLabel = q ? `${jobs.length}${hasMore ? '+' : ''}` : company.active_job_count.toLocaleString()
   const snapshotLinks = new Map<string, string>()
   const withSnapshots = (runs ?? []).filter((r) => r.snapshot_path).slice(0, 10)
   if (withSnapshots.length) {
-    const { data: signed } = await db.storage.from(SNAPSHOT_BUCKET).createSignedUrls(
-      withSnapshots.map((r) => r.snapshot_path!),
-      3600,
-    )
-    for (const s of signed ?? []) if (s.path && s.signedUrl) snapshotLinks.set(s.path, s.signedUrl)
+    try {
+      const { data: signed } = await db.storage.from(SNAPSHOT_BUCKET).createSignedUrls(
+        withSnapshots.map((r) => r.snapshot_path!),
+        3600,
+      )
+      for (const s of signed ?? []) if (s.path && s.signedUrl) snapshotLinks.set(s.path, s.signedUrl)
+    } catch {
+      // Missing bucket or expired paths should not blank the jobs list.
+    }
   }
 
   return (
@@ -72,9 +97,7 @@ export default async function CompanyPage({ params }: PageProps<'/admin/companie
             <dt className="text-slate-500">Next scrape</dt>
             <dd>{ago(company.next_scrape_at)}</dd>
             <dt className="text-slate-500">Jobs</dt>
-            <dd className="tabular-nums">
-              {counts.active ?? 0} active · {counts.pending_delist ?? 0} pending · {counts.closed ?? 0} closed
-            </dd>
+            <dd className="tabular-nums">{company.active_job_count.toLocaleString()} open</dd>
             <dt className="text-slate-500">Quarantined</dt>
             <dd>
               {openQuarantine ? (
@@ -180,9 +203,24 @@ export default async function CompanyPage({ params }: PageProps<'/admin/companie
         ))}
       </Table>
 
-      <h2 className="mt-8 mb-3 text-sm font-semibold text-slate-700">Newest open jobs</h2>
-      <Table head={['Title', 'Location', 'Seniority', 'Market', 'Status', 'First seen']} empty="No open jobs.">
-        {(recentJobs ?? []).map((j) => (
+      <div className="mt-8 mb-3 flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-sm font-semibold text-slate-700">
+          Open jobs
+          <span className="ml-2 font-normal text-slate-500">{jobTotalLabel}</span>
+        </h2>
+        <form className="flex gap-2" action={`/admin/companies/${id}`}>
+          <Input name="q" defaultValue={search.q} placeholder="Search title" className="h-8 w-56" />
+          <button className="h-8 rounded-md bg-slate-900 px-3 text-sm text-white">Search</button>
+          {search.q && (
+            <Link href={`/admin/companies/${id}`} className="h-8 content-center text-sm text-slate-500 hover:text-slate-900">
+              Clear
+            </Link>
+          )}
+        </form>
+      </div>
+      {jobsError && <p className="mb-3 text-sm text-red-600">{jobsError.message}</p>}
+      <Table head={['Title', 'Location', 'Posted', 'Seniority', 'Market', 'Status']} empty={jobsError ? 'Could not load jobs.' : 'No open jobs.'}>
+        {(jobs ?? []).map((j) => (
           <tr key={j.id}>
             <Td>
               <a href={j.url} target="_blank" rel="noreferrer" className="hover:underline">
@@ -190,15 +228,32 @@ export default async function CompanyPage({ params }: PageProps<'/admin/companie
               </a>
             </Td>
             <Td className="text-slate-500">{j.location_raw}</Td>
+            <Td className="whitespace-nowrap text-slate-500">{ago(j.posted_at ?? j.first_seen_at)}</Td>
             <Td>{j.seniority}</Td>
             <Td>{j.in_region === null ? '—' : j.in_region ? 'yes' : 'no'}</Td>
             <Td>
               <Pill value={j.status} />
             </Td>
-            <Td className="whitespace-nowrap text-slate-500">{ago(j.first_seen_at)}</Td>
           </tr>
         ))}
       </Table>
+      {(jobPage > 1 || hasMore) && (
+        <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
+          <span>Page {jobPage}</span>
+          <div className="flex gap-2">
+            {jobPage > 1 && (
+              <Link className="rounded-md border border-slate-200 bg-white px-3 py-1" href={jobsHref(id, search, { page: String(jobPage - 1) })}>
+                Previous
+              </Link>
+            )}
+            {hasMore && (
+              <Link className="rounded-md border border-slate-200 bg-white px-3 py-1" href={jobsHref(id, search, { page: String(jobPage + 1) })}>
+                Next
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
     </>
   )
 }

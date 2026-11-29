@@ -18,7 +18,10 @@ export default async function RunsPage({ searchParams }: PageProps<'/admin/runs'
 
   return (
     <>
-      <PageHeader title="Runs" description="The latest 200 scrape runs." />
+      <PageHeader
+        title="Runs"
+        description="The latest 200 scrape runs. Dry runs count jobs found but never save them — those companies stay at 0 jobs until a real scrape."
+      />
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         <Link href="/admin/runs" className={`rounded-full px-3 py-1 ${!status ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
           all

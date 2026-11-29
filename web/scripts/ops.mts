@@ -2,7 +2,12 @@
  * One-off operations against the linked database, without waiting for a schedule.
  *   npm run ops -- enrich              enrich (and embed, if AI is configured) every pending job
  *   npm run ops -- match <email>       re-run matching for one user
+ *   npm run ops -- scrape              write jobs for every due / never-scraped company
  */
+import { closeBrowser } from '../src/lib/engine/browser'
+import { mapLimit } from '../src/lib/engine/http'
+import { scrapeCompany } from '../src/lib/engine/scrape'
+import { needsBrowser } from '../src/lib/engine/types'
 import { embedPending, enrichPending } from '../src/lib/engine/enrich'
 import { matchCandidate } from '../src/lib/match/match'
 import { createServiceClient } from '../src/lib/supabase/service'
@@ -24,7 +29,32 @@ if (command === 'enrich') {
   const { data: c } = await db.from('candidates').select('id').eq('user_id', user.id).single()
   if (!c) throw new Error(`${arg} has no candidate profile`)
   console.log(await matchCandidate(db, c.id, { reason: 'manual' }))
+} else if (command === 'scrape') {
+  const now = new Date().toISOString()
+  await db.from('companies').update({ next_scrape_at: now }).eq('status', 'active').is('last_scraped_at', null)
+  const batchId = `ops-scrape:${now}`
+  let done = 0
+  let jobsNew = 0
+  for (;;) {
+    const { data, error } = await db.rpc('claim_due_companies', { p_limit: 200 })
+    if (error) throw error
+    if (!data?.length) break
+    const http = data.filter((row) => row.method && !needsBrowser(row.method))
+    const browser = data.filter((row) => needsBrowser(row.method))
+    const run = async (row: (typeof data)[number]) => {
+      const outcome = await scrapeCompany(db, row.company_id, { dryRun: false, batchId })
+      done += 1
+      jobsNew += outcome.jobsNew
+      if (done % 25 === 0) console.log(`  ${done} companies · ${jobsNew} new jobs · last ${outcome.status} ${outcome.jobsFound} found`)
+      return outcome
+    }
+    await Promise.all([mapLimit(http, 8, run), mapLimit(browser, 2, run)])
+    const skipped = data.length - http.length - browser.length
+    if (skipped) console.log(`  skipped ${skipped} with no recipe`)
+  }
+  console.log(`scraped ${done} companies, ${jobsNew} new jobs`)
+  await closeBrowser()
 } else {
-  console.log('usage: npm run ops -- enrich | match <email>')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape')
   process.exit(1)
 }

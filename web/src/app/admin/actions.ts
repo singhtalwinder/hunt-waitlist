@@ -6,7 +6,7 @@ import { DOMAIN_UNVERIFIED, type Update } from '@/lib/db/types'
 import { rootDomain } from '@/lib/engine/text'
 import { SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
-import { dispatchDetect, dispatchScrape } from '@/lib/trigger/dispatch'
+import { dispatchDetect, dispatchScrape, dispatchScrapeNow } from '@/lib/trigger/dispatch'
 
 export type ActionResult = { ok: boolean; message: string }
 
@@ -19,6 +19,14 @@ function field(fd: FormData, name: string): string {
 
 function triggerReady(): boolean {
   return !!process.env.TRIGGER_SECRET_KEY
+}
+
+export async function queueDueScrapes(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  void fd
+  await requireAdmin()
+  if (!triggerReady()) return fail('TRIGGER_SECRET_KEY is not set on this deployment')
+  const handle = await dispatchScrapeNow({ markNeverScraped: true })
+  return ok(`Queued a real scrape (${handle.id}). Jobs will appear on the companies list as batches finish.`)
 }
 
 export async function rerunScrape(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
