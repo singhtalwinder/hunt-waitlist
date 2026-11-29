@@ -145,6 +145,31 @@ input[type="number"] {
   animation: bounce-horizontal 1s infinite;
 }
 
+/* Floating company logos in the landing hero: each drifts along its own path (set via --float-* vars). */
+@keyframes hero-logo-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(var(--float-dx), var(--float-dy), 0) rotate(var(--float-rot));
+  }
+  66% {
+    transform: translate3d(calc(var(--float-dx) * -0.6), calc(var(--float-dy) * 0.5), 0)
+      rotate(calc(var(--float-rot) * -0.7));
+  }
+}
+
+.hero-logo-float {
+  animation: hero-logo-float var(--float-dur, 8s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-logo-float {
+    animation: none;
+  }
+}
+
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);

@@ -7,5 +7,10 @@ export const revalidate = 900
 
 export default async function Home() {
   const overview = await getLiveOverview()
-  return <HomeClient liveProof={overview ? <LiveProof overview={overview} /> : null} />
+  return (
+    <HomeClient
+      liveProof={overview ? <LiveProof overview={overview} /> : null}
+      heroLogos={overview?.logos.map((c) => ({ name: c.name, logo: c.logo }))}
+    />
+  )
 }

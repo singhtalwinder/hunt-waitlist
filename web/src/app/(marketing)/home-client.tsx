@@ -7,10 +7,11 @@ import { useState, useCallback, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AdditionalInfo } from '@/components/marketing/AdditionalInfo'
 import { ThankYou } from '@/components/marketing/ThankYou'
+import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
 
 type Step = 'landing' | 'additional' | 'complete'
 
-export function HomeClient({ liveProof }: { liveProof?: ReactNode }) {
+export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; heroLogos?: FloatingLogo[] }) {
   const [step, setStep] = useState<Step>('landing')
   const [waitlistId, setWaitlistId] = useState<string>('')
   const [progress, setProgress] = useState({ current: 0, total: 6 })
@@ -177,7 +178,8 @@ export function HomeClient({ liveProof }: { liveProof?: ReactNode }) {
 
       {/* Hero Section */}
       <section className="relative pt-16 pb-20 md:pt-24 md:pb-28 bg-gradient-to-b from-orange-50/30 to-white">
-        <div className="max-w-4xl mx-auto px-6 md:px-12 text-center">
+        <FloatingLogos logos={heroLogos?.length ? heroLogos : FALLBACK_HERO_LOGOS} />
+        <div className="relative max-w-4xl mx-auto px-6 md:px-12 text-center">
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary rounded-full shadow-sm mb-8">
             <span className="text-sm font-medium text-white">Stop Applying Blind</span>
