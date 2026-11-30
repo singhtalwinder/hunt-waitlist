@@ -97,10 +97,31 @@ export function HomeClient({
       <section className="relative pt-16 pb-20 md:pt-24 md:pb-28 bg-gradient-to-b from-orange-50/30 to-white">
         <FloatingLogos logos={heroLogos?.length ? heroLogos : FALLBACK_HERO_LOGOS} />
         <div className="relative max-w-4xl mx-auto px-6 md:px-12 text-center">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary rounded-full shadow-sm mb-8">
-            <span className="text-sm font-medium text-white">Stop Applying Blind</span>
-          </div>
+          {/* Live strip: proof the data is current. The section below goes deeper on companies and roles. */}
+          {liveStats && (
+            <div className="mb-8 inline-flex max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-gray-200 bg-white/80 px-5 py-3 text-sm text-gray-600 shadow-sm backdrop-blur">
+              <span className="inline-flex items-center gap-2 font-semibold text-gray-900">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+                </span>
+                Live
+              </span>
+              <span>
+                <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.totalRoles)}</strong> open roles
+              </span>
+              {liveStats.postedToday !== null && liveStats.postedToday > 0 && (
+                <span>
+                  <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.postedToday)}</strong> posted today
+                </span>
+              )}
+              {liveStats.newestAt && (
+                <span>
+                  Updated <RelativeTime iso={liveStats.newestAt} />
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Hero Text */}
           <h1 className="font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight mb-6">
@@ -155,32 +176,6 @@ export function HomeClient({
               {' '}and{' '}
               <Link href="/terms" className="text-primary hover:underline">Terms of Use</Link>
             </p>
-          )}
-
-          {/* Live strip: proof the data is current. The section below goes deeper on companies and roles. */}
-          {liveStats && (
-            <div className="mt-10 inline-flex max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-gray-200 bg-white/80 px-5 py-3 text-sm text-gray-600 shadow-sm backdrop-blur">
-              <span className="inline-flex items-center gap-2 font-semibold text-gray-900">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
-                </span>
-                Live
-              </span>
-              <span>
-                <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.totalRoles)}</strong> open roles
-              </span>
-              {liveStats.postedToday !== null && liveStats.postedToday > 0 && (
-                <span>
-                  <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.postedToday)}</strong> posted today
-                </span>
-              )}
-              {liveStats.newestAt && (
-                <span>
-                  Updated <RelativeTime iso={liveStats.newestAt} />
-                </span>
-              )}
-            </div>
           )}
         </div>
       </section>
