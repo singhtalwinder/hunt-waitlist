@@ -58,6 +58,18 @@ export async function submitResume(path: string): Promise<ActionResult> {
   return { ok: true, message: 'Uploaded' }
 }
 
+/** Detaches the uploaded PDF and deletes it. The profile already built from it stays; it is editable below. */
+export async function removeResume(): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.resume_path) return { ok: true, message: 'Removed' }
+  const db = createServiceClient()
+  const { error } = await db.from('candidates').update({ resume_path: null, parse_status: 'none', parse_error: null }).eq('id', candidate.id)
+  if (error) return { ok: false, message: error.message }
+  await db.storage.from('resumes').remove([candidate.resume_path]).catch((err) => console.error('remove resume file failed', err))
+  refresh()
+  return { ok: true, message: 'Removed' }
+}
+
 export async function retryParse(): Promise<ActionResult> {
   const { candidate } = await currentCandidate()
   if (!candidate.resume_path) return { ok: false, message: 'Upload a resume first.' }

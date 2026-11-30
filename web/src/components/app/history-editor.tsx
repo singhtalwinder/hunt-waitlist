@@ -7,7 +7,6 @@ import {
   emptyEducationRow,
   emptyExperienceRow,
   MAX_EDUCATION,
-  MAX_EXPERIENCE,
   type EducationRow,
   type ExperienceRow,
 } from '@/lib/candidate/history'
@@ -98,7 +97,7 @@ export function HistoryEditor({
                 I work here now
               </label>
               <div className="mt-4">
-                <Labelled label="What you did there (optional, one per line, up to 4)">
+                <Labelled label="What you did there (optional, one per line)">
                   <textarea
                     rows={3}
                     className={textarea}
@@ -111,13 +110,9 @@ export function HistoryEditor({
             </div>
           ))}
         </div>
-        {experience.length < MAX_EXPERIENCE ? (
-          <div className={experience.length ? 'mt-4' : ''}>
-            <AddButton onClick={() => onExperience([...experience, emptyExperienceRow()])}>{experience.length ? 'Add another role' : 'Add a role'}</AddButton>
-          </div>
-        ) : (
-          <p className="mt-3 text-xs text-gray-500">That&apos;s the most we can use. Keep your {MAX_EXPERIENCE} most recent roles.</p>
-        )}
+        <div className={experience.length ? 'mt-4' : ''}>
+          <AddButton onClick={() => onExperience([...experience, emptyExperienceRow()])}>{experience.length ? 'Add another role' : 'Add a role'}</AddButton>
+        </div>
       </div>
 
       <div>

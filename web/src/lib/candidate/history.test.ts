@@ -50,12 +50,12 @@ describe('fromExperienceRows', () => {
   it('names the row that is wrong', () => {
     expect(fromExperienceRows([row, { ...row, title: '' }])).toMatchObject({ ok: false, message: expect.stringContaining('role 2') })
   })
-  it('caps highlights and roles at what the profile allows', () => {
+  it('keeps every highlight and every role', () => {
     const many = fromExperienceRows([{ ...row, highlights: 'a\nb\nc\nd\ne\nf' }])
-    expect(many).toMatchObject({ ok: true, value: [{ highlights: ['a', 'b', 'c', 'd'] }] })
+    expect(many).toMatchObject({ ok: true, value: [{ highlights: ['a', 'b', 'c', 'd', 'e', 'f'] }] })
     const rows = Array.from({ length: 10 }, () => row)
     expect(fromExperienceRows(rows)).toMatchObject({ ok: true, value: expect.any(Array) })
-    expect((fromExperienceRows(rows) as { value: unknown[] }).value).toHaveLength(8)
+    expect((fromExperienceRows(rows) as { value: unknown[] }).value).toHaveLength(10)
   })
   it('round-trips a parsed resume role', () => {
     const saved = [{ title: 'PM', company: 'Beta', start: '2018-05', end: null, highlights: ['Shipped v2'] }]

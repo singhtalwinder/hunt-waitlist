@@ -1,17 +1,36 @@
 import { ProfileForm } from '@/components/app/profile-form'
 import { RefreshPoller } from '@/components/app/refresh-poller'
-import { ResumeUpload } from '@/components/app/resume-upload'
+import { ResumeUpload, type CurrentResume } from '@/components/app/resume-upload'
 import { requireUser } from '@/lib/auth'
+import { RESUME_BUCKET } from '@/lib/candidate/parse'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { createServiceClient } from '@/lib/supabase/service'
 
 // The resume upload action reads the PDF in the background after responding, which can take a while.
 export const maxDuration = 120
+
+/** The stored PDF's size, upload time and a short-lived link to open it. Null if the file is gone from storage. */
+async function readResumeFile(path: string): Promise<CurrentResume | null> {
+  const db = createServiceClient()
+  const slash = path.lastIndexOf('/')
+  const folder = path.slice(0, slash)
+  const name = path.slice(slash + 1)
+  const [{ data: files }, { data: signed }] = await Promise.all([
+    db.storage.from(RESUME_BUCKET).list(folder, { search: name, limit: 5 }),
+    db.storage.from(RESUME_BUCKET).createSignedUrl(path, 60 * 60),
+  ])
+  const file = files?.find((f) => f.name === name)
+  if (!file || !signed?.signedUrl) return null
+  const size = Number(file.metadata?.size)
+  return { url: signed.signedUrl, sizeBytes: Number.isFinite(size) ? size : null, uploadedAt: file.created_at ?? file.updated_at ?? null }
+}
 
 export default async function ProfilePage() {
   const user = await requireUser('/app/profile')
   const candidate = await getOrCreateCandidate(user)
   const profile = readProfile(candidate.parsed_profile) ?? emptyProfile()
+  const resume = candidate.resume_path ? await readResumeFile(candidate.resume_path) : null
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -26,10 +45,10 @@ export default async function ProfilePage() {
             : candidate.parse_status === 'failed'
               ? candidate.parse_error
               : candidate.resume_path
-                ? 'Upload a new PDF to replace it. We will re-read it and update your profile.'
+                ? 'Change it to upload a new PDF. We will re-read it and update your profile.'
                 : 'Add a resume and we will fill in your experience for you, or add it by hand under Work history below.'}
         </p>
-        <ResumeUpload userId={user.id} compact />
+        <ResumeUpload userId={user.id} compact current={resume} />
         {candidate.parse_status === 'pending' && <RefreshPoller everyMs={3000} maxTimes={40} />}
       </section>
 

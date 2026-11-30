@@ -9,6 +9,7 @@ const PROMPT = [
   'You read resumes the way a great tech recruiter does.',
   'Extract a structured profile from the attached resume. Be factual: only use what the resume says.',
   'For seniority, judge the level of their most recent role from title and scope, not years alone.',
+  'For each role, keep every bullet the resume lists as a separate highlight. Do not drop or merge them to be brief.',
   'Skills should be concrete (languages, frameworks, tools, domains), not soft skills.',
 ].join('\n')
 

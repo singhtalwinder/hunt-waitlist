@@ -3,10 +3,7 @@ import type { ResumeProfile } from './profile'
 type Experience = ResumeProfile['experience'][number]
 type Education = ResumeProfile['education'][number]
 
-export const MAX_EXPERIENCE = 8
 export const MAX_EDUCATION = 4
-export const MAX_HIGHLIGHTS = 4
-
 /** What the editor holds while someone types: plain strings, so half-finished input never gets mangled. */
 export interface ExperienceRow {
   title: string
@@ -88,11 +85,10 @@ export function fromExperienceRows(rows: ExperienceRow[]): { ok: true; value: Ex
       highlights: row.highlights
         .split('\n')
         .map((h) => h.replace(/^[\s•*-]+/, '').trim())
-        .filter(Boolean)
-        .slice(0, MAX_HIGHLIGHTS),
+        .filter(Boolean),
     })
   }
-  return { ok: true, value: value.slice(0, MAX_EXPERIENCE) }
+  return { ok: true, value }
 }
 
 export const fromEducationRows = (rows: EducationRow[]): Education[] =>

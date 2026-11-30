@@ -125,10 +125,9 @@ export const resumeProfileSchema = z.object({
         company: z.string(),
         start: z.string().nullable().describe('YYYY or YYYY-MM'),
         end: z.string().nullable().describe('YYYY, YYYY-MM, or null if current'),
-        highlights: z.array(z.string()).max(4),
+        highlights: z.array(z.string()).describe('Every distinct achievement or responsibility listed for the role, in the resume order'),
       }),
-    )
-    .max(8),
+    ),
   education: z.array(z.object({ school: z.string(), degree: z.string().nullable() })).max(4),
 })
 export type ResumeProfile = z.infer<typeof resumeProfileSchema>

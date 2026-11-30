@@ -1,27 +1,39 @@
 'use client'
 
-import { ArrowRight, FileText, Shield, Upload, X } from 'lucide-react'
+import { ArrowRight, ExternalLink, FileText, RefreshCw, Shield, Trash2, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
-import { submitResume } from '@/app/app/actions'
+import { removeResume, submitResume } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 
 const MAX_BYTES = 5 * 1024 * 1024
 
+/** A resume that is already uploaded and stored, so the page can show it instead of an empty drop zone. */
+export interface CurrentResume {
+  url: string
+  sizeBytes: number | null
+  uploadedAt: string | null
+}
+
+const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`
+
 /**
  * Uploads the PDF straight to storage, then tells the server to read it in the background. `onUploaded` and
  * `onSkip` are plain client callbacks so onboarding moves on immediately; without them (the profile page)
- * the page just re-renders to show the new state.
+ * the page just re-renders to show the new state. With `current`, the uploaded PDF is shown with options to
+ * view, replace or remove it.
  */
 export function ResumeUpload({
   userId,
   compact = false,
+  current = null,
   onUploaded,
   onSkip,
 }: {
   userId: string
   compact?: boolean
+  current?: CurrentResume | null
   onUploaded?: () => void
   onSkip?: () => void
 }) {
@@ -30,6 +42,7 @@ export function ResumeUpload({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const pick = (f: File | undefined) => {
@@ -37,7 +50,13 @@ export function ResumeUpload({
     if (!f) return
     if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) return setError('Please upload a PDF. Export from Word or Google Docs with “Save as PDF”.')
     if (f.size > MAX_BYTES) return setError('That file is over 5 MB. Try exporting a smaller PDF.')
+    setConfirmingRemove(false)
     setFile(f)
+  }
+
+  const clearFile = () => {
+    setFile(null)
+    if (input.current) input.current.value = ''
   }
 
   const upload = () =>
@@ -49,8 +68,23 @@ export function ResumeUpload({
       const res = await submitResume(path)
       if (!res.ok) return setError(res.message)
       if (onUploaded) onUploaded()
-      else router.refresh()
+      else {
+        clearFile()
+        router.refresh()
+      }
     })
+
+  const remove = () =>
+    start(async () => {
+      const res = await removeResume()
+      if (!res.ok) return setError(res.message)
+      setConfirmingRemove(false)
+      router.refresh()
+    })
+
+  const showCurrent = !!current && !file
+  const uploadedOn = current?.uploadedAt ? new Date(current.uploadedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null
+  const currentMeta = [uploadedOn && `Uploaded ${uploadedOn}`, current?.sizeBytes != null && formatMb(current.sizeBytes)].filter(Boolean).join(' · ')
 
   return (
     <div>
@@ -65,66 +99,128 @@ export function ResumeUpload({
           setDragging(false)
           pick(e.dataTransfer.files[0])
         }}
-        className={`rounded-2xl border-2 border-dashed p-5 text-center sm:p-8 transition-colors ${
-          dragging ? 'border-primary bg-orange-50' : file ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-gray-50 hover:border-gray-300'
+        className={`rounded-2xl border-2 p-4 transition-[background-color,border-color,transform] duration-300 ease-[var(--ease-out-expo)] sm:p-6 ${
+          showCurrent ? 'border-solid text-left' : 'border-dashed text-center'
+        } ${
+          dragging
+            ? 'scale-[1.01] border-primary bg-orange-50'
+            : file || showCurrent
+              ? 'border-green-300 bg-green-50'
+              : 'border-gray-200 bg-gray-50 hover:border-gray-300'
         }`}
       >
         <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" id="resume-file" onChange={(e) => pick(e.target.files?.[0])} />
-        {file ? (
-          <div className="flex flex-col items-center">
-            <div className="mb-4 flex size-14 items-center justify-center rounded-full bg-green-100">
-              <FileText className="size-7 text-green-600" />
+        {showCurrent ? (
+          <div key="current" className="fade-up">
+            <div className="flex items-center gap-3">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-green-100">
+                <FileText className="size-6 text-green-600" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-gray-900">Resume.pdf</p>
+                {currentMeta && <p className="text-sm text-gray-500">{currentMeta}</p>}
+              </div>
+              <a
+                href={current.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-gray-600 transition-colors duration-200 hover:text-gray-900"
+              >
+                View <ExternalLink className="size-3.5" />
+              </a>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {confirmingRemove ? (
+                <>
+                  <span className="mr-1 text-sm text-gray-600">Remove this resume? Your profile stays as it is.</span>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={remove}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-1.5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 hover:bg-red-700 active:scale-95 disabled:opacity-50"
+                  >
+                    {pending ? 'Removing…' : 'Yes, remove'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setConfirmingRemove(false)}
+                    className="rounded-full px-3 py-1.5 text-sm text-gray-600 transition-colors duration-200 hover:text-gray-900"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <label
+                    htmlFor="resume-file"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-1.5 text-sm font-semibold text-gray-800 transition-[border-color,transform] duration-200 hover:border-gray-400 active:scale-95"
+                  >
+                    <RefreshCw className="size-3.5" /> Change
+                  </label>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setConfirmingRemove(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-gray-500 transition-colors duration-200 hover:text-red-600"
+                  >
+                    <Trash2 className="size-3.5" /> Remove
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : file ? (
+          <div key="file" className="fade-up flex flex-col items-center">
+            <div className="pop-in mb-2 flex size-12 items-center justify-center rounded-full bg-green-100">
+              <FileText className="size-6 text-green-600" />
             </div>
             <p className="font-medium text-gray-900">{file.name}</p>
-            <p className="mb-4 text-sm text-gray-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            <p className="mb-2 text-sm text-gray-500">{formatMb(file.size)}</p>
             <button
               type="button"
               disabled={pending}
-              onClick={() => {
-                setFile(null)
-                if (input.current) input.current.value = ''
-              }}
-              className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600"
+              onClick={clearFile}
+              className="inline-flex items-center gap-1.5 text-sm text-gray-500 transition-colors duration-200 hover:text-red-600"
             >
-              <X className="size-4" /> Remove
+              <X className="size-4" /> {current ? 'Keep current resume' : 'Remove'}
             </button>
           </div>
         ) : (
-          <>
-            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-gray-100">
-              <Upload className="size-7 text-gray-400" />
+          <div key="empty" className="fade-up">
+            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-gray-100">
+              <Upload className="size-6 text-gray-400" />
             </div>
             <label
               htmlFor="resume-file"
-              className="mb-3 inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600"
+              className="mb-2 inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-6 py-2.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
             >
               <Upload className="size-4" /> Upload resume
             </label>
             <p className="text-sm text-gray-500">PDF, up to 5 MB · or drop it here</p>
-          </>
+          </div>
         )}
       </div>
 
-      {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="fade-up mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       {file && (
-        <Button onClick={upload} disabled={pending} className="mt-5 h-12 w-full rounded-full text-base font-semibold">
-          {pending ? 'Uploading…' : 'Continue'}
+        <Button onClick={upload} disabled={pending} className="fade-up mt-4 h-11 w-full rounded-full text-base font-semibold transition-transform duration-200 ease-[var(--ease-out-expo)] active:scale-[0.98]">
+          {pending ? 'Uploading…' : current ? 'Replace resume' : 'Continue'}
         </Button>
       )}
 
       {!compact && (
         <>
-          <div className="mt-6 flex items-start gap-3 rounded-xl bg-gray-50 p-4">
-            <Shield className="mt-0.5 size-5 shrink-0 text-gray-400" />
-            <div className="text-sm text-gray-600">
-              <p className="mb-1 font-medium text-gray-700">Your resume stays private</p>
-              <p>We never share it with employers. It&apos;s only used to find and explain your matches.</p>
-            </div>
-          </div>
+          <p className="mt-3 flex items-center justify-center gap-2 text-center text-xs text-gray-500">
+            <Shield className="size-4 shrink-0 text-gray-400" />
+            <span>
+              <span className="font-medium text-gray-700">Your resume stays private.</span> We never share it with employers. It&apos;s only used to find and explain your matches.
+            </span>
+          </p>
           {onSkip && (
-            <div className="mt-6">
-              <div className="mb-4 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+            <div className="mt-4">
+              <div className="mb-3 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
                 <span className="h-px flex-1 bg-gray-200" />
                 or
                 <span className="h-px flex-1 bg-gray-200" />
@@ -133,13 +229,13 @@ export function ResumeUpload({
                 type="button"
                 disabled={pending}
                 onClick={onSkip}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-white p-4 text-left transition-colors hover:border-gray-300 disabled:opacity-50"
+                className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 py-3 text-left transition-[border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 active:scale-[0.99] disabled:opacity-50"
               >
                 <span>
                   <span className="block font-semibold text-gray-900">I don&apos;t have a resume</span>
                   <span className="mt-0.5 block text-sm text-gray-500">Add your experience yourself. It takes a few minutes.</span>
                 </span>
-                <ArrowRight className="size-5 shrink-0 text-gray-400" />
+                <ArrowRight className="size-5 shrink-0 text-gray-400 transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover:translate-x-1" />
               </button>
             </div>
           )}
