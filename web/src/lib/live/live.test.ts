@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { timeAgo } from '@/components/marketing/relative-time'
 import { LOGO_DOMAINS, logoFor } from './brands'
+import {
+  LATEST_ROLES,
+  excludeCompanies,
+  takeLatestRoles,
+  type LatestCompany,
+  type LatestJob,
+} from './latest-roles'
 import { isRecruitmentFirm } from './recruiters'
 import { seededRandom, shuffled, tileWeight, treemap } from './treemap'
 
@@ -105,5 +112,70 @@ describe('seeded shuffle', () => {
     expect(shuffled(list, seededRandom(7))).toEqual(shuffled(list, seededRandom(7)))
     expect(shuffled(list, seededRandom(7))).not.toEqual(shuffled(list, seededRandom(8)))
     expect([...shuffled(list, seededRandom(7))].sort((a, b) => a - b)).toEqual(list)
+  })
+})
+
+describe('takeLatestRoles', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z')
+  const iso = (msAgo: number) => new Date(now - msAgo).toISOString()
+  const company = (id: string, name: string, domain: string): LatestCompany => ({
+    id,
+    name,
+    domain,
+    logo_url: null,
+    status: 'active',
+  })
+  const job = (companyId: string, title: string, postedAgo: number): LatestJob => ({
+    title,
+    locations: ['London'],
+    countries: ['GB'],
+    workplace: 'hybrid',
+    posted_at: iso(postedAgo),
+    first_seen_at: iso(60_000),
+    company_id: companyId,
+  })
+
+  it('still fills 20 roles when one employer occupies the whole first page', () => {
+    const byId = new Map<string, LatestCompany>([
+      ['chase', company('chase', 'JPMorgan Chase', 'jpmorganchase.com')],
+      ...Array.from({ length: LATEST_ROLES }, (_, i) => {
+        const id = `c${i}`
+        return [id, company(id, `Company ${i}`, `company${i}.com`)] as const
+      }),
+    ])
+    const seen = new Set<string>()
+    const page1 = Array.from({ length: 1000 }, (_, i) => job('chase', `Chase role ${i}`, 3600_000))
+    const page2 = Array.from({ length: LATEST_ROLES }, (_, i) => job(`c${i}`, `Role ${i}`, 1800_000))
+
+    const first = takeLatestRoles(page1, byId, now, LATEST_ROLES, seen)
+    expect(first).toHaveLength(1)
+    expect(first[0].domain).toBe('jpmorganchase.com')
+    // Next fetch excludes company ids already seen, so page 2 is other employers only.
+    expect(excludeCompanies(['chase'])).toBe('(chase)')
+    const rest = takeLatestRoles(page2, byId, now, LATEST_ROLES - first.length, seen)
+    expect(rest).toHaveLength(LATEST_ROLES - 1)
+    expect(new Set([...first, ...rest].map((r) => r.domain)).size).toBe(LATEST_ROLES)
+  })
+
+  it('skips recruiters, stale postings and overlong titles', () => {
+    const byId = new Map<string, LatestCompany>([
+      ['jf', company('jf', 'Jobs for Humanity', 'jobsforhumanity.com')],
+      ['old', company('old', 'Old Corp', 'old.com')],
+      ['ok', company('ok', 'Ok Corp', 'ok.com')],
+    ])
+    const roles = takeLatestRoles(
+      [
+        job('jf', 'Recruiter role', 3600_000),
+        job('old', 'Stale role', 15 * 86_400_000),
+        job('ok', 'x'.repeat(91), 3600_000),
+        job('ok', 'Fresh role', 3600_000),
+      ],
+      byId,
+      now,
+      LATEST_ROLES,
+      new Set(),
+    )
+    expect(roles.map((r) => r.domain)).toEqual(['ok.com'])
+    expect(roles[0].title).toBe('Fresh role')
   })
 })

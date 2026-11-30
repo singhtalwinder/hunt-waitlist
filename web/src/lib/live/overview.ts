@@ -2,6 +2,14 @@ import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
 import { ROLE_GUIDES } from '@/lib/roles/content'
 import { LOGO_DOMAINS, logoFor } from './brands'
+import {
+  LATEST_MAX_PAGES,
+  LATEST_PAGE,
+  LATEST_ROLES,
+  excludeCompanies,
+  takeLatestRoles,
+  type LatestCompany,
+} from './latest-roles'
 import { isRecruitmentFirm } from './recruiters'
 import { seededRandom, shuffled } from './treemap'
 
@@ -185,61 +193,51 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
   }
 }
 
-const LATEST_ROLES = 20
-
 /**
  * The genuinely newest open roles across every active company (recruitment firms excluded), one per company so a
  * single big employer cannot fill the list. Ordered by the employer's posting date, or by when Hunt first saw the
  * role when no date is given, which is also what the row shows. Future-dated postings are ignored as bad data.
+ *
+ * Newest-by-first_seen_at uses the (status, first_seen_at desc) index. PostgREST caps a response at 1,000 rows, and
+ * one large scrape can fill that window with a single employer, so each later page excludes company ids already
+ * considered. Postings older than two weeks are skipped so a newly ingested employer cannot park a stale role in a
+ * "freshly posted" list. Filtering or sorting on posted_at, or joining companies, times out on the full jobs table.
  */
 async function getLatestRoles(db: Db): Promise<LiveRole[]> {
   const now = Date.now()
-  // Newest by first_seen_at uses the (status, first_seen_at desc) index. Filtering or sorting
-  // on posted_at, or joining companies, times out on the full jobs table.
-  const { data: jobRows, error } = await db
-    .from('jobs')
-    .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id')
-    .eq('status', 'active')
-    .order('first_seen_at', { ascending: false })
-    .limit(600)
-  if (error) throw error
-
-  const ids = [...new Set(jobRows.map((j) => j.company_id))]
-  const companyRows: { id: string; name: string; domain: string; logo_url: string | null; status: string }[] = []
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error: companyError } = await db
-      .from('companies')
-      .select('id, name, domain, logo_url, status')
-      .in('id', ids.slice(i, i + 100))
-    if (companyError) throw companyError
-    companyRows.push(...data)
-  }
-  const byId = new Map(companyRows.filter((c) => c.status === 'active').map((c) => [c.id, c]))
-
-  const rows = jobRows
-    .filter((j) => byId.has(j.company_id))
-    .map((j) => {
-      const at = j.posted_at ?? j.first_seen_at
-      return { j, at, ms: Date.parse(at), c: byId.get(j.company_id)! }
-    })
-    .filter(({ ms }) => Number.isFinite(ms) && ms <= now)
-    .sort((a, b) => b.ms - a.ms)
-
   const seen = new Set<string>()
+  const skip = new Set<string>()
   const out: LiveRole[] = []
-  for (const { j, at, c } of rows) {
-    if (j.title.length > 90 || seen.has(c.domain) || isRecruitmentFirm(c)) continue
-    seen.add(c.domain)
-    out.push({
-      title: j.title,
-      company: c.name.trim(),
-      domain: c.domain,
-      logo: logoFor(c.domain, c.logo_url),
-      where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? j.countries[0] ?? ''),
-      at,
-      atKind: j.posted_at ? 'posted' : 'found',
-    })
-    if (out.length >= LATEST_ROLES) break
+  const byId = new Map<string, LatestCompany>()
+
+  for (let page = 0; page < LATEST_MAX_PAGES && out.length < LATEST_ROLES; page++) {
+    let q = db
+      .from('jobs')
+      .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id')
+      .eq('status', 'active')
+      .order('first_seen_at', { ascending: false })
+    if (skip.size) q = q.not('company_id', 'in', excludeCompanies(skip))
+    const { data: jobRows, error } = await q.range(0, LATEST_PAGE - 1)
+    if (error) throw error
+    if (!jobRows?.length) break
+
+    const missing = [...new Set(jobRows.map((j) => j.company_id).filter((id) => !byId.has(id)))]
+    for (let i = 0; i < missing.length; i += 100) {
+      const { data, error: companyError } = await db
+        .from('companies')
+        .select('id, name, domain, logo_url, status')
+        .in('id', missing.slice(i, i + 100))
+      if (companyError) throw companyError
+      for (const c of data ?? []) {
+        if (c.status === 'active') byId.set(c.id, c)
+      }
+    }
+
+    out.push(...takeLatestRoles(jobRows, byId, now, LATEST_ROLES - out.length, seen))
+    for (const j of jobRows) skip.add(j.company_id)
+    if (jobRows.length < LATEST_PAGE) break
   }
-  return out
+
+  if (out.length < LATEST_ROLES) console.error('getLatestRoles short', out.length)
+  return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
