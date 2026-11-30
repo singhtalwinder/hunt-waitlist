@@ -59,7 +59,7 @@ export function MatchCard({ match, index = 0 }: { match: MatchCardData; index?: 
     <div className={cn('min-h-0', leaving && 'overflow-hidden')}>
     <article className={cn('lift rounded-2xl border bg-white p-4 sm:p-6', pending && !leaving && 'opacity-60', strong ? 'border-gray-200' : 'border-gray-200/70')}>
       <div className="flex items-start gap-3 sm:gap-4">
-        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-gray-50 font-hunt text-lg font-bold text-gray-500">
+        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gray-50 font-hunt text-lg font-bold text-gray-500">
           {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
         </div>
         <div className="min-w-0 flex-1">

@@ -425,13 +425,13 @@ export function HomeClient({
                     </div>
                     <ArrowRight className="w-5 h-5 text-gray-400" />
                     <div className="flex gap-2">
-                      <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center p-1.5">
+                      <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center p-1.5">
                         <Image src="/spotify.png" width={24} height={24} alt="Spotify" className="object-contain" />
                       </div>
-                      <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center p-1.5">
+                      <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center p-1.5">
                         <Image src="/dropboxlogo.png" width={24} height={24} alt="Dropbox" className="object-contain" />
                       </div>
-                      <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center p-1.5">
+                      <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center p-1.5">
                         <Image src="/stripelogo.png" width={24} height={24} alt="Stripe" className="object-contain" />
                       </div>
                     </div>

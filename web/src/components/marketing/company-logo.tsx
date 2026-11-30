@@ -27,7 +27,7 @@ export function CompanyLogo({ name, src, size = 28 }: { name: string; src: strin
 
   return (
     <span
-      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white"
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white"
       style={{ width: size, height: size }}
     >
       {failed ? (
@@ -48,7 +48,6 @@ export function CompanyLogo({ name, src, size = 28 }: { name: string; src: strin
           className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain p-1'}`}
         />
       )}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-black/10" />
     </span>
   )
 }

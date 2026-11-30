@@ -72,7 +72,7 @@ export function FloatingLogos({ logos }: { logos: FloatingLogo[] }) {
             style={{ top: `${s.y}%`, ...(s.side === 'left' ? { left: `${s.x}%` } : { right: `${s.x}%` }) }}
           >
             <div
-              className="hero-logo-float flex size-16 items-center justify-center rounded-2xl border border-gray-200 bg-white shadow-lg shadow-black/5"
+              className="hero-logo-float flex size-16 items-center justify-center rounded-2xl bg-white shadow-lg shadow-black/5"
               style={
                 {
                   '--float-dx': `${s.dx}px`,
