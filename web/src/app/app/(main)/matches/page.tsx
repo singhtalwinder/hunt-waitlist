@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { after } from 'next/server'
 import { MatchCard, type MatchCardData } from '@/components/app/match-card'
-import { RefreshPoller } from '@/components/app/refresh-poller'
+import { MatchStatus } from '@/components/app/match-status'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { emptyReasons } from '@/lib/match/empty-reasons'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,13 @@ const TABS = [
   { id: 'dismissed', label: 'Dismissed' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
+
+// "Try again" on a stuck first run matches in the background, which can take a while.
+export const maxDuration = 120
+
+/** First matches normally take under a minute; past this the run has died and the spinner would never end. */
+const MATCH_STALE_MS = 180_000
+const isMatchStale = (completedAt: string | null) => !!completedAt && Date.now() - new Date(completedAt).getTime() > MATCH_STALE_MS
 
 function ago(iso: string | null): string | null {
   if (!iso) return null
@@ -97,6 +105,8 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
 
   const count = (s: string) => (counts ?? []).filter((c) => c.state === s).length
   const stillMatching = tab === 'new' && !matches.length && !candidate.last_matched_at
+  const matchStalled = isMatchStale(candidate.onboarding_completed_at)
+  const reasons = tab === 'new' ? emptyReasons(prefs) : []
 
   return (
     <div>
@@ -126,12 +136,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
       </div>
 
       {stillMatching ? (
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
-          <RefreshPoller />
-          <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-orange-100 border-t-primary" />
-          <h2 className="font-hunt text-xl font-bold">Finding your first matches…</h2>
-          <p className="mt-2 text-gray-600">We&apos;re reading through every open role at our companies for you. This takes about a minute.</p>
-        </div>
+        <MatchStatus stalled={matchStalled} />
       ) : matches.length ? (
         <div className="space-y-4">
           {matches.map((m) => (
@@ -150,10 +155,14 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
+        <div className="fade-up rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
           <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
           <p className="mx-auto mt-2 max-w-md text-gray-600">
-            {tab === 'new' ? (
+            {tab !== 'new' ? (
+              'Matches you mark will show up here.'
+            ) : reasons.length ? (
+              'We only show roles we think you’d genuinely get, and your preferences are narrowing things down:'
+            ) : (
               <>
                 We only show roles we think you&apos;d genuinely get. New jobs come in every day and we check them all for you nightly. You can also{' '}
                 <Link href="/app/profile" className="text-primary hover:underline">
@@ -161,10 +170,26 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
                 </Link>
                 .
               </>
-            ) : (
-              'Matches you mark will show up here.'
             )}
           </p>
+          {reasons.length > 0 && (
+            <>
+              <ul className="mx-auto mt-5 max-w-md space-y-3 text-left">
+                {reasons.map((r, i) => (
+                  <li key={r.problem} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-xl border border-orange-100 bg-orange-50/60 p-4">
+                    <p className="text-sm font-medium text-gray-900">{r.problem}</p>
+                    <p className="mt-1 text-sm text-gray-600">{r.fix}</p>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/app/profile"
+                className="mt-6 inline-block rounded-full bg-primary px-6 py-2.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
+              >
+                Change my preferences
+              </Link>
+            </>
+          )}
         </div>
       )}
     </div>

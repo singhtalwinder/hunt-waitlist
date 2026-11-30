@@ -123,6 +123,18 @@ export async function completeOnboarding(input: SaveProfileInput): Promise<Actio
   redirect('/app/matches?welcome=1')
 }
 
+/** For someone stuck on "Finding your first matches" because the first run failed: embed and match again. */
+export async function retryMatch(): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }
+  const db = createServiceClient()
+  after(async () => {
+    await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
+    await dispatchMatch(candidate.id, { reason: 'onboarding' }).catch((err) => console.error('retry match failed', { candidateId: candidate.id, err }))
+  })
+  return { ok: true, message: 'Matching again' }
+}
+
 export async function saveProfile(input: SaveProfileInput): Promise<ActionResult> {
   const result = await persistProfile(input, false)
   if (result.ok) refresh()

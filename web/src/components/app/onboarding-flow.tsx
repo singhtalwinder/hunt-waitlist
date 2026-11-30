@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
+import { isRedirectError } from 'next/dist/client/components/redirect-error'
 import { useEffect, useRef, useState } from 'react'
 import { completeOnboarding, retryParse, type SaveProfileInput } from '@/app/app/actions'
 import { Input } from '@/components/ui/input'
@@ -248,6 +249,13 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const [hasResume, setHasResume] = useState(initial.resume.exists)
   const [retrying, setRetrying] = useState(false)
   const autoRetried = useRef(false)
+  // Which way the last move went, so a screen slides in from the side you are heading toward.
+  const [direction, setDirection] = useState<'forward' | 'back'>('forward')
+  const go = (to: number) => {
+    setDirection(to < step ? 'back' : 'forward')
+    setStep(to)
+  }
+  const enter = direction === 'back' ? 'step-enter-back' : 'step-enter-forward'
 
   const readAgain = () => {
     setRetrying(true)
@@ -320,17 +328,19 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     saving.current = true
     completeOnboarding({ fullName: initial.fullName ?? reviewProfile.fullName, profile: reviewProfile, preferences: reviewPreferences })
       .then((r) => !r.ok && setSaveError(r.message))
-      .catch(() => setSaveError('We could not save your profile. Check it below and try again.'))
+      // A successful save ends in redirect(), which Next delivers as a rejected promise. That is the router taking over,
+      // not a failure, so showing the error (and the whole review form) here only flashes it before the page changes.
+      .catch((err) => !isRedirectError(err) && setSaveError('We could not save your profile. Check it below and try again.'))
     // Runs once when the answers and the read resume are both in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishing])
 
   if (step < 0) {
     return (
-      <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="mb-8 text-center">
+      <div className={enter}>
+        <div className="mb-5 text-center">
           <h1 className="font-hunt text-3xl font-bold text-black md:text-4xl">Let&apos;s start with your background</h1>
-          <p className="mt-4 text-lg leading-relaxed text-gray-600">
+          <p className="mx-auto mt-3 max-w-lg text-base leading-relaxed text-gray-600">
             Upload your resume and we&apos;ll read it the way a great recruiter would. While we do, we&apos;ll ask what you want next.
           </p>
         </div>
@@ -339,11 +349,11 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
           onUploaded={() => {
             setHasResume(true)
             setParse({ status: 'pending', profile: null, error: null })
-            setStep(0)
+            go(0)
           }}
           onSkip={() => {
             setParse({ status: 'idle', profile: emptyProfile(), error: null })
-            setStep(0)
+            go(0)
           }}
         />
       </div>
@@ -352,7 +362,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
 
   if (finishing) {
     return (
-      <div className="animate-in fade-in py-10 text-center duration-300">
+      <div className={`${enter} py-10 text-center`}>
         <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
         <h1 className="font-hunt text-2xl font-bold text-black">Finding your matches…</h1>
         <p className="mt-3 text-gray-600">We have what we need from your resume and your answers.</p>
@@ -363,7 +373,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   if (questionsDone) {
     if (parse.status === 'pending') {
       return (
-        <div className="animate-in fade-in py-10 text-center duration-300">
+        <div className={`${enter} py-10 text-center`}>
           <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
           <h1 className="font-hunt text-2xl font-bold text-black">Finishing reading your resume…</h1>
           <p className="mt-3 text-gray-600">Nearly there. Your answers are saved, so this is the last wait.</p>
@@ -380,8 +390,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     const manual = parse.status === 'idle' && !hasProfileContent(reviewProfile)
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
     return (
-      <div className="animate-in fade-in duration-300">
-        <button onClick={() => setStep(visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
+      <div className={enter}>
+        <button onClick={() => go(visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 transition-colors duration-200 hover:text-gray-900">
           <ArrowLeft className="size-4" /> Back to questions
         </button>
         <h1 className="font-hunt text-3xl font-bold text-black">{manual ? 'Tell us about your background' : 'Check your profile'}</h1>
@@ -454,7 +464,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     setOthers((o) => ({ ...o, [q.key]: value }))
     if (value !== null && !q.multi) setAnswers((a) => ({ ...a, [q.key]: null }))
   }
-  const next = () => canContinue && setStep(step + 1)
+  const next = () => canContinue && go(step + 1)
   const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'text' ? !answers.targetRole.trim() : q.kind === 'salary' ? !answers.minSalary : false
   const lastLabel = !blank
     ? 'Continue'
@@ -470,100 +480,107 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const currency = answers.salaryCurrency ?? currencyFor(resolved.homeCountry)
 
   return (
-    <div key={q.key} className="animate-in fade-in slide-in-from-right-4 duration-300">
-      {step === 0 && (
-        <div className="mb-8 flex items-start gap-4 rounded-2xl border border-gray-100 bg-gray-50 p-6">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-hunt text-xl font-bold text-black">A few quick questions</h2>
-            <p className="mt-1 text-gray-600">Your resume shows where you&apos;ve been. These tell us where you want to go and what you can say yes to, so every match fits both.</p>
-          </div>
-        </div>
-      )}
-      <div className="mb-2 flex items-center justify-between gap-4">
-        <p className="text-sm font-medium text-primary">
-          {q.section} · {step + 1} of {visible.length}
-        </p>
-        <ParseBadge parse={parse} />
-      </div>
-      <h2 className="mb-2 font-hunt text-2xl font-bold text-black md:text-3xl">{q.prompt}</h2>
-      <p className="mb-6 text-sm text-gray-500">{q.hint ?? (q.kind === 'choice' && q.multi ? (q.max ? `Pick up to ${q.max}` : 'Pick any that apply') : '\u00a0')}</p>
-      {q.kind === 'text' ? (
-        <Input
-          autoFocus
-          value={answers.targetRole}
-          maxLength={120}
-          placeholder={q.placeholder}
-          onChange={(e) => setAnswers((a) => ({ ...a, targetRole: e.target.value }))}
-          onKeyDown={(e) => e.key === 'Enter' && next()}
-          className="h-14 rounded-xl border-2 px-4 text-base"
+    <>
+      {/* Outside the keyed screen below so the bar glides to its new width instead of restarting. */}
+      <div className="mb-4 h-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuemin={1} aria-valuemax={visible.length} aria-valuenow={step + 1}>
+        <div
+          className="h-full rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease-out-expo)]"
+          style={{ width: `${((step + 1) / visible.length) * 100}%` }}
         />
-      ) : q.kind === 'select' ? (
-        <select
-          autoFocus
-          value={resolved.homeCountry ?? ''}
-          onChange={(e) => setAnswers((a) => ({ ...a, homeCountry: e.target.value || null }))}
-          className="h-14 w-full rounded-xl border-2 border-gray-200 bg-white px-4 text-base outline-none focus:border-primary"
-        >
-          <option value="">Choose a country</option>
-          {q.options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      ) : q.kind === 'salary' ? (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <Input
-              autoFocus
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={1000}
-              value={answers.minSalary ?? ''}
-              placeholder="e.g. 90000"
-              onChange={(e) => {
-                const n = Math.round(Number(e.target.value))
-                setAnswers((a) => ({ ...a, minSalary: e.target.value === '' || !(n > 0) ? null : n, salaryCurrency: a.salaryCurrency ?? currency }))
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && next()}
-              className="h-14 max-w-60 rounded-xl border-2 px-4 text-base"
-            />
-            <span className="text-sm text-gray-500">a year, before tax</span>
-          </div>
-          <ChipGroup options={CURRENCIES} value={[currency ?? 'USD']} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] as Preferences['salaryCurrency'] }))} />
-        </div>
-      ) : q.chips ? (
-        <ChipGroup options={q.options} value={selected} onChange={set} max={q.max} />
-      ) : (
-        <OptionList
-          options={q.options}
-          value={selected}
-          onChange={set}
-          multi={q.multi}
-          max={q.max}
-          other={q.other ? { value: otherText, onChange: setOther, placeholder: q.other.placeholder } : undefined}
-        />
-      )}
-      <div className="mt-8 flex items-center gap-4">
-        <button
-          onClick={() => setStep(step - 1)}
-          className={`items-center gap-2 px-5 py-3 text-gray-600 hover:text-gray-900 ${step > 0 || (!started && parse.status === 'idle') ? 'flex' : 'hidden'}`}
-        >
-          <ArrowLeft className="size-4" /> Back
-        </button>
-        <button
-          onClick={next}
-          disabled={!canContinue}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold transition-colors ${
-            canContinue ? 'bg-primary text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600' : 'cursor-not-allowed bg-gray-200 text-gray-400'
-          }`}
-        >
-          {lastLabel}
-          <ArrowRight className="size-4" />
-        </button>
       </div>
-    </div>
+      <div key={q.key} className={enter}>
+        {step === 0 && (
+          <div className="mb-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
+            <h2 className="font-hunt text-base font-bold text-black">A few quick questions</h2>
+            <p className="mt-0.5 text-sm leading-snug text-gray-600">Your resume shows where you&apos;ve been. These tell us where you want to go and what you can say yes to, so every match fits both.</p>
+          </div>
+        )}
+        <div className="mb-1.5 flex items-center justify-between gap-4">
+          <p className="text-sm font-medium text-primary">
+            {q.section} · {step + 1} of {visible.length}
+          </p>
+          <ParseBadge parse={parse} />
+        </div>
+        <h2 className="mb-1.5 font-hunt text-xl font-bold leading-tight text-black sm:text-2xl">{q.prompt}</h2>
+        <p className="mb-4 text-sm text-gray-500">{q.hint ?? (q.kind === 'choice' && q.multi ? (q.max ? `Pick up to ${q.max}` : 'Pick any that apply') : '\u00a0')}</p>
+        {q.kind === 'text' ? (
+          <Input
+            autoFocus
+            value={answers.targetRole}
+            maxLength={120}
+            placeholder={q.placeholder}
+            onChange={(e) => setAnswers((a) => ({ ...a, targetRole: e.target.value }))}
+            onKeyDown={(e) => e.key === 'Enter' && next()}
+            className="fade-up h-12 rounded-xl border-2 px-4 text-base transition-colors duration-200"
+          />
+        ) : q.kind === 'select' ? (
+          <select
+            autoFocus
+            value={resolved.homeCountry ?? ''}
+            onChange={(e) => setAnswers((a) => ({ ...a, homeCountry: e.target.value || null }))}
+            className="fade-up h-12 w-full rounded-xl border-2 border-gray-200 bg-white px-4 text-base outline-none transition-colors duration-200 focus:border-primary"
+          >
+            <option value="">Choose a country</option>
+            {q.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        ) : q.kind === 'salary' ? (
+          <div className="fade-up space-y-3">
+            <div className="flex items-center gap-3">
+              <Input
+                autoFocus
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1000}
+                value={answers.minSalary ?? ''}
+                placeholder="e.g. 90000"
+                onChange={(e) => {
+                  const n = Math.round(Number(e.target.value))
+                  setAnswers((a) => ({ ...a, minSalary: e.target.value === '' || !(n > 0) ? null : n, salaryCurrency: a.salaryCurrency ?? currency }))
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && next()}
+                className="h-12 max-w-60 rounded-xl border-2 px-4 text-base transition-colors duration-200"
+              />
+              <span className="text-sm text-gray-500">a year, before tax</span>
+            </div>
+            <ChipGroup options={CURRENCIES} value={[currency ?? 'USD']} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] as Preferences['salaryCurrency'] }))} />
+          </div>
+        ) : q.chips ? (
+          <ChipGroup options={q.options} value={selected} onChange={set} max={q.max} />
+        ) : (
+          <OptionList
+            options={q.options}
+            value={selected}
+            onChange={set}
+            multi={q.multi}
+            max={q.max}
+            other={q.other ? { value: otherText, onChange: setOther, placeholder: q.other.placeholder } : undefined}
+          />
+        )}
+        <div className="mt-5 flex items-center gap-3">
+          <button
+            onClick={() => go(step - 1)}
+            className={`items-center gap-2 px-4 py-3 text-gray-600 transition-colors duration-200 hover:text-gray-900 ${step > 0 || (!started && parse.status === 'idle') ? 'flex' : 'hidden'}`}
+          >
+            <ArrowLeft className="size-4" /> Back
+          </button>
+          <button
+            onClick={next}
+            disabled={!canContinue}
+            className={`group flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold transition-[background-color,color,box-shadow,transform] duration-300 ease-[var(--ease-out-expo)] ${
+              canContinue ? 'bg-primary text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600 active:scale-[0.98]' : 'cursor-not-allowed bg-gray-200 text-gray-400'
+            }`}
+          >
+            {lastLabel}
+            <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-enabled:group-hover:translate-x-1" />
+          </button>
+        </div>
+      </div>
+    </>
   )
 }
 

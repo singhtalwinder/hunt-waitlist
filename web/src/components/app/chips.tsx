@@ -28,7 +28,7 @@ export function ChipGroup<T extends string>({
   }
   return (
     <div className={cn('flex flex-wrap gap-2', className)}>
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = value.includes(o.id)
         return (
           <button
@@ -36,12 +36,13 @@ export function ChipGroup<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => toggle(o.id)}
+            style={{ '--i': i } as React.CSSProperties}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors',
+              'fade-up inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-[color,background-color,border-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-95',
               on ? 'border-primary bg-orange-50 text-gray-900' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300',
             )}
           >
-            {on && <Check className="size-3.5 text-primary" strokeWidth={3} />}
+            {on && <Check className="pop-in size-3.5 text-primary" strokeWidth={3} />}
             {o.label}
           </button>
         )
@@ -54,12 +55,12 @@ function Indicator({ on, multi }: { on: boolean; multi?: boolean }) {
   return (
     <span
       className={cn(
-        'flex size-6 shrink-0 items-center justify-center border-2 transition-all',
+        'flex size-5 shrink-0 items-center justify-center border-2 transition-[background-color,border-color] duration-200 ease-[var(--ease-out-expo)]',
         multi ? 'rounded-md' : 'rounded-full',
         on ? (multi ? 'border-primary bg-primary' : 'border-primary') : 'border-gray-300',
       )}
     >
-      {on && (multi ? <Check className="size-4 text-white" strokeWidth={3} /> : <span className="size-3 rounded-full bg-primary" />)}
+      {on && (multi ? <Check className="pop-in size-3.5 text-white" strokeWidth={3} /> : <span className="pop-in size-2.5 rounded-full bg-primary" />)}
     </span>
   )
 }
@@ -87,9 +88,12 @@ export function OptionList<T extends string>({
   other?: OtherAnswer
 }) {
   const otherOn = other?.value != null
+  // Long lists (company types, dealbreakers) go two across on wider screens so a whole question fits without scrolling.
+  const columns = options.length > 5
+  const row = 'fade-up flex w-full items-center gap-3 rounded-xl border-2 px-4 py-2.5 text-left transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.99]'
   return (
-    <div className="space-y-3">
-      {options.map((o) => {
+    <div className={cn('gap-2', columns ? 'grid sm:grid-cols-2' : 'flex flex-col')}>
+      {options.map((o, i) => {
         const on = value.includes(o.id)
         return (
           <button
@@ -101,24 +105,20 @@ export function OptionList<T extends string>({
               if (on) onChange(value.filter((v) => v !== o.id))
               else if (!max || value.length < max) onChange([...value, o.id])
             }}
-            className={cn(
-              'flex w-full items-center gap-4 rounded-xl border-2 p-4 text-left transition-all',
-              on ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300',
-            )}
+            style={{ '--i': i } as React.CSSProperties}
+            className={cn(row, on ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300')}
           >
             <Indicator on={on} multi={multi} />
-            <span className={cn('font-medium', on ? 'text-gray-900' : 'text-gray-700')}>{o.label}</span>
+            <span className={cn('font-medium leading-snug transition-colors duration-200', on ? 'text-gray-900' : 'text-gray-700')}>{o.label}</span>
           </button>
         )
       })}
       {other && (
         <div
-          className={cn(
-            'flex w-full items-center gap-4 rounded-xl border-2 p-4 transition-all',
-            otherOn ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300',
-          )}
+          style={{ '--i': options.length } as React.CSSProperties}
+          className={cn(row, 'active:scale-100', columns && 'sm:col-span-2', otherOn ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300')}
         >
-          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="flex items-center gap-4 text-left">
+          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="flex items-center gap-3 text-left">
             <Indicator on={otherOn} multi={multi} />
             <span className={cn('font-medium', otherOn ? 'text-gray-900' : 'text-gray-700')}>Other</span>
           </button>
@@ -129,7 +129,7 @@ export function OptionList<T extends string>({
               maxLength={160}
               placeholder={other.placeholder ?? 'Tell us in your own words'}
               onChange={(e) => other.onChange(e.target.value)}
-              className="min-w-0 flex-1 border-b-2 border-gray-300 bg-transparent py-1 text-base outline-none focus:border-primary"
+              className="fade-up min-w-0 flex-1 border-b-2 border-gray-300 bg-transparent py-0.5 text-base outline-none transition-colors duration-200 focus:border-primary"
             />
           )}
         </div>
