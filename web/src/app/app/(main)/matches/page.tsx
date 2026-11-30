@@ -165,42 +165,38 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           )}
         </div>
       ) : (
-        <div className="fade-up rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
-          <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
-          <p className="mx-auto mt-2 max-w-md text-gray-600">
-            {tab !== 'new' ? (
-              'Matches you mark will show up here.'
-            ) : reasons.length ? (
-              'We only show roles we think you’d genuinely get, and your preferences are narrowing things down:'
-            ) : (
-              <>
-                We only show roles we think you&apos;d genuinely get. New jobs come in every day and we check them all for you nightly. You can also{' '}
-                <Link href="/app/profile" className="text-primary hover:underline">
-                  widen your preferences
-                </Link>
-                .
-              </>
-            )}
-          </p>
-          {reasons.length > 0 && (
-            <>
-              <ul className="mx-auto mt-5 max-w-md space-y-3 text-left">
+        <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center sm:py-10">
+          <div className="mx-auto max-w-sm">
+            <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
+            <p className="mt-1.5 text-sm text-gray-600">
+              {tab !== 'new'
+                ? 'Matches you mark will show up here.'
+                : reasons.length
+                  ? 'Your preferences are narrowing things down.'
+                  : 'New jobs arrive daily and we check them all for you.'}
+            </p>
+            {reasons.length > 0 && (
+              <ul className="mt-5 space-y-2 text-left">
                 {reasons.map((r, i) => (
-                  <li key={r.problem} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-xl border border-orange-100 bg-orange-50/60 p-4">
+                  <li key={r.problem} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-xl border border-orange-100 bg-orange-50/60 px-4 py-3">
                     <p className="text-sm font-medium text-gray-900">{r.problem}</p>
-                    <p className="mt-1 text-sm text-gray-600">{r.fix}</p>
+                    <p className="mt-0.5 text-sm text-gray-600">{r.fix}</p>
                   </li>
                 ))}
               </ul>
-              <Link
-                href="/app/profile"
-                className="mt-6 inline-block rounded-full bg-primary px-6 py-2.5 font-semibold text-white shadow-lg shadow-orange-500/25 transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
-              >
-                Change my preferences
-              </Link>
-            </>
-          )}
-          {tab === 'new' && <MatchAlertButton initial={alertOn} />}
+            )}
+            {tab === 'new' && (
+              <div className="mt-6 flex flex-wrap items-start justify-center gap-3">
+                <Link
+                  href="/app/profile"
+                  className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
+                >
+                  Edit preferences
+                </Link>
+                <MatchAlertButton initial={alertOn} />
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

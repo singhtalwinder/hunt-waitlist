@@ -12,7 +12,6 @@ describe('emptyReasons', () => {
     const reasons = emptyReasons({ workplaces: ['onsite'], homeCountry: 'HK', relocation: 'country' })
     expect(reasons).toHaveLength(2)
     expect(reasons[0].problem).toContain('Hong Kong')
-    expect(reasons[0].problem).toContain('United States, United Kingdom and Europe')
     expect(reasons[1].problem).toMatch(/remote/i)
   })
 

@@ -1,15 +1,13 @@
 import { countryLabel } from '@/lib/candidate/countries'
-import { REGION_LABELS, REGIONS, type Preferences } from '@/lib/candidate/profile'
+import { type Preferences } from '@/lib/candidate/profile'
 import { regionForCountry } from '@/lib/engine/location'
 
 export interface EmptyReason {
-  /** What is narrowing their results, in plain words. */
+  /** What is narrowing their results: a short label. */
   problem: string
-  /** What to change to widen them. */
+  /** What to change to widen them: one short line. */
   fix: string
 }
-
-const MARKETS = REGIONS.map((r) => REGION_LABELS[r]).join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 /**
  * Why a person with no matches has none, from their own answers. Only reasons that are actually in play are
@@ -23,17 +21,13 @@ export function emptyReasons(prefs: Pick<Preferences, 'workplaces' | 'homeCountr
   const stayingPut = prefs.relocation === 'no' || prefs.relocation === 'country'
 
   if (outsideMarkets && stayingPut) {
-    const where = countryLabel(home) ?? 'your country'
     reasons.push({
-      problem: `You'd only work in ${where}, and we list jobs in ${MARKETS}, so no on-site or hybrid role is within reach yet.`,
-      fix: prefs.workplaces.includes('remote') ? `Say you'd move abroad for the right role to include on-site and hybrid jobs.` : `Say you'd move abroad for the right role, or turn on remote.`,
+      problem: `No on-site or hybrid jobs in ${countryLabel(home) ?? 'your country'} yet`,
+      fix: prefs.workplaces.includes('remote') ? 'Open to moving abroad? Turn that on.' : 'Open to moving abroad, or turn on remote.',
     })
   }
   if (!prefs.workplaces.includes('remote')) {
-    reasons.push({
-      problem: 'Remote roles are switched off.',
-      fix: 'Turning remote on usually adds the most matches, because remote roles are open wherever you live.',
-    })
+    reasons.push({ problem: 'Remote is off', fix: 'Turning it on usually adds the most matches.' })
   }
   return reasons
 }
