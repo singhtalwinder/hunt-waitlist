@@ -24,7 +24,7 @@ export default function AuthLayout({
       <div className="hidden lg:flex lg:flex-1 bg-muted relative overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src="/auth-illustration-vertical.png"
+            src="/auth-illustration-happy.png"
             alt="Hunt - Find your next job"
             className="w-full h-full object-cover"
           />
