@@ -26,7 +26,7 @@ export function MatchAlertButton({ initial }: { initial: boolean }) {
       {on ? (
         <div key="on" className="fade-up inline-flex flex-col items-center gap-1">
           <p className="inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 text-sm font-medium text-green-800">
-            <Check className="pop-in size-4" strokeWidth={3} /> We&apos;ll email you when there are roles that fit
+            <Check className="pop-in size-4" strokeWidth={3} /> We&apos;ll email you when there&apos;s more
           </p>
           <button
             type="button"
@@ -38,15 +38,17 @@ export function MatchAlertButton({ initial }: { initial: boolean }) {
           </button>
         </div>
       ) : (
-        <button
-          key="off"
-          type="button"
-          disabled={pending}
-          onClick={() => change(true)}
-          className="fade-up inline-flex items-center gap-2 rounded-full border-2 border-gray-200 bg-white px-5 py-2.5 font-semibold text-gray-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 active:scale-95 disabled:opacity-50"
-        >
-          <Bell className="size-4 text-primary" /> Let me know when there&apos;s more jobs with my preferences
-        </button>
+        <div key="off" className="fade-up flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => change(true)}
+            className="inline-flex items-center gap-2 rounded-full border-2 border-gray-200 bg-white px-5 py-2.5 font-semibold text-gray-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 active:scale-95 disabled:opacity-50"
+          >
+            <Bell className="size-4 text-primary" /> Notify me about new jobs
+          </button>
+          <p className="text-xs text-gray-500">We&apos;ll email you once, when there are more jobs that fit your preferences.</p>
+        </div>
       )}
       {error && <p className="fade-up mt-2 text-sm text-red-700">{error}</p>}
     </div>
