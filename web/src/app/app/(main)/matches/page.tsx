@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { after } from 'next/server'
 import { MatchCard, type MatchCardData } from '@/components/app/match-card'
+import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
@@ -107,6 +108,11 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   const stillMatching = tab === 'new' && !matches.length && !candidate.last_matched_at
   const matchStalled = isMatchStale(candidate.onboarding_completed_at)
   const reasons = tab === 'new' ? emptyReasons(prefs) : []
+  // Only the empty state offers the alert, so only read whether it is already on when that is what is showing.
+  const showAlert = tab === 'new' && !stillMatching && !matches.length
+  const alertOn = showAlert
+    ? ((await db.from('candidates').select('notify_when_matches').eq('id', candidate.id).maybeSingle()).data?.notify_when_matches ?? false)
+    : false
 
   return (
     <div>
@@ -190,6 +196,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
               </Link>
             </>
           )}
+          {tab === 'new' && <MatchAlertButton initial={alertOn} />}
         </div>
       )}
     </div>

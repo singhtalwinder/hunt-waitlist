@@ -135,6 +135,15 @@ export async function retryMatch(): Promise<ActionResult> {
   return { ok: true, message: 'Matching again' }
 }
 
+/** "Let me know when there's more jobs with my preferences": one email after nightly matching finds something. */
+export async function setMatchAlert(on: boolean): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }
+  const { error } = await createServiceClient().from('candidates').update({ notify_when_matches: !!on }).eq('id', candidate.id)
+  if (error) return { ok: false, message: 'We could not save that. Try again in a moment.' }
+  return { ok: true, message: on ? 'We will email you' : 'Turned off' }
+}
+
 export async function saveProfile(input: SaveProfileInput): Promise<ActionResult> {
   const result = await persistProfile(input, false)
   if (result.ok) refresh()

@@ -1,6 +1,7 @@
 import { logger, schedules, schemaTask } from '@trigger.dev/sdk'
 import { z } from 'zod'
 import { selectAll } from '@/lib/db/paginate'
+import { sendMatchAlert } from '@/lib/digest/alert'
 import { matchCandidate } from '@/lib/match/match'
 import { createServiceClient } from '@/lib/supabase/service'
 import { llmLimit } from './limits'
@@ -15,8 +16,15 @@ export const matchCandidateTask = schemaTask({
   maxDuration: 300,
   retry: { maxAttempts: 3, minTimeoutInMs: 10_000, maxTimeoutInMs: 120_000, factor: 3 },
   run: async ({ candidateId, reason }) => {
-    const result = await matchCandidate(createServiceClient(), candidateId, { reason })
+    const db = createServiceClient()
+    const result = await matchCandidate(db, candidateId, { reason })
     logger.info('Matched candidate', { ...result })
+    // New jobs arrive overnight, so this is where "let me know when there's more" gets answered. A mail problem must
+    // not fail (and so retry) the match run, which has already succeeded; the request stays on and tries again tomorrow.
+    if (reason === 'nightly') {
+      const alert = await sendMatchAlert(db, candidateId, new Date().toISOString().slice(0, 10)).catch((err) => ({ status: 'failed' as const, reason: String(err) }))
+      if (alert.status !== 'none' && alert.status !== 'skipped') logger.info('Match alert', { candidateId, ...alert })
+    }
     return result
   },
 })
