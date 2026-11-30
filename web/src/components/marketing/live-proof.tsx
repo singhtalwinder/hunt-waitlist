@@ -24,9 +24,11 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
             </h2>
           </div>
 
-          <dl className="mx-auto mb-8 grid max-w-2xl grid-cols-2 gap-3 md:gap-4">
+          <dl className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
             {[
+              { label: 'Open roles', value: formatCount(overview.totalRoles) },
               { label: 'Companies hiring', value: formatCount(overview.companies) },
+              ...(overview.postedToday !== null ? [{ label: 'Posted today', value: formatCount(overview.postedToday) }] : []),
               { label: 'Posted in the last 7 days', value: formatCount(overview.postedThisWeek) },
             ].map((s) => (
               <div key={s.label} className="rounded-2xl border border-gray-200 bg-gray-50 px-3 py-4 text-center md:p-5">
