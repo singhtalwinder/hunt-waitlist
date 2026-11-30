@@ -25,7 +25,7 @@ export default async function OnboardingPage() {
     ? {
         status: 'failed',
         profile: saved,
-        error: stalled ? 'Reading your resume took too long. Fill in your profile below, or try uploading again later.' : candidate.parse_error,
+        error: stalled ? 'Reading your resume took too long. Try again below, or fill in your profile yourself.' : candidate.parse_error,
       }
     : candidate.parse_status === 'pending'
       ? { status: 'pending', profile: null, error: null }
@@ -42,6 +42,8 @@ export default async function OnboardingPage() {
           profile: saved ?? emptyProfile(),
           preferences: readPreferences(candidate.preferences, saved),
           parse,
+          // A read that died with its function left a resume nobody looked at again. The flow re-reads it on arrival.
+          resume: { exists: !!candidate.resume_path, stalled: stalled && !!candidate.resume_path },
         }}
       />
     </main>

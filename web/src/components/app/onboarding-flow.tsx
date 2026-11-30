@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { suggestPaths, type SaveProfileInput } from '@/app/app/actions'
+import { retryParse, suggestPaths, type SaveProfileInput } from '@/app/app/actions'
 import { Input } from '@/components/ui/input'
 import type { CareerPath } from '@/lib/candidate/paths'
 import {
@@ -35,12 +35,14 @@ type Parse = { status: 'idle' | 'pending' | 'parsed' | 'failed'; profile: Resume
 
 export interface OnboardingInitial extends SaveProfileInput {
   parse: Parse
+  /** `stalled`: an earlier read never finished, so it is tried again as soon as they arrive. */
+  resume: { exists: boolean; stalled: boolean }
 }
 
 const POLL_MS = 2000
 /** A read that takes this long died with its function; stop waiting and let them fill in the profile. */
 const GIVE_UP_MS = 120_000
-const TIMEOUT_MESSAGE = 'Reading your resume took too long. Fill in your profile below, or try uploading again later.'
+const TIMEOUT_MESSAGE = 'Reading your resume took too long. Try again below, or fill in your profile yourself.'
 
 type Question =
   | { key: 'direction' | 'track' | 'strictness' | 'strengths' | 'workplaces' | 'avoid'; prompt: string; hint?: string; options: readonly { id: string; label: string }[]; multi: boolean; max?: number; optional?: boolean; other?: { label: string; placeholder: string } }
@@ -97,10 +99,31 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const [others, setOthers] = useState<Record<string, string | null>>({})
   const [paths, setPaths] = useState<CareerPath[] | null>(null)
   const askedPaths = useRef('')
+  const [hasResume, setHasResume] = useState(initial.resume.exists)
+  const [retrying, setRetrying] = useState(false)
+  const autoRetried = useRef(false)
+
+  const readAgain = () => {
+    setRetrying(true)
+    setParse({ status: 'pending', profile: null, error: null })
+    retryParse()
+      .then((r) => !r.ok && setParse({ status: 'failed', profile: null, error: r.message }))
+      .catch(() => setParse({ status: 'failed', profile: null, error: 'We could not start reading your resume. Try uploading it again.' }))
+      .finally(() => setRetrying(false))
+  }
+
+  // A read that died on an earlier visit shouldn't leave them with an empty form; try the resume they already gave us.
+  useEffect(() => {
+    if (autoRetried.current || !initial.resume.stalled) return
+    autoRetried.current = true
+    readAgain()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Poll the candidate row straight from the browser (one round trip, no page render, no server action queue).
   useEffect(() => {
-    if (parse.status !== 'pending') return
+    // While a retry is still being recorded the row can show the old failure; wait for it to say pending first.
+    if (parse.status !== 'pending' || retrying) return
     const supabase = createClient()
     const deadline = Date.now() + GIVE_UP_MS
     let stopped = false
@@ -116,7 +139,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
       stopped = true
       clearInterval(id)
     }
-  }, [parse.status, userId])
+  }, [parse.status, retrying, userId])
 
   const questionsDone = step >= QUESTIONS.length
   const profile = parse.profile
@@ -152,6 +175,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         <ResumeUpload
           userId={userId}
           onUploaded={() => {
+            setHasResume(true)
             setParse({ status: 'pending', profile: null, error: null })
             setStep(0)
           }}
@@ -182,7 +206,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     }
     const reviewProfile = profile ?? emptyProfile()
     const fallback = defaultPreferences(reviewProfile)
-    const manual = !reviewProfile.headline && !reviewProfile.experience.length
+    // Only people who chose to fill it in themselves get the manual wording; a failed read gets the retry card below.
+    const manual = parse.status === 'idle' && !reviewProfile.headline && !reviewProfile.experience.length
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
     return (
       <div className="animate-in fade-in duration-300">
@@ -195,7 +220,35 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             ? 'We match on what you put here, so the more specific you are, the better your matches. Start with a headline and your last few roles.'
             : 'This is everything we match on. The more accurate it is, the better your matches.'}
         </p>
-        {notice && <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">{notice}</p>}
+        {notice && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="font-medium text-amber-900">We couldn&apos;t read your resume</p>
+            <p className="mt-1 text-sm text-amber-800">{notice}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {hasResume && (
+                <button
+                  type="button"
+                  disabled={retrying}
+                  onClick={readAgain}
+                  className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+                >
+                  Try reading it again
+                </button>
+              )}
+              <span className="text-sm text-amber-800">{hasResume ? 'or upload a different file:' : 'Upload your resume:'}</span>
+            </div>
+            <div className="mt-3">
+              <ResumeUpload
+                userId={userId}
+                compact
+                onUploaded={() => {
+                  setHasResume(true)
+                  setParse({ status: 'pending', profile: null, error: null })
+                }}
+              />
+            </div>
+          </div>
+        )}
         <ProfileForm
           mode="onboarding"
           fromResume={parse.status === 'parsed' && !!reviewProfile.headline}
