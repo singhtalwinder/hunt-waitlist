@@ -13,7 +13,7 @@ export default function SignupPage() {
         Create an account
       </h1>
       <p className="text-muted-foreground mb-8">
-        Enter your details to get started
+        Continue with Google or email to get started
       </p>
 
       <SignupForm />

@@ -13,7 +13,7 @@ export default function LoginPage() {
         Welcome back
       </h1>
       <p className="text-muted-foreground mb-8">
-        Enter your email to sign in to your account
+        Continue with Google or email
       </p>
 
       <LoginForm />
