@@ -87,13 +87,15 @@ describe('treemap', () => {
 })
 
 describe('tileWeight', () => {
-  it('grows with open roles but is capped and floored', () => {
+  it('grows with open roles, strictly, even for very large employers, and is floored', () => {
     expect(tileWeight(50)).toBeGreaterThan(tileWeight(10))
-    expect(tileWeight(3000)).toBe(tileWeight(160))
+    expect(tileWeight(164)).toBeLessThan(tileWeight(588))
+    expect(tileWeight(588)).toBeLessThan(tileWeight(637))
     expect(tileWeight(1)).toBe(tileWeight(6))
   })
   it('keeps the biggest tile within a sensible multiple of the smallest', () => {
-    expect(tileWeight(100000) / tileWeight(1)).toBeLessThan(15)
+    expect(tileWeight(100000) / tileWeight(1)).toBeLessThan(25)
+    expect(tileWeight(640) / tileWeight(1)).toBeLessThan(12)
   })
 })
 

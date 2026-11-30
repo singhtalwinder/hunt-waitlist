@@ -6,12 +6,15 @@ export interface TreemapRect {
 }
 
 /**
- * Tile weight for the company map. Area follows open roles, but is capped so one very large employer cannot swallow
- * the grid, and floored so a company with a single opening is still a tile you can see and hover. A power below 1
- * compresses the range further while keeping bigger employers visibly bigger.
+ * Tile weight for the company map. Area follows open roles, compressed with a power below 1 so a huge employer does
+ * not swallow the grid, and floored so a company with a single opening is still a tile you can see. Past `soft` the
+ * growth slows to a logarithm instead of stopping, so the ordering never ties: 640 roles always out-ranks 590, and
+ * the biggest tile still stays within a small multiple of the smallest.
  */
-export function tileWeight(openRoles: number, { min = 6, max = 160, power = 0.8 } = {}): number {
-  return Math.pow(Math.min(max, Math.max(min, openRoles)), power)
+export function tileWeight(openRoles: number, { min = 6, soft = 300, power = 0.55, tail = 0.25 } = {}): number {
+  const n = Math.max(min, openRoles)
+  if (n <= soft) return Math.pow(n, power)
+  return Math.pow(soft, power) * (1 + tail * Math.log(n / soft))
 }
 
 /**
