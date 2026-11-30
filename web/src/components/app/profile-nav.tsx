@@ -49,7 +49,7 @@ export function ProfileNav({ items }: { items: ProfileNavItem[] }) {
   }
 
   return (
-    <nav aria-label="Profile sections">
+    <nav aria-label="Profile sections" className="lg:sticky lg:top-24">
       {/* Small screens */}
       <ul className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">
         {present.map((i) => (
@@ -69,7 +69,7 @@ export function ProfileNav({ items }: { items: ProfileNavItem[] }) {
       </ul>
 
       {/* Wide screens */}
-      <ul className="sticky top-24 hidden space-y-1 border-l border-gray-200 lg:block">
+      <ul className="hidden space-y-1 border-l border-gray-200 lg:block">
         {present.map((i) => (
           <li key={i.id}>
             <a

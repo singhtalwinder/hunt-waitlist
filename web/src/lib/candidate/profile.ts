@@ -142,8 +142,8 @@ export const preferencesSchema = z.object({
   direction: z.enum(ids(DIRECTIONS)).nullable(),
   strictness: z.enum(ids(STRICTNESS)),
   strengths: z.array(z.enum(ids(STRENGTHS))).max(2),
-  /** The job title or kind of role they are aiming for, in their words. Where they want to go, not where they've been. */
-  targetRole: z.string().trim().max(120).default(''),
+  /** The job titles or kinds of role they are aiming for. Where they want to go, not where they've been. */
+  targetRoles: z.array(z.string().trim().min(1).max(120)).default([]),
   /** Hands-on or leading people: the one career-path choice that shows up in nearly every job title and description. */
   track: z.enum(ids(TRACKS)).nullable().default(null),
   avoid: z.array(z.enum(ids(AVOID))),
@@ -187,7 +187,7 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     direction: null,
     strictness: 'mostly-strong',
     strengths: [],
-    targetRole: '',
+    targetRoles: [],
     track: null,
     avoid: [],
     notes: '',
@@ -251,6 +251,10 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   const base = defaultPreferences(profile)
   if (!value || typeof value !== 'object') return base
   const merged = { ...base, ...(value as Partial<Preferences>) }
+  // Preferences saved before there could be several titles hold a single `targetRole` string.
+  const legacy = (value as { targetRole?: unknown }).targetRole
+  if (!(value as { targetRoles?: unknown }).targetRoles && typeof legacy === 'string' && legacy.trim()) merged.targetRoles = [legacy.trim()]
+  if (Array.isArray(merged.targetRoles)) merged.targetRoles = [...new Set(merged.targetRoles.map((t) => String(t).trim()).filter(Boolean))]
   if (Array.isArray(merged.avoid)) merged.avoid = merged.avoid.filter((id) => AVOID.some((o) => o.id === id))
   const parsed = preferencesSchema.safeParse(merged)
   return parsed.success ? parsed.data : base
@@ -266,7 +270,7 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
     profile.summary,
     profile.skills.length ? `Skills: ${profile.skills.join(', ')}` : '',
     ...recent,
-    prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+    prefs.targetRoles.length ? `Aiming for: ${prefs.targetRoles.join(', ')}` : '',
     prefs.careerChange === 'switch' ? 'Changing career into a new field' : '',
     prefs.companyTypes.length ? `Organisations: ${prefs.companyTypes.map((t) => COMPANY_TYPES.find((o) => o.id === t)?.label ?? t).join(', ')}` : '',
     prefs.notes ? `Wants: ${prefs.notes}` : '',

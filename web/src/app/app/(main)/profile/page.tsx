@@ -5,6 +5,7 @@ import { RefreshPoller } from '@/components/app/refresh-poller'
 import { ResumeUpload, type CurrentResume } from '@/components/app/resume-upload'
 import { requireUser } from '@/lib/auth'
 import { RESUME_BUCKET } from '@/lib/candidate/parse'
+import { resumeFileName } from '@/lib/candidate/resume-file'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -34,7 +35,7 @@ async function readResumeFile(path: string): Promise<CurrentResume | null> {
   const file = files?.find((f) => f.name === name)
   if (!file || !signed?.signedUrl) return null
   const size = Number(file.metadata?.size)
-  return { url: signed.signedUrl, sizeBytes: Number.isFinite(size) ? size : null, uploadedAt: file.created_at ?? file.updated_at ?? null }
+  return { name: resumeFileName(path), url: signed.signedUrl, sizeBytes: Number.isFinite(size) ? size : null, uploadedAt: file.created_at ?? file.updated_at ?? null }
 }
 
 export default async function ProfilePage() {

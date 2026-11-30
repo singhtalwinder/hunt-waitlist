@@ -9,6 +9,7 @@ import { parseResume, refreshCandidateEmbedding } from '@/lib/candidate/parse'
 import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
 import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { searchJobTitles } from '@/lib/candidate/titles'
 import { createServiceClient } from '@/lib/supabase/service'
 import { dispatchMatch } from '@/lib/trigger/dispatch'
 
@@ -198,7 +199,7 @@ export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<Ac
 
 const suggestSchema = z.object({
   profile: resumeProfileSchema,
-  preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRole: true, notes: true, careerChange: true }),
+  preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRoles: true, notes: true, careerChange: true }),
 })
 
 /** Career paths that line up what their history shows with what they told us they want. Empty on any failure. */
@@ -211,5 +212,16 @@ export async function suggestPaths(input: z.input<typeof suggestSchema>): Promis
   } catch (err) {
     console.error('suggest career paths failed', err)
     return { paths: [] }
+  }
+}
+
+/** Job titles from the roles we've collected, for the "titles you want" picker. Empty query returns the most common. */
+export async function suggestTitles(query: string): Promise<string[]> {
+  await requireUser()
+  try {
+    return await searchJobTitles(createServiceClient(), typeof query === 'string' ? query : '')
+  } catch (err) {
+    console.error('suggest titles failed', err)
+    return []
   }
 }

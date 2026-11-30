@@ -28,6 +28,7 @@ import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
 import { fromEducationRows, fromExperienceRows, toEducationRows, toExperienceRows, type EducationRow, type ExperienceRow } from '@/lib/candidate/history'
 import { ChipGroup } from './chips'
+import { TitlePicker } from './title-picker'
 import { HistoryEditor } from './history-editor'
 
 const SENIORITY_LABELS: Record<(typeof SENIORITIES)[number], string> = {
@@ -149,7 +150,7 @@ export function ProfileForm({
         ...x,
         roleFamilies: prev.family ? x.roleFamilies.filter((f) => f !== p.roleFamily) : x.roleFamilies,
         seniorities: prev.level ? x.seniorities.filter((l) => l !== p.seniority) : x.seniorities,
-        targetRole: x.targetRole === p.title ? '' : x.targetRole,
+        targetRoles: x.targetRoles.filter((t) => t !== p.title),
       }))
       return
     }
@@ -159,7 +160,7 @@ export function ProfileForm({
       roleFamilies: x.roleFamilies.includes(p.roleFamily) ? x.roleFamilies : [...x.roleFamilies, p.roleFamily],
       // An empty level list already means every level.
       seniorities: !x.seniorities.length || x.seniorities.includes(p.seniority) ? x.seniorities : [...x.seniorities, p.seniority],
-      targetRole: x.targetRole.trim() ? x.targetRole : p.title,
+      targetRoles: x.targetRoles.includes(p.title) ? x.targetRoles : [...x.targetRoles, p.title],
     }))
   }
 
@@ -243,8 +244,8 @@ export function ProfileForm({
       {suggestions !== undefined && <PathSuggestions paths={suggestions} selected={Object.keys(picked)} onToggle={togglePath} />}
 
       <Section id="preferences" title="What you want next">
-        <Field label="Role you're aiming for" hint="Optional. The title or direction you want to head towards, even if it's not what you do today.">
-          <Input value={prefs.targetRole} maxLength={120} onChange={(e) => setPref('targetRole', e.target.value)} placeholder="Staff engineer, Head of product…" />
+        <Field label="Titles you want" hint="Optional. Pick as many as you like from the titles we've collected, or type your own. Include ones you're heading towards, even if they're not what you do today.">
+          <TitlePicker value={prefs.targetRoles} onChange={(v) => setPref('targetRoles', v)} placeholder="Staff engineer, Head of product…" />
         </Field>
         <Field label="Are you changing careers?" hint="If you're moving into a new field, pick the kinds of role below that you want, not the ones on your resume.">
           <ChipGroup options={CAREER_CHANGE} value={prefs.careerChange ? [prefs.careerChange] : []} max={1} onChange={(v) => setPref('careerChange', v[0] ?? null)} />

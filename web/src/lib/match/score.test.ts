@@ -153,7 +153,7 @@ describe('preferences', () => {
     const legacy = { regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' }
     const prefs = readPreferences(legacy)
     expect(prefs.regions).toEqual(['uk'])
-    expect(prefs.targetRole).toBe('')
+    expect(prefs.targetRoles).toEqual([])
     expect(prefs.track).toBeNull()
   })
 })

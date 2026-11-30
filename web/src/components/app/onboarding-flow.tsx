@@ -37,9 +37,10 @@ import { ChipGroup, OptionList } from './chips'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
-type Answers = Pick<
+/** `targetRole` is the one free-text answer here; it is saved as the first of their target titles. */
+type Answers = { targetRole: string } & Pick<
   Preferences,
-  | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces' | 'targetRole'
+  | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces'
   | 'careerChange' | 'roleFamilies' | 'companyTypes' | 'homeCountry' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency'
 >
 
@@ -230,7 +231,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     avoid: initial.preferences.avoid,
     track: initial.preferences.track,
     workplaces: initial.preferences.workplaces,
-    targetRole: initial.preferences.targetRole,
+    targetRole: initial.preferences.targetRoles[0] ?? '',
     careerChange: initial.preferences.careerChange,
     // Blank means "use my resume", so the resume's guess is not pre-selected as if they had chosen it.
     roleFamilies: [],
@@ -317,6 +318,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
     // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
     relocation: asksRelocation(resolved) ? answers.relocation : null,
+    targetRoles: answers.targetRole.trim() ? [answers.targetRole.trim()] : initial.preferences.targetRoles,
     notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
   }
 

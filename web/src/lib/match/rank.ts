@@ -58,7 +58,7 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     `Skills: ${profile.skills.join(', ')}`,
     exp.length ? `Experience:\n${exp.join('\n')}` : '',
     `Wants: ${label(DIRECTIONS, prefs.direction) ?? 'open'}. Strictness: ${label(STRICTNESS, prefs.strictness)}.`,
-    prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+    prefs.targetRoles.length ? `Aiming for: ${prefs.targetRoles.join(', ')}` : '',
     prefs.careerChange ? `Changing careers: ${label(CAREER_CHANGE, prefs.careerChange)}` : '',
     prefs.companyTypes.length ? `Organisations they like: ${prefs.companyTypes.map((t) => label(COMPANY_TYPES, t)).join('; ')}` : '',
     prefs.homeCountry ? `Lives in: ${[profile.location, countryLabel(prefs.homeCountry)].filter(Boolean).join(', ')}` : '',

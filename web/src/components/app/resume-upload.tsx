@@ -5,12 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { removeResume, submitResume } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
+import { buildResumePath } from '@/lib/candidate/resume-file'
 import { createClient } from '@/lib/supabase/client'
 
 const MAX_BYTES = 5 * 1024 * 1024
 
 /** A resume that is already uploaded and stored, so the page can show it instead of an empty drop zone. */
 export interface CurrentResume {
+  name: string
   url: string
   sizeBytes: number | null
   uploadedAt: string | null
@@ -62,7 +64,7 @@ export function ResumeUpload({
   const upload = () =>
     file &&
     start(async () => {
-      const path = `${userId}/${Date.now()}.pdf`
+      const path = buildResumePath(userId, file.name)
       const { error: upError } = await createClient().storage.from('resumes').upload(path, file, { contentType: 'application/pdf' })
       if (upError) return setError(`Upload failed: ${upError.message}`)
       const res = await submitResume(path)
@@ -117,7 +119,7 @@ export function ResumeUpload({
                 <FileText className="size-6 text-green-600" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-gray-900">Resume.pdf</p>
+                <p className="truncate font-medium text-gray-900" title={current.name}>{current.name}</p>
                 {currentMeta && <p className="text-sm text-gray-500">{currentMeta}</p>}
               </div>
               <a
