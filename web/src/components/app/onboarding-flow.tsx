@@ -331,7 +331,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         <div className="mb-8 text-center">
           <h1 className="font-hunt text-3xl font-bold text-black md:text-4xl">Let&apos;s start with your background</h1>
           <p className="mt-4 text-lg leading-relaxed text-gray-600">
-            Upload your resume and we&apos;ll read it the way a great recruiter would. While we do, we&apos;ll ask what you want next. No resume? You can add your experience by hand.
+            Upload your resume and we&apos;ll read it the way a great recruiter would. While we do, we&apos;ll ask what you want next.
           </p>
         </div>
         <ResumeUpload
