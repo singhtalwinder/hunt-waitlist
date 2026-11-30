@@ -1,16 +1,13 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import { BrandMark } from '@/components/wordmark'
 import { ctaHref } from '@/lib/blog/seo'
 
 export function BlogHeader() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-gray-100 bg-white/90 px-6 py-4 backdrop-blur md:px-12 lg:px-20">
       <nav aria-label="Main" className="mx-auto flex max-w-7xl items-center justify-between">
-        <Link href="/" className="flex shrink-0 items-center gap-2">
-          <Image src="/paper.png" alt="Hunt" width={32} height={32} priority />
-          <span className="font-hunt text-2xl font-bold text-black">
-            hunt<span className="text-primary">.</span>
-          </span>
+        <Link href="/" className="flex shrink-0 items-center" aria-label="hunt.">
+          <BrandMark wordmarkClassName="text-2xl text-black" priority />
         </Link>
         <div className="flex items-center gap-5">
           <Link href="/jobs" className="hidden text-sm font-medium text-gray-600 transition-colors hover:text-black sm:inline">
@@ -36,11 +33,8 @@ export function BlogFooter() {
     <footer className="border-t border-gray-200 bg-white py-12">
       <div className="mx-auto max-w-7xl px-6 md:px-12 lg:px-20">
         <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src="/paper.png" alt="Hunt" width={24} height={24} />
-            <span className="font-hunt text-lg font-bold text-black">
-              hunt<span className="text-primary">.</span>
-            </span>
+          <Link href="/" className="flex items-center" aria-label="hunt.">
+            <BrandMark iconSize={24} wordmarkClassName="text-lg text-black" />
           </Link>
           <div className="flex items-center gap-6 text-sm text-gray-600">
             <Link href="/jobs" className="transition-colors hover:text-primary">

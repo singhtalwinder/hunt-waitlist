@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { Check, X, ArrowRight, ChevronDown, EyeOff, Loader2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { BrandMark, Wordmark } from '@/components/wordmark'
 import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
 import { RelativeTime } from '@/components/marketing/relative-time'
 
@@ -56,17 +57,8 @@ export function HomeClient({
       <header className="w-full py-5 px-6 md:px-12 lg:px-20 relative z-50 border-b border-gray-100">
         <nav className="max-w-7xl mx-auto flex items-center justify-between relative">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 flex-shrink-0">
-            <Image
-              src="/paper.png"
-              alt="Hunt"
-              width={32}
-              height={32}
-              priority
-            />
-            <span className="text-2xl font-bold text-black font-hunt">
-              hunt<span className="text-primary">.</span>
-            </span>
+          <Link href="/" className="flex shrink-0 items-center" aria-label="hunt.">
+            <BrandMark wordmarkClassName="text-2xl text-black" priority />
           </Link>
 
           {/* Navigation Links - Centered */}
@@ -199,7 +191,7 @@ export function HomeClient({
             <span className="font-semibold text-black">They fail because they apply to the wrong jobs.</span>
           </p>
           <p className="text-lg text-primary font-medium">
-            <span className="font-hunt">hunt<span className="text-primary">.</span></span> exists to fix that.
+            <Wordmark className="font-medium" /> exists to fix that.
           </p>
         </div>
       </section>
@@ -382,7 +374,7 @@ export function HomeClient({
             {/* Hunt */}
             <div className="bg-white rounded-2xl p-6 md:p-8 border-2 border-primary shadow-lg shadow-orange-100">
               <h3 className="text-lg font-semibold text-primary mb-6">
-                <span className="font-hunt">hunt<span className="text-primary">.</span></span>
+                <Wordmark className="text-lg font-semibold" />
               </h3>
               <div className="space-y-4">
                 <div className="flex items-center gap-3">
@@ -763,16 +755,8 @@ export function HomeClient({
       <footer className="bg-white border-t border-gray-200 py-12">
         <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <Link href="/" className="flex items-center gap-2">
-              <Image
-                src="/paper.png"
-                alt="Hunt"
-                width={24}
-                height={24}
-              />
-              <span className="text-lg font-bold text-black font-hunt">
-                hunt<span className="text-primary">.</span>
-              </span>
+            <Link href="/" className="flex items-center" aria-label="hunt.">
+              <BrandMark iconSize={24} wordmarkClassName="text-lg text-black" />
             </Link>
             
             <div className="flex items-center gap-6 text-sm text-gray-600">

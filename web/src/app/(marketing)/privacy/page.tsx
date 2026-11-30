@@ -1,8 +1,8 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
+import { BrandMark } from '@/components/wordmark'
 
 export default function PrivacyPage() {
   return (
@@ -10,20 +10,11 @@ export default function PrivacyPage() {
       {/* Header */}
       <header className="w-full py-5 px-6 md:px-12 lg:px-20 border-b border-gray-100">
         <nav className="max-w-7xl mx-auto flex items-center justify-between">
-          <Link href="/home" className="flex items-center gap-2">
-            <Image
-              src="/paper.png"
-              alt="Hunt"
-              width={32}
-              height={32}
-              priority
-            />
-            <span className="text-2xl font-bold text-black font-hunt">
-              hunt<span className="text-primary">.</span>
-            </span>
+          <Link href="/" className="flex items-center" aria-label="hunt.">
+            <BrandMark wordmarkClassName="text-2xl text-black" priority />
           </Link>
           <Link 
-            href="/home" 
+            href="/" 
             className="flex items-center gap-2 text-sm text-gray-600 hover:text-black transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -110,7 +101,7 @@ export default function PrivacyPage() {
           <section className="mb-12">
             <h2 className="font-hunt text-2xl font-bold text-black mb-4">6. Data Retention</h2>
             <p className="text-gray-600 leading-relaxed">
-              We retain your personal information for as long as your account is active or as needed to provide you services. You may request deletion of your account and associated data at any time by contacting us through our website.
+              We retain your personal information for as long as your account is active or as needed to provide you services. You may request deletion of your account and associated data at any time by emailing <a href="mailto:privacy@hunt.careers" className="underline">privacy@hunt.careers</a>.
             </p>
           </section>
 
@@ -152,7 +143,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-hunt text-2xl font-bold text-black mb-4">11. Contact Us</h2>
             <p className="text-gray-600 leading-relaxed">
-              If you have any questions about this Privacy Policy or our privacy practices, please contact us through our website.
+              If you have any questions about this Privacy Policy or our privacy practices, please email us at <a href="mailto:privacy@hunt.careers" className="underline">privacy@hunt.careers</a>.
             </p>
           </section>
         </div>

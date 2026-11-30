@@ -95,7 +95,7 @@ export default async function RolePage({ params }: { params: Promise<{ role: str
             <ol className="flex flex-wrap items-center gap-2">
               <li>
                 <Link href="/" className="hover:text-primary">
-                  Hunt
+                  hunt<span className="text-primary">.</span>
                 </Link>
               </li>
               <li aria-hidden="true">/</li>

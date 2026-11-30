@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { BrandMark } from '@/components/wordmark'
 
 export default function AuthLayout({
   children,
@@ -10,10 +11,8 @@ export default function AuthLayout({
       {/* Left Panel - Forms */}
       <div className="flex-1 flex flex-col justify-center px-4 py-12 sm:px-6 lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-sm">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 mb-8">
-            <img src="/paper.png" alt="Hunt" className="h-8 w-8" />
-            <span className="font-hunt text-2xl font-bold">Hunt</span>
+          <Link href="/" className="mb-8 inline-flex" aria-label="hunt.">
+            <BrandMark wordmarkClassName="text-2xl" priority />
           </Link>
           
           {children}
