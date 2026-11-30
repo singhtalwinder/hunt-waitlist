@@ -6,7 +6,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 export async function getOrCreateCandidate(user: User) {
   const db = createServiceClient()
   const columns =
-    'id, user_id, full_name, resume_path, parse_status, parse_error, parsed_profile, preferences, onboarding_completed_at, email_frequency, last_matched_at, created_at'
+    'id, user_id, full_name, resume_path, parse_status, parse_error, parsed_profile, preferences, onboarding_completed_at, email_frequency, last_matched_at, created_at, updated_at'
   const { data: existing, error } = await db.from('candidates').select(columns).eq('user_id', user.id).maybeSingle()
   if (error) throw error
   if (existing) return existing

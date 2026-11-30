@@ -6,22 +6,31 @@ import { requireUser } from '@/lib/auth'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 
+// The resume upload action reads the PDF in the background after responding, which can take a while.
+export const maxDuration = 120
+
+/** A parse that has been pending this long died with its function; stop spinning and let them fill in the profile. */
+const PARSE_STALE_MS = 150_000
+const isStale = (updatedAt: string) => Date.now() - new Date(updatedAt).getTime() > PARSE_STALE_MS
+
 export default async function OnboardingPage() {
   const user = await requireUser('/app/onboarding')
   const candidate = await getOrCreateCandidate(user)
   if (candidate.onboarding_completed_at) redirect('/app/matches')
 
   const profile = readProfile(candidate.parsed_profile)
-  const failed = candidate.parse_status === 'failed'
+  const stalled = candidate.parse_status === 'pending' && isStale(candidate.updated_at)
+  const failed = candidate.parse_status === 'failed' || stalled
+  const parseError = stalled ? 'Reading your resume took too long. Fill in your profile below, or try uploading again later.' : candidate.parse_error
 
   let content: React.ReactNode
-  if (candidate.parse_status === 'pending' && !profile) {
+  if (candidate.parse_status === 'pending' && !profile && !stalled) {
     content = <ParseWaiting />
   } else if (profile || failed) {
     const p = profile ?? emptyProfile()
     content = (
       <OnboardingFlow
-        parseNotice={failed ? candidate.parse_error : null}
+        parseNotice={failed ? parseError : null}
         initial={{ fullName: candidate.full_name ?? p.fullName, profile: p, preferences: readPreferences(candidate.preferences, profile) }}
       />
     )

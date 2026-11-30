@@ -4,6 +4,9 @@ import { requireUser } from '@/lib/auth'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 
+// The resume upload action reads the PDF in the background after responding, which can take a while.
+export const maxDuration = 120
+
 export default async function ProfilePage() {
   const user = await requireUser('/app/profile')
   const candidate = await getOrCreateCandidate(user)

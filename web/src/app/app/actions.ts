@@ -2,15 +2,36 @@
 
 import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { z } from 'zod'
 import { requireUser } from '@/lib/auth'
-import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
+import { parseResume, refreshCandidateEmbedding } from '@/lib/candidate/parse'
 import { emptyProfile, preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { dispatchMatch, dispatchParseResume } from '@/lib/trigger/dispatch'
+import { dispatchMatch } from '@/lib/trigger/dispatch'
 
 export type ActionResult = { ok: boolean; message: string }
+
+/**
+ * Parses the resume after the response is sent, in this deployment. It deliberately doesn't go through
+ * Trigger.dev: a queued run on a worker that isn't deployed or configured never finishes, which left
+ * people on "Checking resume" forever. Any failure ends as a user-facing message, never a stuck spinner.
+ */
+function parseInBackground(candidateId: string) {
+  after(async () => {
+    const db = createServiceClient()
+    try {
+      await parseResume(db, candidateId)
+    } catch (err) {
+      console.error('parse-resume failed', { candidateId, err })
+      await db
+        .from('candidates')
+        .update({ parse_status: 'failed', parse_error: 'Resume parsing is having trouble right now. Fill in your profile below, or try again later.' })
+        .eq('id', candidateId)
+    }
+  })
+}
 
 async function currentCandidate() {
   const user = await requireUser()
@@ -29,12 +50,7 @@ export async function submitResume(path: string): Promise<ActionResult> {
     .update({ resume_path: path, parse_status: 'pending', parse_error: null })
     .eq('id', candidate.id)
   if (error) return { ok: false, message: error.message }
-  try {
-    await dispatchParseResume(candidate.id, path)
-  } catch (err) {
-    await db.from('candidates').update({ parse_status: 'failed', parse_error: 'We could not start reading your resume. Try again, or fill in your profile yourself.' }).eq('id', candidate.id)
-    return { ok: false, message: err instanceof Error ? err.message : 'Could not start parsing.' }
-  }
+  parseInBackground(candidate.id)
   refresh()
   return { ok: true, message: 'Uploaded' }
 }
@@ -43,7 +59,7 @@ export async function retryParse(): Promise<ActionResult> {
   const { candidate } = await currentCandidate()
   if (!candidate.resume_path) return { ok: false, message: 'Upload a resume first.' }
   await createServiceClient().from('candidates').update({ parse_status: 'pending', parse_error: null }).eq('id', candidate.id)
-  await dispatchParseResume(candidate.id, `${candidate.resume_path}#${Date.now()}`)
+  parseInBackground(candidate.id)
   refresh()
   return { ok: true, message: 'Retrying' }
 }
