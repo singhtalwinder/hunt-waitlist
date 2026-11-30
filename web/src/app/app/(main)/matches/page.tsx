@@ -3,10 +3,11 @@ import { after } from 'next/server'
 import { MatchCard, type MatchCardData } from '@/components/app/match-card'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
+import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
-import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { emptyReasons } from '@/lib/match/empty-reasons'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -44,10 +45,11 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   const params = await searchParams
   const tab: Tab = TABS.some((t) => t.id === params.tab) ? (params.tab as Tab) : 'new'
   const user = await requireUser('/app/matches')
-  const candidate = await getOrCreateCandidate(user)
-  const prefs = readPreferences(candidate.preferences, readProfile(candidate.parsed_profile))
   const db = createServiceClient()
-  const full = await hasFullAccess(db, user.id)
+  // Billing only needs the user id, so it runs alongside the candidate read and the matches query instead of before them.
+  const fullPromise = hasFullAccess(db, user.id)
+  const candidate = await requireOnboardedCandidate(user)
+  const prefs = readPreferences(candidate.preferences, readProfile(candidate.parsed_profile))
 
   let q = db
     .from('matches')
@@ -59,9 +61,10 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
     .order('score', { ascending: false })
     .limit(60)
   if (tab === 'new') q = q.in('verdict', visibleVerdicts(prefs.strictness))
-  const [{ data: rows, error }, { data: counts }] = await Promise.all([
+  const [{ data: rows, error }, { data: counts }, full] = await Promise.all([
     q,
     db.from('matches').select('state').eq('candidate_id', candidate.id).neq('verdict', 'skip').in('state', ['saved', 'applied']),
+    fullPromise,
   ])
   if (error) throw error
 
@@ -115,8 +118,9 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
     : false
 
   return (
+    <PageExit>
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="fade-up mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{params.welcome ? "You're in." : 'Your matches'}</h1>
           <p className="mt-1 text-gray-600">
@@ -145,11 +149,11 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         <MatchStatus stalled={matchStalled} />
       ) : matches.length ? (
         <div className="space-y-4">
-          {matches.map((m) => (
-            <MatchCard key={m.id} match={m} />
+          {matches.map((m, i) => (
+            <MatchCard key={m.id} match={m} index={i} />
           ))}
           {lockedCount > 0 && (
-            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
+            <div style={{ '--i': Math.min(matches.length, 9) + 1 } as React.CSSProperties} className="fade-up rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
               <p className="font-hunt text-lg font-bold text-gray-900">
                 +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'} for you
               </p>
@@ -200,5 +204,6 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         </div>
       )}
     </div>
+    </PageExit>
   )
 }

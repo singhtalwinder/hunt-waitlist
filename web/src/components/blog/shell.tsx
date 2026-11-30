@@ -4,7 +4,7 @@ import { ctaHref } from '@/lib/blog/seo'
 
 export function BlogHeader() {
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-gray-100 bg-white/90 px-6 py-4 backdrop-blur md:px-12 lg:px-20">
+    <header style={{ viewTransitionName: 'site-header' }} className="sticky top-0 z-50 w-full border-b border-gray-100 bg-white/90 px-6 py-4 backdrop-blur md:px-12 lg:px-20">
       <nav aria-label="Main" className="mx-auto flex max-w-7xl items-center justify-between">
         <Link href="/" className="flex shrink-0 items-center" aria-label="hunt.">
           <BrandMark wordmarkClassName="text-2xl text-black" priority />

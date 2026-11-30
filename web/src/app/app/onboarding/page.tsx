@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { OnboardingFlow, type OnboardingInitial } from '@/components/app/onboarding-flow'
+import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
 import { emptyProfile, hasProfileContent, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
@@ -36,6 +37,7 @@ export default async function OnboardingPage() {
         : { status: 'idle', profile: null, error: null }
 
   return (
+    <PageExit>
     <main className="mx-auto max-w-2xl px-4 py-5 sm:px-5 sm:py-7">
       <OnboardingFlow
         userId={user.id}
@@ -49,5 +51,6 @@ export default async function OnboardingPage() {
         }}
       />
     </main>
+    </PageExit>
   )
 }

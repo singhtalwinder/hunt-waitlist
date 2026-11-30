@@ -52,12 +52,12 @@ export default async function JobsHub() {
       </section>
 
       <section className="px-6 pb-20 md:px-12">
-        <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
+        <div className="reveal mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
           {ROLE_GUIDES.map((g) => (
             <Link
               key={g.slug}
               href={`/jobs/${g.slug}`}
-              className="group rounded-2xl border border-gray-200 bg-white p-6 transition-all hover:border-primary hover:shadow-lg hover:shadow-orange-100"
+              className="group rounded-2xl border border-gray-200 bg-white p-6 transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-lg hover:shadow-orange-100"
             >
               <h2 className="font-hunt mb-2 text-xl font-bold text-black">{g.name} jobs</h2>
               <p className="mb-4 leading-7 text-gray-600">{g.sameTitle.intro}</p>

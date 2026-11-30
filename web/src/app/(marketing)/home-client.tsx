@@ -105,7 +105,7 @@ export function HomeClient({
         <div className="relative max-w-4xl mx-auto px-6 md:px-12 text-center">
           {/* Live strip: proof the data is current. The section below goes deeper on companies and roles. */}
           {liveStats && (
-            <div className="mb-8 inline-flex max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-gray-200 bg-white/80 px-5 py-3 text-sm text-gray-600 shadow-sm backdrop-blur">
+            <div className="fade-up mb-8 inline-flex max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-gray-200 bg-white/80 px-5 py-3 text-sm text-gray-600 shadow-sm backdrop-blur">
               <span className="inline-flex items-center gap-2 font-semibold text-gray-900">
                 <span className="relative flex h-2.5 w-2.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
@@ -130,11 +130,11 @@ export function HomeClient({
           )}
 
           {/* Hero Text */}
-          <h1 className="font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight mb-6">
+          <h1 style={{ '--i': 1 } as React.CSSProperties} className="fade-up font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight mb-6">
             Apply where you'll actually get hired.
           </h1>
           
-          <p className="text-lg md:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed mb-8">
+          <p style={{ '--i': 2 } as React.CSSProperties} className="fade-up text-lg md:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed mb-8">
             Hunt tells you which jobs are worth your time, and which ones aren't.
             {' '}
             <br className="hidden md:block" />
@@ -142,7 +142,7 @@ export function HomeClient({
           </p>
 
           {/* Trust Points */}
-          <div className="flex flex-wrap justify-center gap-4 md:gap-6 mb-10">
+          <div style={{ '--i': 3 } as React.CSSProperties} className="fade-up flex flex-wrap justify-center gap-4 md:gap-6 mb-10">
             <div className="flex items-center gap-2 text-sm text-gray-700">
               <Check className="w-4 h-4 text-green-600" strokeWidth={3} />
               <span>Curated from real company sites</span>
@@ -158,7 +158,7 @@ export function HomeClient({
           </div>
 
           {/* Primary call to action */}
-          <div className="flex justify-center">
+          <div style={{ '--i': 4 } as React.CSSProperties} className="fade-up flex justify-center">
             <Link
               href={startHref}
               className="w-full sm:w-auto px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 inline-flex items-center justify-center gap-2"
@@ -183,7 +183,7 @@ export function HomeClient({
 
       {/* Sub-Hero Trust Reframe */}
       <section className="py-16 md:py-20 bg-white border-t border-gray-100">
-        <div className="max-w-3xl mx-auto px-6 md:px-12 text-center">
+        <div className="reveal max-w-3xl mx-auto px-6 md:px-12 text-center">
           <p className="text-xl md:text-2xl text-gray-700 leading-relaxed mb-4">
             Most job seekers don't fail because they're unqualified.
             {' '}
@@ -198,7 +198,7 @@ export function HomeClient({
 
       {/* Social Proof / Weekly Shortlist */}
       <section className="py-16 md:py-24 bg-gray-50 border-t border-gray-100">
-        <div className="max-w-4xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-4xl mx-auto px-6 md:px-12">
           <div className="text-center mb-12">
             <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-4">
               Your Weekly Shortlist
@@ -278,7 +278,7 @@ export function HomeClient({
 
       {/* Know Before You Apply */}
       <section className="py-16 md:py-24 bg-white border-t border-gray-100">
-        <div className="max-w-5xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-5xl mx-auto px-6 md:px-12">
           <div className="text-center mb-12">
             <h2 className="font-hunt text-3xl md:text-4xl lg:text-5xl font-bold text-black mb-4">
               Know Before You Apply
@@ -340,7 +340,7 @@ export function HomeClient({
 
       {/* How Hunt Is Different - Comparison */}
       <section id="compare" className="py-16 md:py-24 bg-gray-50 border-t border-gray-100">
-        <div className="max-w-5xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-5xl mx-auto px-6 md:px-12">
           <div className="text-center mb-12">
             <h2 className="font-hunt text-3xl md:text-4xl lg:text-5xl font-bold text-black mb-4">
               How Hunt Is Different
@@ -407,7 +407,7 @@ export function HomeClient({
 
       {/* How It Works */}
       <section id="how-it-works" className="py-16 md:py-24 bg-white border-t border-gray-100">
-        <div className="max-w-5xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-5xl mx-auto px-6 md:px-12">
           <div className="text-center mb-16">
             <h2 className="font-hunt text-3xl md:text-4xl lg:text-5xl font-bold text-black mb-4">
               How It Works
@@ -568,7 +568,7 @@ export function HomeClient({
 
       {/* Match Breakdown Visual */}
       <section className="py-16 md:py-24 bg-gray-50 border-t border-gray-100">
-        <div className="max-w-3xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-3xl mx-auto px-6 md:px-12">
           <div className="text-center mb-12">
             <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-4">
               See Exactly Why You Matched
@@ -624,7 +624,7 @@ export function HomeClient({
 
       {/* Who Hunt Is For */}
       <section className="py-16 md:py-24 bg-white border-t border-gray-100">
-        <div className="max-w-4xl mx-auto px-6 md:px-12">
+        <div className="reveal max-w-4xl mx-auto px-6 md:px-12">
           <div className="text-center mb-12">
             <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-4">
               Who Hunt Is For
@@ -660,7 +660,7 @@ export function HomeClient({
 
       {/* Why We Built Hunt */}
       <section className="py-16 md:py-24 bg-gray-50 border-t border-gray-100">
-        <div className="max-w-3xl mx-auto px-6 md:px-12 text-center">
+        <div className="reveal max-w-3xl mx-auto px-6 md:px-12 text-center">
           <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-6">
             Why We Built Hunt
           </h2>
@@ -694,7 +694,7 @@ export function HomeClient({
 
       {/* Pricing Section */}
       <section className="py-16 md:py-24 bg-white border-t border-gray-100">
-        <div className="max-w-3xl mx-auto px-6 md:px-12 text-center">
+        <div className="reveal max-w-3xl mx-auto px-6 md:px-12 text-center">
           <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-4">
             Free for Job Seekers (For Now)
           </h2>
@@ -732,7 +732,7 @@ export function HomeClient({
 
       {/* Final CTA */}
       <section className="py-16 md:py-24 bg-black text-white">
-        <div className="max-w-3xl mx-auto px-6 md:px-12 text-center">
+        <div className="reveal max-w-3xl mx-auto px-6 md:px-12 text-center">
           <h2 className="font-hunt text-3xl md:text-4xl lg:text-5xl font-bold mb-4">
             Stop Guessing.
             <br />
@@ -813,7 +813,7 @@ function FAQSection() {
 
   return (
     <section id="faq" className="py-16 md:py-24 bg-gray-50 border-t border-gray-100">
-      <div className="max-w-3xl mx-auto px-6 md:px-12">
+      <div className="reveal max-w-3xl mx-auto px-6 md:px-12">
         <div className="text-center mb-12">
           <h2 className="font-hunt text-3xl md:text-4xl font-bold text-black mb-4">
             Frequently Asked Questions

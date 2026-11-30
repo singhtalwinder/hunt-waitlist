@@ -1,11 +1,12 @@
 import { ProfileForm } from '@/components/app/profile-form'
 import { ProfileNav } from '@/components/app/profile-nav'
+import { PageExit } from '@/components/motion/page-transition'
 import { RefreshPoller } from '@/components/app/refresh-poller'
 import { ResumeUpload, type CurrentResume } from '@/components/app/resume-upload'
 import { requireUser } from '@/lib/auth'
 import { RESUME_BUCKET } from '@/lib/candidate/parse'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
-import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { createServiceClient } from '@/lib/supabase/service'
 
 // The resume upload action reads the PDF in the background after responding, which can take a while.
@@ -38,22 +39,23 @@ async function readResumeFile(path: string): Promise<CurrentResume | null> {
 
 export default async function ProfilePage() {
   const user = await requireUser('/app/profile')
-  const candidate = await getOrCreateCandidate(user)
+  const candidate = await requireOnboardedCandidate(user)
   const profile = readProfile(candidate.parsed_profile) ?? emptyProfile()
   const resume = candidate.resume_path ? await readResumeFile(candidate.resume_path) : null
 
   return (
+    <PageExit>
     <div className="mx-auto max-w-5xl">
-      <h1 className="font-hunt text-3xl font-bold text-black">Your profile</h1>
-      <p className="mb-8 mt-2 text-gray-600">Everything we match on. Changes take effect on your next set of matches.</p>
+      <h1 className="fade-up font-hunt text-3xl font-bold text-black">Your profile</h1>
+      <p style={{ '--i': 1 } as React.CSSProperties} className="fade-up mb-8 mt-2 text-gray-600">Everything we match on. Changes take effect on your next set of matches.</p>
 
       <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-10">
-      <aside>
+      <aside style={{ '--i': 2 } as React.CSSProperties} className="fade-up">
         <ProfileNav items={NAV_ITEMS} />
       </aside>
 
       <div className="max-w-2xl">
-      <section id="resume" className="mb-6 scroll-mt-24 rounded-2xl border border-gray-200 bg-white p-6">
+      <section id="resume" style={{ '--i': 2 } as React.CSSProperties} className="fade-up mb-6 scroll-mt-24 rounded-2xl border border-gray-200 bg-white p-6">
         <h2 className="font-hunt text-lg font-bold text-black">Resume</h2>
         <p className="mb-4 mt-1 text-sm text-gray-500">
           {candidate.parse_status === 'pending'
@@ -68,7 +70,7 @@ export default async function ProfilePage() {
         {candidate.parse_status === 'pending' && <RefreshPoller everyMs={3000} maxTimes={40} />}
       </section>
 
-      <div>
+      <div style={{ '--i': 3 } as React.CSSProperties} className="fade-up">
         <ProfileForm
           key={candidate.parse_status + (candidate.resume_path ?? '')}
           mode="edit"
@@ -78,5 +80,6 @@ export default async function ProfilePage() {
       </div>
       </div>
     </div>
+    </PageExit>
   )
 }

@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import { DeleteAccount, EmailToggle } from '@/components/app/settings-controls'
+import { PageExit } from '@/components/motion/page-transition'
 import { Button } from '@/components/ui/button'
 import { requireUser } from '@/lib/auth'
 import { billingReady, FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
-import { getOrCreateCandidate } from '@/lib/candidate/server'
+import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { billingEnabled } from '@/lib/env'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -13,9 +14,9 @@ const BILLING_NOTICE: Record<string, string> = {
   unavailable: "Upgrades aren't available yet.",
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ title, i, children }: { title: string; i: number; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
+    <section style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
       <h2 className="mb-4 font-hunt text-lg font-bold text-black">{title}</h2>
       {children}
     </section>
@@ -25,20 +26,21 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 export default async function SettingsPage({ searchParams }: PageProps<'/app/settings'>) {
   const { billing } = await searchParams
   const user = await requireUser('/app/settings')
-  const candidate = await getOrCreateCandidate(user)
   const db = createServiceClient()
-  const [{ data: sub }, full] = await Promise.all([
+  const [candidate, { data: sub }, full] = await Promise.all([
+    requireOnboardedCandidate(user),
     db.from('subscriptions').select('status, current_period_end, stripe_customer_id').eq('user_id', user.id).maybeSingle(),
     hasFullAccess(db, user.id),
   ])
   const notice = typeof billing === 'string' ? BILLING_NOTICE[billing] : undefined
 
   return (
+    <PageExit>
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">Settings</h1>
-      {notice && <p className="rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
+      <h1 className="fade-up font-hunt text-2xl font-bold text-black sm:text-3xl">Settings</h1>
+      {notice && <p className="fade-up rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
 
-      <Card title="Email">
+      <Card title="Email" i={1}>
         <div className="flex items-start justify-between gap-4 sm:gap-6">
           <div>
             <p className="font-medium text-gray-900">Weekly matches</p>
@@ -48,7 +50,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
         </div>
       </Card>
 
-      <Card title="Plan">
+      <Card title="Plan" i={2}>
         {!billingEnabled() ? (
           <p className="text-sm text-gray-600">Hunt is free while we&apos;re in early access. Every feature is included.</p>
         ) : full ? (
@@ -81,7 +83,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
         )}
       </Card>
 
-      <Card title="Account">
+      <Card title="Account" i={3}>
         <p className="text-sm text-gray-600">
           Signed in as <span className="font-medium text-gray-900">{user.email}</span>.{' '}
           <Link href="/forgot-password" className="text-primary hover:underline">
@@ -93,5 +95,6 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
         </div>
       </Card>
     </div>
+    </PageExit>
   )
 }

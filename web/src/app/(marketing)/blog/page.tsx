@@ -58,7 +58,7 @@ export default function BlogIndex() {
           {featured && (
             <Link
               href={postPath(featured.slug)}
-              className="group mb-10 block rounded-2xl border border-gray-200 bg-white p-7 transition-all hover:border-primary hover:shadow-lg hover:shadow-orange-100 md:p-10"
+              className="group mb-10 block rounded-2xl border border-gray-200 bg-white p-7 transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-lg hover:shadow-orange-100 md:p-10"
             >
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-primary">{featured.category}</p>
               <h2 className="font-hunt mb-3 text-2xl font-bold leading-tight text-black md:text-4xl">{featured.title}</h2>
@@ -72,12 +72,12 @@ export default function BlogIndex() {
             </Link>
           )}
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="reveal grid grid-cols-1 gap-6 md:grid-cols-2">
             {rest.map((post) => (
               <Link
                 key={post.slug}
                 href={postPath(post.slug)}
-                className="group flex flex-col rounded-2xl border border-gray-200 bg-white p-6 transition-all hover:border-primary hover:shadow-lg hover:shadow-orange-100"
+                className="group flex flex-col rounded-2xl border border-gray-200 bg-white p-6 transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-lg hover:shadow-orange-100"
               >
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">{post.category}</p>
                 <h2 className="font-hunt mb-2 text-xl font-bold leading-snug text-black">{post.title}</h2>

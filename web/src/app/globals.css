@@ -226,6 +226,143 @@ input[type="number"] {
   }
 }
 
+/*
+ * Site-wide motion. One calm curve everywhere: a quick start and a long, soft landing, never a
+ * bounce. Tailwind's `transition-*` utilities read these two defaults, so every existing hover,
+ * toggle and accordion eases the same way without touching each component.
+ */
+@theme {
+  --default-transition-duration: 250ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pulse: soft-pulse 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+:root {
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Loading skeletons breathe instead of blinking. */
+@keyframes soft-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* In-page anchors glide. Next restores instant scrolling on route changes (data-scroll-behavior on <html>). */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Links, buttons and fields ease their colour, border, shadow and press changes even without a transition utility. */
+@layer base {
+  a,
+  button,
+  summary,
+  input,
+  textarea,
+  select,
+  [role='button'],
+  [role='switch'] {
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform;
+    transition-duration: var(--default-transition-duration);
+    transition-timing-function: var(--default-transition-timing-function);
+  }
+}
+
+/* A gentle press: controls sink a hair under the finger. */
+.press:not(:disabled):active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+/* Cards that lift a touch when hovered. */
+.lift {
+  transition-property: box-shadow, border-color, transform, opacity;
+}
+.lift:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.12);
+}
+
+/*
+ * Scroll reveal for marketing sections: they rise and fade in as they enter the viewport. Pure CSS
+ * (scroll-driven animation), so there is no JavaScript to wait for and nothing stays hidden if it
+ * is unsupported; browsers without it simply show the content. The range is measured over the whole
+ * cover phase so tall sections finish revealing early instead of getting stuck half visible.
+ */
+@keyframes reveal-rise {
+  from { opacity: 0; transform: translate3d(0, 28px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal-rise linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 14%;
+  }
+}
+
+/*
+ * Route transitions (React <ViewTransition>). The leaving page fades out quickly so it never competes
+ * for attention; the arriving page rises in more slowly. Browsers without the View Transitions API
+ * just swap instantly.
+ */
+@keyframes vt-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes vt-rise-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+::view-transition-old(.page-out) {
+  animation: 220ms var(--ease-in-out-soft) both vt-fade-out;
+}
+
+::view-transition-new(.page-in) {
+  animation: 520ms var(--ease-soft) 90ms both vt-rise-in;
+}
+
+/* Sticky headers stay put while the page changes under them. */
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+/* Let clicks reach the live page during a transition. */
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    animation: none;
+  }
+  .lift:hover {
+    transform: none;
+  }
+  .press:not(:disabled):active {
+    transform: none;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);

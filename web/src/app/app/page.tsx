@@ -1,8 +1,6 @@
 import { redirect } from 'next/navigation'
-import { requireUser } from '@/lib/auth'
-import { getOrCreateCandidate } from '@/lib/candidate/server'
 
-export default async function AppHome() {
-  const candidate = await getOrCreateCandidate(await requireUser())
-  redirect(candidate.onboarding_completed_at ? '/app/matches' : '/app/onboarding')
+/** No lookup here: the matches page already sends anyone who has not finished onboarding to /app/onboarding. */
+export default function AppHome() {
+  redirect('/app/matches')
 }
