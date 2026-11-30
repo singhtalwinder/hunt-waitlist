@@ -87,7 +87,15 @@ export function HomeClient({
 
           {/* Account links */}
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-            {!signedIn && (
+            {signedIn ? (
+              <Link
+                href={startHref}
+                className="px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
+              >
+                Open app
+                <NavPending />
+              </Link>
+            ) : (
               <Link
                 href="/login"
                 className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors"
@@ -95,13 +103,6 @@ export function HomeClient({
                 Log in
               </Link>
             )}
-            <Link
-              href={startHref}
-              className="px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
-            >
-              {signedIn ? 'Open app' : 'Get started'}
-              <NavPending />
-            </Link>
           </div>
         </nav>
       </header>
@@ -165,7 +166,7 @@ export function HomeClient({
           </div>
 
           {/* Primary call to action */}
-          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+          <div className="flex justify-center">
             <Link
               href={startHref}
               className="w-full sm:w-auto px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 inline-flex items-center justify-center gap-2"
@@ -173,14 +174,6 @@ export function HomeClient({
               {startLabel}
               <LinkArrow />
             </Link>
-            {!signedIn && (
-              <Link
-                href="/login"
-                className="w-full sm:w-auto px-8 py-3.5 bg-white text-black rounded-full font-semibold border border-gray-200 hover:border-gray-300 hover:bg-gray-50 transition-colors inline-flex items-center justify-center"
-              >
-                Log in
-              </Link>
-            )}
           </div>
           {!signedIn && (
             <p className="mt-4 text-center text-xs text-gray-500">
