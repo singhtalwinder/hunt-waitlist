@@ -104,18 +104,7 @@ export const EMPLOYMENT_TYPES = [
   { id: 'internship', label: 'Internship' },
 ] as const
 
-/** Where people live, as the ISO codes job listings are parsed to. 'OTHER' means somewhere we don't list. */
-export const COUNTRIES = [
-  ['AU', 'Australia'], ['AT', 'Austria'], ['BE', 'Belgium'], ['BR', 'Brazil'], ['BG', 'Bulgaria'], ['CA', 'Canada'], ['HR', 'Croatia'],
-  ['CY', 'Cyprus'], ['CZ', 'Czechia'], ['DK', 'Denmark'], ['EE', 'Estonia'], ['FI', 'Finland'], ['FR', 'France'], ['DE', 'Germany'],
-  ['GR', 'Greece'], ['HU', 'Hungary'], ['IS', 'Iceland'], ['IN', 'India'], ['IE', 'Ireland'], ['IL', 'Israel'], ['IT', 'Italy'],
-  ['JP', 'Japan'], ['LV', 'Latvia'], ['LT', 'Lithuania'], ['LU', 'Luxembourg'], ['MT', 'Malta'], ['MX', 'Mexico'], ['NL', 'Netherlands'],
-  ['NZ', 'New Zealand'], ['NO', 'Norway'], ['PL', 'Poland'], ['PT', 'Portugal'], ['RO', 'Romania'], ['SG', 'Singapore'], ['SK', 'Slovakia'],
-  ['SI', 'Slovenia'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['SE', 'Sweden'], ['CH', 'Switzerland'], ['AE', 'United Arab Emirates'],
-  ['GB', 'United Kingdom'], ['US', 'United States'], ['OTHER', 'Somewhere else'],
-].map(([id, label]) => ({ id, label }))
-
-export const countryLabel = (code: string | null) => COUNTRIES.find((c) => c.id === code)?.label ?? null
+export { COUNTRIES, countryLabel } from './countries'
 
 const ids = <T extends readonly { id: string }[]>(list: T) => list.map((o) => o.id) as [T[number]['id'], ...T[number]['id'][]]
 

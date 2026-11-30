@@ -28,6 +28,7 @@ import {
   type Preferences,
   type ResumeProfile,
 } from '@/lib/candidate/profile'
+import { countryFromName } from '@/lib/candidate/countries'
 import { ROLE_FAMILIES } from '@/lib/engine/classify'
 import { countriesFromText, regionForCountry } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
@@ -288,7 +289,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
 
   const profile = parse.profile
   // Their resume usually says where they live, so the question starts as a confirmation. Their own pick always wins.
-  const guessed = profile?.location ? countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) : undefined
+  const guessed = profile?.location ? (countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) ?? countryFromName(profile.location) ?? undefined) : undefined
   const resolved: Answers = answers.homeCountry ? answers : { ...answers, homeCountry: guessed ?? null }
   // Some questions only apply given earlier answers (relocation needs a country and an on-site or hybrid job).
   const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
