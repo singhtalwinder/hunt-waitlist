@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { OnboardingFlow, type OnboardingInitial } from '@/components/app/onboarding-flow'
 import { requireUser } from '@/lib/auth'
-import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
+import { emptyProfile, hasProfileContent, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 
 // The resume upload action reads the PDF in the background after responding, which can take a while.
@@ -16,7 +16,9 @@ export default async function OnboardingPage() {
   const candidate = await getOrCreateCandidate(user)
   if (candidate.onboarding_completed_at) redirect('/app/matches')
 
-  const saved = readProfile(candidate.parsed_profile)
+  // New accounts hold a blank profile, which must not count as "resume already read".
+  const read = readProfile(candidate.parsed_profile)
+  const saved = hasProfileContent(read) ? read : null
   const stalled = candidate.parse_status === 'pending' && isStale(candidate.updated_at)
   const failed = candidate.parse_status === 'failed' || stalled
 

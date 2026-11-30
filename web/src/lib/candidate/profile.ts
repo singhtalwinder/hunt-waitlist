@@ -243,6 +243,11 @@ export function readProfile(value: unknown): ResumeProfile | null {
   return { ...emptyProfile(), ...(typeof value === 'object' ? (value as Partial<ResumeProfile>) : {}) }
 }
 
+/** A brand-new account already holds a blank profile, so "has a profile" has to mean it says something. */
+export function hasProfileContent(profile: ResumeProfile | null | undefined): profile is ResumeProfile {
+  return !!profile && !!(profile.headline.trim() || profile.summary.trim() || profile.experience.length || profile.education.length || profile.skills.length)
+}
+
 export function readPreferences(value: unknown, profile?: ResumeProfile | null): Preferences {
   const base = defaultPreferences(profile)
   if (!value || typeof value !== 'object') return base

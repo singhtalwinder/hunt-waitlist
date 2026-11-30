@@ -2,9 +2,8 @@
 
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { retryParse, suggestPaths, type SaveProfileInput } from '@/app/app/actions'
+import { completeOnboarding, retryParse, type SaveProfileInput } from '@/app/app/actions'
 import { Input } from '@/components/ui/input'
-import type { CareerPath } from '@/lib/candidate/paths'
 import {
   applyCareerChange,
   applyTrack,
@@ -16,6 +15,7 @@ import {
   DIRECTIONS,
   EMPLOYMENT_TYPES,
   emptyProfile,
+  hasProfileContent,
   readProfile,
   RELOCATION,
   ROLE_FAMILY_LABELS,
@@ -243,8 +243,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   })
   // Typed "Other" answers by question. They're passed on as notes, so they reach the ranker and stay editable on the review page.
   const [others, setOthers] = useState<Record<string, string | null>>({})
-  const [paths, setPaths] = useState<CareerPath[] | null>(null)
-  const askedPaths = useRef('')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const saving = useRef(false)
   const [hasResume, setHasResume] = useState(initial.resume.exists)
   const [retrying, setRetrying] = useState(false)
   const autoRetried = useRef(false)
@@ -299,20 +299,31 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     return text && qq.kind === 'choice' && qq.other ? [`${qq.other.label}: ${text}`] : []
   }).join('\n')
 
-  // Once we know both where they've been and where they want to go, work out where the two line up.
+  const reviewProfile = profile ?? emptyProfile()
+  const fallback = defaultPreferences(reviewProfile)
+  const reviewPreferences: Preferences = {
+    ...initial.preferences,
+    ...resolved,
+    // What they picked wins; blank falls back to what the resume shows.
+    roleFamilies: answers.roleFamilies.length ? answers.roleFamilies : initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
+    seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
+    // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
+    relocation: asksRelocation(resolved) ? answers.relocation : null,
+    notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
+  }
+
+  // The resume already gave us their history and the questions gave us the rest, so there is nothing left to
+  // ask: save and go to their matches. Only a missing or unreadable resume needs the form below.
+  const finishing = questionsDone && parse.status === 'parsed' && hasProfileContent(profile) && !saveError
   useEffect(() => {
-    if (!questionsDone || !profile?.headline) return
-    const { direction, strengths, track, avoid, targetRole, careerChange } = answers
-    const preferences = { direction, strengths, track, avoid, targetRole: targetRole.trim(), careerChange, notes: otherNotes }
-    // Going back and changing an answer asks again; the same answers never do.
-    const key = JSON.stringify(preferences)
-    if (askedPaths.current === key) return
-    askedPaths.current = key
-    setPaths(null)
-    suggestPaths({ profile, preferences })
-      .then((r) => askedPaths.current === key && setPaths(r.paths))
-      .catch(() => askedPaths.current === key && setPaths([]))
-  }, [questionsDone, profile, answers, otherNotes])
+    if (!finishing || saving.current) return
+    saving.current = true
+    completeOnboarding({ fullName: initial.fullName ?? reviewProfile.fullName, profile: reviewProfile, preferences: reviewPreferences })
+      .then((r) => !r.ok && setSaveError(r.message))
+      .catch(() => setSaveError('We could not save your profile. Check it below and try again.'))
+    // Runs once when the answers and the read resume are both in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishing])
 
   if (step < 0) {
     return (
@@ -339,6 +350,16 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
+  if (finishing) {
+    return (
+      <div className="animate-in fade-in py-10 text-center duration-300">
+        <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
+        <h1 className="font-hunt text-2xl font-bold text-black">Finding your matches…</h1>
+        <p className="mt-3 text-gray-600">We have what we need from your resume and your answers.</p>
+      </div>
+    )
+  }
+
   if (questionsDone) {
     if (parse.status === 'pending') {
       return (
@@ -355,10 +376,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         </div>
       )
     }
-    const reviewProfile = profile ?? emptyProfile()
-    const fallback = defaultPreferences(reviewProfile)
     // Only people who chose to fill it in themselves get the manual wording; a failed read gets the retry card below.
-    const manual = parse.status === 'idle' && !reviewProfile.headline && !reviewProfile.experience.length
+    const manual = parse.status === 'idle' && !hasProfileContent(reviewProfile)
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
     return (
       <div className="animate-in fade-in duration-300">
@@ -371,6 +390,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             ? 'We match on what you put here, so the more specific you are, the better your matches. Start with a headline and your last few roles.'
             : 'This is everything we match on. The more accurate it is, the better your matches.'}
         </p>
+        {saveError && <p className="mb-6 rounded-md bg-red-50 p-3 text-sm text-red-700">{saveError}</p>}
         {notice && (
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <p className="font-medium text-amber-900">We couldn&apos;t read your resume</p>
@@ -403,20 +423,10 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         <ProfileForm
           mode="onboarding"
           fromResume={parse.status === 'parsed' && !!reviewProfile.headline}
-          suggestions={reviewProfile.headline ? paths : undefined}
           initial={{
             fullName: initial.fullName ?? reviewProfile.fullName,
             profile: reviewProfile,
-            preferences: {
-              ...initial.preferences,
-              ...resolved,
-              // What they picked wins; blank falls back to what the resume shows.
-              roleFamilies: answers.roleFamilies.length ? answers.roleFamilies : initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
-              seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
-              // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
-              relocation: asksRelocation(resolved) ? answers.relocation : null,
-              notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
-            },
+            preferences: reviewPreferences,
           }}
         />
       </div>
