@@ -10,6 +10,11 @@ export default async function Home() {
   return (
     <HomeClient
       liveProof={overview ? <LiveProof overview={overview} /> : null}
+      liveStats={
+        overview
+          ? { totalRoles: overview.totalRoles, postedToday: overview.postedToday, newestAt: overview.newestAt }
+          : undefined
+      }
       heroLogos={overview?.logos.map((c) => ({ name: c.name, logo: c.logo }))}
     />
   )

@@ -36,6 +36,8 @@ export interface LiveOverview {
   companies: number
   /** Roles whose employer posting date is within the last 7 days. */
   postedThisWeek: number
+  /** Open roles whose employer posting date is within the last 24 hours, or null if that count was unavailable. */
+  postedToday: number | null
   /** When Hunt first saw the newest open role (ISO). */
   newestAt: string | null
   roleCounts: { slug: string; name: string; count: number }[]
@@ -74,10 +76,15 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
     const db = createServiceClient()
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
 
-    const [total, companies, postedWeek, roleCounts, logoRows, newest] = await Promise.all([
+    const [total, companies, postedWeek, addedDay, roleCounts, logoRows, newest] = await Promise.all([
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
       db.from('companies').select('id', { count: 'exact', head: true }).gt('active_job_count', 0),
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active').gte('posted_at', since),
+      db
+        .from('jobs')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'active')
+        .gte('posted_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
       roleFamilyCounts(db),
       db
         .from('companies')
@@ -105,6 +112,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       totalRoles: total.count,
       companies: companies.count ?? 0,
       postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
+      postedToday: addedDay.error ? null : (addedDay.count ?? 0),
       newestAt: newest.error ? null : (newest.data?.[0]?.first_seen_at ?? null),
       roleCounts: roleCounts.sort((a, b) => b.count - a.count),
       logos,

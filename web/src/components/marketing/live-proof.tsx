@@ -22,16 +22,10 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
             <h2 id="live-proof-heading" className="font-hunt text-xl font-bold text-black md:text-2xl">
               Live inside Hunt right now
             </h2>
-            {overview.newestAt && (
-              <p className="text-sm text-gray-500">
-                Newest role found <RelativeTime iso={overview.newestAt} />
-              </p>
-            )}
           </div>
 
-          <dl className="mb-8 grid grid-cols-3 gap-3 md:gap-4">
+          <dl className="mx-auto mb-8 grid max-w-2xl grid-cols-2 gap-3 md:gap-4">
             {[
-              { label: 'Open roles', value: formatCount(overview.totalRoles) },
               { label: 'Companies hiring', value: formatCount(overview.companies) },
               { label: 'Posted in the last 7 days', value: formatCount(overview.postedThisWeek) },
             ].map((s) => (
@@ -47,7 +41,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
         {overview.companyMap.length > 0 && (
           <div className="mx-auto my-10 max-w-[1600px] px-3 md:my-12 md:px-6">
             <div className="mb-5 px-3 text-center md:px-0">
-              <h3 className="font-hunt text-lg font-bold text-black md:text-xl">Jobs pulled straight from company career pages</h3>
+              <h3 className="font-hunt text-xl font-bold text-black md:text-2xl">Jobs pulled straight from company career pages</h3>
               <p className="mt-1 text-sm text-gray-500">From household names to small teams you have not heard of. Bigger tiles have more open roles.</p>
             </div>
             <CompanyMap companies={overview.companyMap} />
@@ -55,17 +49,20 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
         )}
 
         <div className="mx-auto max-w-5xl px-6 md:px-12">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h3 className="font-hunt text-lg font-bold text-gray-900 md:text-xl">Latest roles</h3>
-            <p className="text-sm text-gray-500">Freshly posted, straight from company career pages</p>
+          <div className="mb-8 text-center">
+            <h2 className="font-hunt text-2xl font-bold text-black md:text-3xl">Latest roles</h2>
+            <p className="mx-auto mt-2 max-w-xl text-gray-600">Freshly posted, straight from company career pages.</p>
           </div>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-x-5">
             {[overview.recent.slice(0, 10), overview.recent.slice(10, 20)].map(
               (column, i) =>
                 column.length > 0 && (
-                  <ul key={i} className="min-w-0 divide-y divide-gray-100 self-start rounded-2xl border border-gray-200 bg-white">
+                  <ul key={i} className="flex min-w-0 flex-col gap-3 self-start">
                     {column.map((r) => (
-                      <li key={`${r.domain}-${r.title}`} className="flex items-center gap-3 px-4 py-3">
+                      <li
+                        key={`${r.domain}-${r.title}`}
+                        className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
+                      >
                         <CompanyLogo name={r.company} src={r.logo} size={36} />
                         <div className="min-w-0 flex-1">
                           <p className="line-clamp-2 font-medium leading-snug text-gray-900 md:line-clamp-1">{r.title}</p>
@@ -85,9 +82,9 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
           </div>
 
           <div className="mt-8 flex flex-col items-center gap-2 text-center">
-            <a href="#waitlist-form" className="inline-flex items-center gap-2 font-semibold text-primary hover:underline">
+            <Link href="/signup" className="inline-flex items-center gap-2 font-semibold text-primary hover:underline">
               Get the ones that fit you <ArrowRight className="h-4 w-4" />
-            </a>
+            </Link>
             <p className="text-xs text-gray-400">
               Company names and logos belong to their owners. Hunt is not affiliated with or endorsed by them.
             </p>

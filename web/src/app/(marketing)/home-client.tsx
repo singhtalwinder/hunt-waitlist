@@ -2,132 +2,41 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { Check, X, ArrowRight, ChevronDown, Loader2, EyeOff } from 'lucide-react'
-import { useState, useCallback, type ReactNode } from 'react'
+import { Check, X, ArrowRight, ChevronDown, EyeOff } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { AdditionalInfo } from '@/components/marketing/AdditionalInfo'
-import { ThankYou } from '@/components/marketing/ThankYou'
 import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
+import { RelativeTime } from '@/components/marketing/relative-time'
 
-type Step = 'landing' | 'additional' | 'complete'
+const formatCount = (n: number) => n.toLocaleString('en-US')
 
-export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; heroLogos?: FloatingLogo[] }) {
-  const [step, setStep] = useState<Step>('landing')
-  const [waitlistId, setWaitlistId] = useState<string>('')
-  const [progress, setProgress] = useState({ current: 0, total: 6 })
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState('')
+/** Headline numbers for the hero's live strip. Counts that could not be loaded are simply left out. */
+export interface HeroLiveStats {
+  totalRoles: number
+  postedToday: number | null
+  newestAt: string | null
+}
 
-  const handleProgress = useCallback((current: number, total: number) => {
-    setProgress({ current, total })
+export function HomeClient({
+  liveProof,
+  heroLogos,
+  liveStats,
+}: {
+  liveProof?: ReactNode
+  heroLogos?: FloatingLogo[]
+  liveStats?: HeroLiveStats
+}) {
+  // The page is cached, so signed-in state is read on the client to swap the sign-in links for "Open app".
+  const [signedIn, setSignedIn] = useState(false)
+  useEffect(() => {
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => setSignedIn(!!data.user))
+      .catch(() => {})
   }, [])
 
-  const handleAdditionalComplete = () => {
-    setStep('complete')
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setIsLoading(true)
-
-    try {
-      const { data, error: insertError } = await createClient()
-        .from('waitlist')
-        .insert({ name, email })
-        .select('id')
-        .single()
-
-      if (insertError) {
-        console.error('Supabase error:', insertError)
-        if (insertError.code === '23505') {
-          setError('This email is already on the waitlist!')
-        } else {
-          setError(`Error: ${insertError.message || 'Something went wrong. Please try again.'}`)
-        }
-        return
-      }
-
-      setWaitlistId(data.id)
-      setStep('additional')
-    } catch (err) {
-      console.error('Waitlist submission error:', err)
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  // Show the additional info or thank you flow
-  if (step !== 'landing') {
-    return (
-      <div className="min-h-screen bg-white flex flex-col">
-        {/* Header */}
-        <header className="w-full py-5 px-6 md:px-12 lg:px-20 shrink-0 border-b border-gray-200">
-          <nav className="max-w-7xl mx-auto flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2">
-              <Image
-                src="/paper.png"
-                alt="Hunt"
-                width={32}
-                height={32}
-                priority
-              />
-              <span className="text-2xl font-bold text-black font-hunt">
-                hunt<span className="text-primary">.</span>
-              </span>
-            </Link>
-          </nav>
-        </header>
-
-        {/* Main content */}
-        <div className="flex-1 max-w-7xl mx-auto px-6 md:px-10 lg:px-12 py-8 md:py-6 lg:py-8 w-full flex items-center justify-center">
-          <div className="w-full max-w-md">
-            {step === 'additional' && (
-              <AdditionalInfo 
-                waitlistId={waitlistId} 
-                onComplete={handleAdditionalComplete}
-                onProgress={handleProgress}
-              />
-            )}
-            {step === 'complete' && (
-              <ThankYou />
-            )}
-          </div>
-        </div>
-
-        {/* Progress indicator - shown during questions */}
-        {step === 'additional' && progress.current > 0 && (
-          <div className="w-full px-6 md:px-8 lg:px-12 pb-4">
-            <div className="max-w-md mx-auto">
-              <div className="text-sm text-gray-500 text-center mb-2">
-                Question {progress.current} of {progress.total}
-              </div>
-              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary transition-all duration-300"
-                  style={{ width: `${(progress.current / progress.total) * 100}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Footer */}
-        <footer className="w-full py-5 md:py-4 lg:py-5 px-6 md:px-8 lg:px-12 shrink-0">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-center md:justify-between items-center gap-3 md:gap-2 text-sm md:text-xs lg:text-sm text-gray-500">
-            <p>© {new Date().getFullYear()} Hunt. All rights reserved.</p>
-            <div className="flex gap-6 md:gap-4 lg:gap-6">
-              <Link href="/privacy" className="hover:text-black transition-colors">Privacy Policy</Link>
-              <Link href="/terms" className="hover:text-black transition-colors">Terms of Use</Link>
-            </div>
-          </div>
-        </footer>
-      </div>
-    )
-  }
+  const startHref = signedIn ? '/app' : '/signup'
+  const startLabel = signedIn ? 'Open your matches' : 'Get started free'
 
   return (
     <div className="min-h-screen bg-white">
@@ -164,14 +73,22 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
             </Link>
           </div>
 
-          {/* Join Waitlist Button */}
-          <div className="flex items-center gap-3 flex-shrink-0">
-            <a 
-              href="#waitlist-form" 
+          {/* Account links */}
+          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+            {!signedIn && (
+              <Link
+                href="/login"
+                className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors"
+              >
+                Log in
+              </Link>
+            )}
+            <Link
+              href={startHref}
               className="px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
             >
-              Join Waitlist
-            </a>
+              {signedIn ? 'Open app' : 'Get started'}
+            </Link>
           </div>
         </nav>
       </header>
@@ -213,53 +130,58 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
             </div>
           </div>
 
-          {/* Waitlist Form */}
-          <form id="waitlist-form" onSubmit={handleSubmit} className="max-w-sm mx-auto space-y-3">
-            <div className="flex flex-col gap-3">
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                required
-                className="flex-1 px-4 py-3 rounded-full border border-gray-200 bg-white text-black text-base placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-              />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your email"
-                required
-                className="flex-1 px-4 py-3 rounded-full border border-gray-200 bg-white text-black text-base placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
-              />
-            </div>
-            
-            {error && (
-              <p className="text-red-500 text-sm text-center">{error}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          {/* Primary call to action */}
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+            <Link
+              href={startHref}
+              className="w-full sm:w-auto px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 inline-flex items-center justify-center gap-2"
             >
-              {isLoading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <>
-                  Join the Waitlist
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-
-            <p className="text-center text-xs text-gray-500">
-              By joining, you agree to our{' '}
+              {startLabel}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            {!signedIn && (
+              <Link
+                href="/login"
+                className="w-full sm:w-auto px-8 py-3.5 bg-white text-black rounded-full font-semibold border border-gray-200 hover:border-gray-300 hover:bg-gray-50 transition-colors inline-flex items-center justify-center"
+              >
+                Log in
+              </Link>
+            )}
+          </div>
+          {!signedIn && (
+            <p className="mt-4 text-center text-xs text-gray-500">
+              Free to use. By signing up, you agree to our{' '}
               <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
               {' '}and{' '}
               <Link href="/terms" className="text-primary hover:underline">Terms of Use</Link>
             </p>
-          </form>
+          )}
+
+          {/* Live strip: proof the data is current. The section below goes deeper on companies and roles. */}
+          {liveStats && (
+            <div className="mt-10 inline-flex max-w-full flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-gray-200 bg-white/80 px-5 py-3 text-sm text-gray-600 shadow-sm backdrop-blur">
+              <span className="inline-flex items-center gap-2 font-semibold text-gray-900">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+                </span>
+                Live
+              </span>
+              <span>
+                <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.totalRoles)}</strong> open roles
+              </span>
+              {liveStats.postedToday !== null && liveStats.postedToday > 0 && (
+                <span>
+                  <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.postedToday)}</strong> posted today
+                </span>
+              )}
+              {liveStats.newestAt && (
+                <span>
+                  Updated <RelativeTime iso={liveStats.newestAt} />
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -802,13 +724,13 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
           <p className="text-gray-600 mb-8">
             Early users help shape what comes next.
           </p>
-          <a 
-            href="#waitlist-form" 
+          <Link
+            href={startHref}
             className="inline-flex items-center gap-2 px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
           >
-            Join the Waitlist
+            {startLabel}
             <ArrowRight className="w-4 h-4" />
-          </a>
+          </Link>
         </div>
       </section>
 
@@ -826,13 +748,13 @@ export function HomeClient({ liveProof, heroLogos }: { liveProof?: ReactNode; he
           <p className="text-lg text-gray-400 mb-8">
             Join Hunt and only apply where you actually stand a chance.
           </p>
-          <a 
-            href="#waitlist-form" 
+          <Link
+            href={startHref}
             className="inline-flex items-center gap-2 px-8 py-4 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
           >
-            Join the Waitlist
+            {startLabel}
             <ArrowRight className="w-4 h-4" />
-          </a>
+          </Link>
         </div>
       </section>
 

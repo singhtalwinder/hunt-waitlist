@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://hunt.careers'),
   title: "Hunt - Stop applying blind. Find tech jobs you're actually likely to get.",
   description:
-    'Join the waitlist for smarter job matching. We crawl real company career pages to surface active tech roles. No reposted junk, no expired listings.',
+    'Smarter job matching, free to start. We crawl real company career pages to surface active tech roles. No reposted junk, no expired listings.',
   keywords: ['job search', 'tech jobs', 'software engineering', 'product management', 'job matching', 'career'],
   icons: {
     icon: '/paper.png',
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Hunt - Stop applying blind.',
-    description: "Find tech jobs you're actually likely to get. Join the waitlist for smarter job matching.",
+    description: "Find tech jobs you're actually likely to get. Smarter job matching, free to start.",
     url: 'https://hunt.careers',
     siteName: 'Hunt',
     type: 'website',
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Hunt - Stop applying blind.',
-    description: "Find tech jobs you're actually likely to get. Join the waitlist for smarter job matching.",
+    description: "Find tech jobs you're actually likely to get. Smarter job matching, free to start.",
     images: ['/og-image.png?v=2'],
   },
 }
