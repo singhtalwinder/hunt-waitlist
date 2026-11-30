@@ -8,7 +8,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   AVOID,
+  CAREER_CHANGE,
+  COMPANY_TYPES,
+  COUNTRIES,
   DIRECTIONS,
+  EMPLOYMENT_TYPES,
+  RELOCATION,
+  SPONSORSHIP,
   REGION_LABELS,
   REGIONS,
   ROLE_FAMILY_LABELS,
@@ -239,17 +245,46 @@ export function ProfileForm({
         <Field label="Role you're aiming for" hint="Optional. The title or direction you want to head towards, even if it's not what you do today.">
           <Input value={prefs.targetRole} maxLength={120} onChange={(e) => setPref('targetRole', e.target.value)} placeholder="Staff engineer, Head of product…" />
         </Field>
+        <Field label="Are you changing careers?" hint="If you're moving into a new field, pick the kinds of role below that you want, not the ones on your resume.">
+          <ChipGroup options={CAREER_CHANGE} value={prefs.careerChange ? [prefs.careerChange] : []} max={1} onChange={(v) => setPref('careerChange', v[0] ?? null)} />
+        </Field>
         <Field label="Kinds of role">
           <ChipGroup options={familyOptions} value={prefs.roleFamilies} onChange={(v) => setPref('roleFamilies', v)} />
         </Field>
         <Field label="Levels" hint="Leave empty to see every level.">
           <ChipGroup options={seniorityOptions} value={prefs.seniorities} onChange={(v) => setPref('seniorities', v)} />
         </Field>
+        <Field label="Kinds of organisation" hint="Optional. We use this to rank jobs, not to hide them.">
+          <ChipGroup options={COMPANY_TYPES} value={prefs.companyTypes} onChange={(v) => setPref('companyTypes', v)} />
+        </Field>
         <Field label="Where">
           <ChipGroup options={regionOptions} value={prefs.regions} onChange={(v) => setPref('regions', v)} />
         </Field>
+        <Field label="Country you live in" hint="Used to tell a job near you from one that means moving.">
+          <select
+            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs"
+            value={prefs.homeCountry ?? ''}
+            onChange={(e) => setPref('homeCountry', e.target.value || null)}
+          >
+            <option value="">Not set</option>
+            {COUNTRIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Would you relocate?" hint="Applies to on-site and hybrid jobs. Remote jobs are never affected. Needs a country above.">
+          <ChipGroup options={RELOCATION} value={prefs.relocation ? [prefs.relocation] : []} max={1} onChange={(v) => setPref('relocation', v[0] ?? null)} />
+        </Field>
+        <Field label="Visa sponsorship" hint="We rank down jobs that say they can't sponsor. We don't hide them.">
+          <ChipGroup options={SPONSORSHIP} value={prefs.sponsorship ? [prefs.sponsorship] : []} max={1} onChange={(v) => setPref('sponsorship', v[0] ?? null)} />
+        </Field>
         <Field label="How">
           <ChipGroup options={workplaceOptions} value={prefs.workplaces} onChange={(v) => setPref('workplaces', v)} />
+        </Field>
+        <Field label="Kind of employment" hint="Leave empty for any.">
+          <ChipGroup options={EMPLOYMENT_TYPES} value={prefs.employmentTypes} onChange={(v) => setPref('employmentTypes', v)} />
         </Field>
         <Field label="Minimum base salary" hint="Optional. Only used where the job lists a salary.">
           <div className="flex gap-2">

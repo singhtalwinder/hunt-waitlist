@@ -67,6 +67,56 @@ export const AVOID = [
   { id: 'defense', label: 'Defense' },
 ] as const
 
+export const CAREER_CHANGE = [
+  { id: 'same', label: "No, I'm staying in my field" },
+  { id: 'adjacent', label: 'Partly: a related field, or a different kind of role in my field' },
+  { id: 'switch', label: "Yes, I'm moving into a different field" },
+] as const
+
+/**
+ * We don't store a company's type yet, so these steer ranking (the model knows most named companies and reads
+ * the description) rather than hide jobs.
+ */
+export const COMPANY_TYPES = [
+  { id: 'startup', label: 'Early-stage startups' },
+  { id: 'scaleup', label: 'Growth-stage companies (scale-ups)' },
+  { id: 'enterprise', label: 'Large companies and multinationals' },
+  { id: 'research', label: 'Research labs and academia' },
+  { id: 'nonprofit', label: 'Non-profits, public sector and government' },
+  { id: 'agency', label: 'Agencies and consultancies' },
+] as const
+
+export const RELOCATION = [
+  { id: 'no', label: 'No, I need a role near me or remote' },
+  { id: 'country', label: 'Yes, within my country' },
+  { id: 'international', label: "Yes, I'd move abroad for the right role" },
+] as const
+
+export const SPONSORSHIP = [
+  { id: 'no', label: "No, I can already work in the countries I'm applying to" },
+  { id: 'yes', label: 'Yes, I would need visa sponsorship' },
+] as const
+
+export const EMPLOYMENT_TYPES = [
+  { id: 'full_time', label: 'Full-time' },
+  { id: 'part_time', label: 'Part-time' },
+  { id: 'contract', label: 'Contract or freelance' },
+  { id: 'internship', label: 'Internship' },
+] as const
+
+/** Where people live, as the ISO codes job listings are parsed to. 'OTHER' means somewhere we don't list. */
+export const COUNTRIES = [
+  ['AU', 'Australia'], ['AT', 'Austria'], ['BE', 'Belgium'], ['BR', 'Brazil'], ['BG', 'Bulgaria'], ['CA', 'Canada'], ['HR', 'Croatia'],
+  ['CY', 'Cyprus'], ['CZ', 'Czechia'], ['DK', 'Denmark'], ['EE', 'Estonia'], ['FI', 'Finland'], ['FR', 'France'], ['DE', 'Germany'],
+  ['GR', 'Greece'], ['HU', 'Hungary'], ['IS', 'Iceland'], ['IN', 'India'], ['IE', 'Ireland'], ['IL', 'Israel'], ['IT', 'Italy'],
+  ['JP', 'Japan'], ['LV', 'Latvia'], ['LT', 'Lithuania'], ['LU', 'Luxembourg'], ['MT', 'Malta'], ['MX', 'Mexico'], ['NL', 'Netherlands'],
+  ['NZ', 'New Zealand'], ['NO', 'Norway'], ['PL', 'Poland'], ['PT', 'Portugal'], ['RO', 'Romania'], ['SG', 'Singapore'], ['SK', 'Slovakia'],
+  ['SI', 'Slovenia'], ['ZA', 'South Africa'], ['ES', 'Spain'], ['SE', 'Sweden'], ['CH', 'Switzerland'], ['AE', 'United Arab Emirates'],
+  ['GB', 'United Kingdom'], ['US', 'United States'], ['OTHER', 'Somewhere else'],
+].map(([id, label]) => ({ id, label }))
+
+export const countryLabel = (code: string | null) => COUNTRIES.find((c) => c.id === code)?.label ?? null
+
 const ids = <T extends readonly { id: string }[]>(list: T) => list.map((o) => o.id) as [T[number]['id'], ...T[number]['id'][]]
 
 /** What the model extracts from a resume. Everything is optional so a sparse resume still parses. */
@@ -110,6 +160,16 @@ export const preferencesSchema = z.object({
   track: z.enum(ids(TRACKS)).nullable().default(null),
   avoid: z.array(z.enum(ids(AVOID))),
   notes: z.string().max(600).describe('Free-text dealbreakers and wishes'),
+  /** Whether they're leaving their field. Their kinds of role then come from what they pick, not from their resume. */
+  careerChange: z.enum(ids(CAREER_CHANGE)).nullable().default(null),
+  /** Organisation types that appeal. Empty means no preference. Steers ranking only. */
+  companyTypes: z.array(z.enum(ids(COMPANY_TYPES))).default([]),
+  /** ISO country they live in, or 'OTHER'. Needed to tell a local role from one that means moving. */
+  homeCountry: z.string().trim().max(5).nullable().default(null),
+  relocation: z.enum(ids(RELOCATION)).nullable().default(null),
+  sponsorship: z.enum(ids(SPONSORSHIP)).nullable().default(null),
+  /** Empty means any. */
+  employmentTypes: z.array(z.enum(ids(EMPLOYMENT_TYPES))).default([]),
 })
 export type Preferences = z.infer<typeof preferencesSchema>
 
@@ -143,6 +203,12 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     track: null,
     avoid: [],
     notes: '',
+    careerChange: null,
+    companyTypes: [],
+    homeCountry: null,
+    relocation: null,
+    sponsorship: null,
+    employmentTypes: [],
   }
 }
 
@@ -154,6 +220,19 @@ export function applyTrack(levels: Preferences['seniorities'], track: Preference
   if (track === 'ic') return levels.filter((l) => !isManagementLevel(l))
   if (track === 'management' && levels.length && !levels.includes('manager')) return [...levels, 'manager']
   return levels
+}
+
+/**
+ * Someone moving into a new field usually starts a rung below where their old title would put them, so let that
+ * rung through. Only the ladder moves; management levels stay as they are.
+ */
+export function applyCareerChange(levels: Preferences['seniorities'], change: Preferences['careerChange']): Preferences['seniorities'] {
+  if (change !== 'switch' || !levels.length) return levels
+  const ladder = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal'] as const
+  const lowest = Math.min(...levels.map((l) => ladder.indexOf(l as (typeof ladder)[number])).filter((i) => i >= 0))
+  if (!Number.isFinite(lowest) || lowest <= 1) return levels
+  const below = ladder[lowest - 1]
+  return levels.includes(below) ? levels : [below, ...levels]
 }
 
 /** Their level plus one either side: a senior engineer should see staff roles and some mid roles. */
@@ -195,6 +274,8 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
     profile.skills.length ? `Skills: ${profile.skills.join(', ')}` : '',
     ...recent,
     prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+    prefs.careerChange === 'switch' ? 'Changing career into a new field' : '',
+    prefs.companyTypes.length ? `Organisations: ${prefs.companyTypes.map((t) => COMPANY_TYPES.find((o) => o.id === t)?.label ?? t).join(', ')}` : '',
     prefs.notes ? `Wants: ${prefs.notes}` : '',
   ]
     .filter(Boolean)

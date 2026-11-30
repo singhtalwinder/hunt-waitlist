@@ -6,12 +6,20 @@ import { retryParse, suggestPaths, type SaveProfileInput } from '@/app/app/actio
 import { Input } from '@/components/ui/input'
 import type { CareerPath } from '@/lib/candidate/paths'
 import {
+  applyCareerChange,
   applyTrack,
   AVOID,
+  CAREER_CHANGE,
+  COMPANY_TYPES,
+  COUNTRIES,
   defaultPreferences,
   DIRECTIONS,
+  EMPLOYMENT_TYPES,
   emptyProfile,
   readProfile,
+  RELOCATION,
+  ROLE_FAMILY_LABELS,
+  SPONSORSHIP,
   STRENGTHS,
   STRICTNESS,
   TRACKS,
@@ -20,12 +28,18 @@ import {
   type Preferences,
   type ResumeProfile,
 } from '@/lib/candidate/profile'
+import { ROLE_FAMILIES } from '@/lib/engine/classify'
+import { countriesFromText, regionForCountry } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
-import { OptionList } from './chips'
+import { ChipGroup, OptionList } from './chips'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
-type Answers = Pick<Preferences, 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces' | 'targetRole'>
+type Answers = Pick<
+  Preferences,
+  | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces' | 'targetRole'
+  | 'careerChange' | 'roleFamilies' | 'companyTypes' | 'homeCountry' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency'
+>
 
 /**
  * Where the resume is. 'idle' means there isn't one (filling in by hand). Reading takes a while, so it runs
@@ -44,17 +58,32 @@ const POLL_MS = 2000
 const GIVE_UP_MS = 120_000
 const TIMEOUT_MESSAGE = 'Reading your resume took too long. Try again below, or fill in your profile yourself.'
 
+type Option = { id: string; label: string }
+type Common = { prompt: string; hint?: string; section: string; optional?: boolean; when?: (a: Answers) => boolean }
+type ChoiceKey = 'direction' | 'careerChange' | 'roleFamilies' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
 type Question =
-  | { key: 'direction' | 'track' | 'strictness' | 'strengths' | 'workplaces' | 'avoid'; prompt: string; hint?: string; options: readonly { id: string; label: string }[]; multi: boolean; max?: number; optional?: boolean; other?: { label: string; placeholder: string } }
-  | { key: 'targetRole'; prompt: string; hint?: string; placeholder: string; text: true; optional: true }
+  | (Common & { kind: 'choice'; key: ChoiceKey; options: readonly Option[]; multi: boolean; max?: number; chips?: boolean; other?: { label: string; placeholder: string } })
+  | (Common & { kind: 'text'; key: 'targetRole'; placeholder: string })
+  | (Common & { kind: 'select'; key: 'homeCountry'; options: readonly Option[] })
+  | (Common & { kind: 'salary'; key: 'minSalary' })
+
+const FAMILY_OPTIONS: Option[] = ROLE_FAMILIES.filter((f) => f !== 'other').map((id) => ({ id, label: ROLE_FAMILY_LABELS[id] }))
+const CURRENCIES = ['USD', 'GBP', 'EUR'].map((id) => ({ id, label: id }))
+/** Currency people in a country most likely think in; they can change it. */
+const currencyFor = (country: string | null): Preferences['salaryCurrency'] => (country === 'GB' ? 'GBP' : country && regionForCountry(country) === 'eu' ? 'EUR' : 'USD')
+/** Moving only matters for jobs somewhere in particular, so skip it for people who only want remote. */
+const asksRelocation = (a: Answers) => a.workplaces.some((w) => w !== 'remote') && !!a.homeCountry && a.homeCountry !== 'OTHER'
 
 /**
- * One per screen. Every question is something a job listing can answer (title, level, whether it manages
- * people, the day-to-day work, where it is, what the description says), because a listing is all we'll have to
- * compare against. We deliberately don't ask about company size, culture or growth: listings don't show them.
+ * One per screen, in the order a recruiter would ask: where you're headed, what kind of organisation, where
+ * you can work, the terms, then dealbreakers. Most of these become filters on what a listing says (level,
+ * country, employment type, pay). Organisation type and visa needs can't be read off a listing reliably, so
+ * they guide how the model ranks instead of hiding jobs.
  */
 const QUESTIONS: readonly Question[] = [
   {
+    kind: 'choice',
+    section: 'Where you are headed',
     key: 'direction',
     prompt: "What best describes what you're looking for next?",
     options: DIRECTIONS,
@@ -62,24 +91,130 @@ const QUESTIONS: readonly Question[] = [
     other: { label: 'Looking for next', placeholder: 'e.g. move into a product role' },
   },
   {
+    kind: 'choice',
+    section: 'Where you are headed',
+    key: 'careerChange',
+    prompt: 'Are you changing careers?',
+    hint: "Moving into a new field? We'll look at what carries over instead of only roles like your last one.",
+    options: CAREER_CHANGE,
+    multi: false,
+  },
+  {
+    kind: 'choice',
+    section: 'Where you are headed',
+    key: 'roleFamilies',
+    prompt: 'What kind of work do you want to do next?',
+    hint: 'Pick every field you would consider. If you leave it blank we use what your resume shows.',
+    options: FAMILY_OPTIONS,
+    multi: true,
+    chips: true,
+    optional: true,
+  },
+  {
+    kind: 'text',
+    section: 'Where you are headed',
     key: 'targetRole',
     prompt: 'If the right job came up, what would it be called?',
     hint: "Optional. A title, or just a direction. If you're not sure, we'll suggest options based on your background.",
     placeholder: 'e.g. Staff engineer, Head of product, Data scientist',
-    text: true,
     optional: true,
   },
-  { key: 'track', prompt: 'Do you want to lead people in your next role?', options: TRACKS, multi: false, other: { label: 'On leading people', placeholder: 'e.g. tech lead, but no performance reviews' } },
-  { key: 'strengths', prompt: 'What do you want to spend most of your time doing?', options: STRENGTHS, multi: true, max: 2, other: { label: 'Wants to spend their time on', placeholder: 'e.g. working directly with customers' } },
   {
+    kind: 'choice',
+    section: 'Where you are headed',
+    key: 'track',
+    prompt: 'Do you want to lead people in your next role?',
+    options: TRACKS,
+    multi: false,
+    other: { label: 'On leading people', placeholder: 'e.g. tech lead, but no performance reviews' },
+  },
+  {
+    kind: 'choice',
+    section: 'Where you are headed',
+    key: 'strengths',
+    prompt: 'What do you want to spend most of your time doing?',
+    options: STRENGTHS,
+    multi: true,
+    max: 2,
+    other: { label: 'Wants to spend their time on', placeholder: 'e.g. working directly with customers' },
+  },
+  {
+    kind: 'choice',
+    section: 'The organisation',
+    key: 'companyTypes',
+    prompt: 'What kinds of organisation appeal to you?',
+    hint: 'Pick any that apply. We use this to rank jobs, not to hide them.',
+    options: COMPANY_TYPES,
+    multi: true,
+    optional: true,
+  },
+  {
+    kind: 'select',
+    section: 'Where you can work',
+    key: 'homeCountry',
+    prompt: 'Which country do you live in?',
+    hint: 'So we can tell a job near you from one that means moving.',
+    options: COUNTRIES,
+  },
+  {
+    kind: 'choice',
+    section: 'Where you can work',
     key: 'workplaces',
-    prompt: 'Where are you happy to work from?',
+    prompt: 'How are you happy to work?',
     hint: 'Pick any that apply. We only show jobs that fit.',
     options: WORKPLACE_PREFS.map((id) => ({ id, label: WORKPLACE_LABELS[id] })),
     multi: true,
   },
-  { key: 'avoid', prompt: 'Anything in a job description that would put you off?', hint: 'We check each listing for these. If it doesn\'t say, we won\'t assume.', options: AVOID, multi: true, optional: true, other: { label: 'Put off by', placeholder: 'e.g. sales-led culture, heavy meetings' } },
-  { key: 'strictness', prompt: 'How focused should we be when showing you jobs?', options: STRICTNESS, multi: false },
+  {
+    kind: 'choice',
+    section: 'Where you can work',
+    key: 'relocation',
+    prompt: 'Would you relocate for the right role?',
+    hint: 'This applies to on-site and hybrid jobs. Remote jobs are not affected.',
+    options: RELOCATION,
+    multi: false,
+    when: asksRelocation,
+  },
+  {
+    kind: 'choice',
+    section: 'Where you can work',
+    key: 'sponsorship',
+    prompt: 'Will you need visa sponsorship?',
+    hint: "We won't hide jobs, but we'll rank down ones that say they can't sponsor.",
+    options: SPONSORSHIP,
+    multi: false,
+    optional: true,
+  },
+  {
+    kind: 'choice',
+    section: 'The terms',
+    key: 'employmentTypes',
+    prompt: 'What kind of employment are you after?',
+    hint: 'Pick any that apply. Leave it blank for any.',
+    options: EMPLOYMENT_TYPES,
+    multi: true,
+    optional: true,
+  },
+  {
+    kind: 'salary',
+    section: 'The terms',
+    key: 'minSalary',
+    prompt: 'What is the lowest base salary you would consider?',
+    hint: 'Optional. We only apply it to jobs that list their pay, and we allow a small margin.',
+    optional: true,
+  },
+  {
+    kind: 'choice',
+    section: 'Dealbreakers',
+    key: 'avoid',
+    prompt: 'Anything in a job description that would put you off?',
+    hint: "We check each listing for these. If it doesn't say, we won't assume.",
+    options: AVOID,
+    multi: true,
+    optional: true,
+    other: { label: 'Put off by', placeholder: 'e.g. sales-led culture, heavy meetings' },
+  },
+  { kind: 'choice', section: 'Dealbreakers', key: 'strictness', prompt: 'How focused should we be when showing you jobs?', options: STRICTNESS, multi: false },
 ]
 
 export function OnboardingFlow({ userId, initial }: { userId: string; initial: OnboardingInitial }) {
@@ -94,6 +229,16 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     track: initial.preferences.track,
     workplaces: initial.preferences.workplaces,
     targetRole: initial.preferences.targetRole,
+    careerChange: initial.preferences.careerChange,
+    // Blank means "use my resume", so the resume's guess is not pre-selected as if they had chosen it.
+    roleFamilies: [],
+    companyTypes: initial.preferences.companyTypes,
+    homeCountry: initial.preferences.homeCountry,
+    relocation: initial.preferences.relocation,
+    sponsorship: initial.preferences.sponsorship,
+    employmentTypes: initial.preferences.employmentTypes,
+    minSalary: initial.preferences.minSalary,
+    salaryCurrency: initial.preferences.salaryCurrency,
   })
   // Typed "Other" answers by question. They're passed on as notes, so they reach the ranker and stay editable on the review page.
   const [others, setOthers] = useState<Record<string, string | null>>({})
@@ -141,18 +286,23 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     }
   }, [parse.status, retrying, userId])
 
-  const questionsDone = step >= QUESTIONS.length
   const profile = parse.profile
+  // Their resume usually says where they live, so the question starts as a confirmation. Their own pick always wins.
+  const guessed = profile?.location ? countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) : undefined
+  const resolved: Answers = answers.homeCountry ? answers : { ...answers, homeCountry: guessed ?? null }
+  // Some questions only apply given earlier answers (relocation needs a country and an on-site or hybrid job).
+  const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
+  const questionsDone = step >= visible.length
   const otherNotes = QUESTIONS.flatMap((qq) => {
-    const text = 'other' in qq && qq.other ? others[qq.key]?.trim() : ''
-    return text && 'other' in qq && qq.other ? [`${qq.other.label}: ${text}`] : []
+    const text = qq.kind === 'choice' && qq.other ? others[qq.key]?.trim() : ''
+    return text && qq.kind === 'choice' && qq.other ? [`${qq.other.label}: ${text}`] : []
   }).join('\n')
 
   // Once we know both where they've been and where they want to go, work out where the two line up.
   useEffect(() => {
     if (!questionsDone || !profile?.headline) return
-    const { direction, strengths, track, avoid, targetRole } = answers
-    const preferences = { direction, strengths, track, avoid, targetRole: targetRole.trim(), notes: otherNotes }
+    const { direction, strengths, track, avoid, targetRole, careerChange } = answers
+    const preferences = { direction, strengths, track, avoid, targetRole: targetRole.trim(), careerChange, notes: otherNotes }
     // Going back and changing an answer asks again; the same answers never do.
     const key = JSON.stringify(preferences)
     if (askedPaths.current === key) return
@@ -211,7 +361,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
     return (
       <div className="animate-in fade-in duration-300">
-        <button onClick={() => setStep(QUESTIONS.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
+        <button onClick={() => setStep(visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
           <ArrowLeft className="size-4" /> Back to questions
         </button>
         <h1 className="font-hunt text-3xl font-bold text-black">{manual ? 'Tell us about your background' : 'Check your profile'}</h1>
@@ -258,9 +408,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             profile: reviewProfile,
             preferences: {
               ...initial.preferences,
-              roleFamilies: initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
-              seniorities: applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track),
-              ...answers,
+              ...resolved,
+              // What they picked wins; blank falls back to what the resume shows.
+              roleFamilies: answers.roleFamilies.length ? answers.roleFamilies : initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
+              seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
+              // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
+              relocation: asksRelocation(resolved) ? answers.relocation : null,
               notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
             },
           }}
@@ -269,60 +422,108 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
-  const q = QUESTIONS[step]
-  const isText = 'text' in q
-  const textValue = answers.targetRole
-  const selected = isText ? [] : (() => {
+  const q = visible[step]
+  const selected = q.kind === 'choice' ? (() => {
     const v = answers[q.key] as string[] | string | null
     return Array.isArray(v) ? v : v ? [v] : []
-  })()
-  const otherText = !isText && q.other ? (others[q.key] ?? null) : null
+  })() : []
+  const otherText = q.kind === 'choice' && q.other ? (others[q.key] ?? null) : null
   const otherFilled = !!otherText?.trim()
-  const canContinue = ('optional' in q && q.optional) || (isText ? !!textValue.trim() : selected.length > 0 || otherFilled)
+  const canContinue =
+    !!q.optional ||
+    (q.kind === 'text' ? !!answers.targetRole.trim() : q.kind === 'select' ? !!resolved.homeCountry : q.kind === 'salary' ? true : selected.length > 0 || otherFilled)
   const set = (next: string[]) => {
-    if (isText) return
+    if (q.kind !== 'choice') return
     setAnswers((a) => ({ ...a, [q.key]: q.multi ? next : (next[0] ?? null) }))
     // One answer only: picking a listed option replaces a typed one.
     if (!q.multi) setOthers((o) => ({ ...o, [q.key]: null }))
   }
   const setOther = (value: string | null) => {
-    if (isText) return
+    if (q.kind !== 'choice') return
     setOthers((o) => ({ ...o, [q.key]: value }))
     if (value !== null && !q.multi) setAnswers((a) => ({ ...a, [q.key]: null }))
   }
   const next = () => canContinue && setStep(step + 1)
-  const lastLabel = q.key === 'avoid' && !selected.length && !otherFilled ? 'Nothing to avoid' : q.key === 'targetRole' && !textValue.trim() ? 'Not sure yet' : 'Continue'
+  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'text' ? !answers.targetRole.trim() : q.kind === 'salary' ? !answers.minSalary : false
+  const lastLabel = !blank
+    ? 'Continue'
+    : ({
+        avoid: 'Nothing to avoid',
+        targetRole: 'Not sure yet',
+        roleFamilies: parse.status === 'idle' ? 'Skip for now' : 'Use what my resume shows',
+        companyTypes: 'No preference',
+        employmentTypes: 'Any kind',
+        minSalary: 'No minimum',
+        sponsorship: 'Skip',
+      } as Record<string, string>)[q.key] ?? 'Continue'
+  const currency = answers.salaryCurrency ?? currencyFor(resolved.homeCountry)
 
   return (
-    <div key={step} className="animate-in fade-in slide-in-from-right-4 duration-300">
+    <div key={q.key} className="animate-in fade-in slide-in-from-right-4 duration-300">
       {step === 0 && (
         <div className="mb-8 flex items-start gap-4 rounded-2xl border border-gray-100 bg-gray-50 p-6">
           <div className="min-w-0 flex-1">
             <h2 className="font-hunt text-xl font-bold text-black">A few quick questions</h2>
-            <p className="mt-1 text-gray-600">Your resume shows where you&apos;ve been. These tell us where you want to go, so we can find roles that fit both.</p>
+            <p className="mt-1 text-gray-600">Your resume shows where you&apos;ve been. These tell us where you want to go and what you can say yes to, so every match fits both.</p>
           </div>
         </div>
       )}
       <div className="mb-2 flex items-center justify-between gap-4">
         <p className="text-sm font-medium text-primary">
-          Question {step + 1} of {QUESTIONS.length}
+          {q.section} · {step + 1} of {visible.length}
         </p>
         <ParseBadge parse={parse} />
       </div>
       <h2 className="mb-2 font-hunt text-2xl font-bold text-black md:text-3xl">{q.prompt}</h2>
-      <p className="mb-6 text-sm text-gray-500">
-        {q.hint ?? (!isText && q.multi ? (q.max ? `Pick up to ${q.max}` : 'Pick any that apply') : '\u00a0')}
-      </p>
-      {isText ? (
+      <p className="mb-6 text-sm text-gray-500">{q.hint ?? (q.kind === 'choice' && q.multi ? (q.max ? `Pick up to ${q.max}` : 'Pick any that apply') : '\u00a0')}</p>
+      {q.kind === 'text' ? (
         <Input
           autoFocus
-          value={textValue}
+          value={answers.targetRole}
           maxLength={120}
           placeholder={q.placeholder}
           onChange={(e) => setAnswers((a) => ({ ...a, targetRole: e.target.value }))}
           onKeyDown={(e) => e.key === 'Enter' && next()}
           className="h-14 rounded-xl border-2 px-4 text-base"
         />
+      ) : q.kind === 'select' ? (
+        <select
+          autoFocus
+          value={resolved.homeCountry ?? ''}
+          onChange={(e) => setAnswers((a) => ({ ...a, homeCountry: e.target.value || null }))}
+          className="h-14 w-full rounded-xl border-2 border-gray-200 bg-white px-4 text-base outline-none focus:border-primary"
+        >
+          <option value="">Choose a country</option>
+          {q.options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : q.kind === 'salary' ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <Input
+              autoFocus
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1000}
+              value={answers.minSalary ?? ''}
+              placeholder="e.g. 90000"
+              onChange={(e) => {
+                const n = Math.round(Number(e.target.value))
+                setAnswers((a) => ({ ...a, minSalary: e.target.value === '' || !(n > 0) ? null : n, salaryCurrency: a.salaryCurrency ?? currency }))
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && next()}
+              className="h-14 max-w-60 rounded-xl border-2 px-4 text-base"
+            />
+            <span className="text-sm text-gray-500">a year, before tax</span>
+          </div>
+          <ChipGroup options={CURRENCIES} value={[currency ?? 'USD']} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] as Preferences['salaryCurrency'] }))} />
+        </div>
+      ) : q.chips ? (
+        <ChipGroup options={q.options} value={selected} onChange={set} max={q.max} />
       ) : (
         <OptionList
           options={q.options}

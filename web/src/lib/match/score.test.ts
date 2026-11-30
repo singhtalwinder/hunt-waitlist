@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adjacentSeniorities, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
+import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
 import { heuristicExplanation, passesHardFilters, skillOverlap, verdictFor, visibleVerdicts, type MatchableJob } from './score'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
@@ -46,6 +46,33 @@ describe('passesHardFilters', () => {
   it('drops contracts only when asked', () => {
     expect(passesHardFilters(job({ employment_type: 'contract' }), prefs)).toBe(true)
     expect(passesHardFilters(job({ employment_type: 'contract' }), { ...prefs, avoid: ['contract'] })).toBe(false)
+  })
+  it('drops on-site roles abroad for people who will not relocate, and keeps remote and unlisted ones', () => {
+    const local = { ...prefs, homeCountry: 'GB', relocation: 'no' as const }
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), local)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'hybrid', countries: ['DE'] }), { ...local, relocation: 'country' as const })).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), local)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB', 'DE'] }), local)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'remote', countries: ['DE'] }), local)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: [] }), local)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'unknown', countries: ['DE'] }), local)).toBe(true)
+  })
+  it('lets people who would move abroad, or never said, see roles in other countries', () => {
+    const abroad = { ...prefs, homeCountry: 'GB', relocation: 'international' as const }
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), abroad)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, homeCountry: 'GB' })).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, relocation: 'no' as const })).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, homeCountry: 'OTHER', relocation: 'no' as const })).toBe(true)
+  })
+  it('filters by employment type only when chosen, and counts temporary as contract', () => {
+    const ft = { ...prefs, employmentTypes: ['full_time' as const] }
+    expect(passesHardFilters(job({ employment_type: 'part_time' }), ft)).toBe(false)
+    expect(passesHardFilters(job({ employment_type: 'internship' }), ft)).toBe(false)
+    expect(passesHardFilters(job({ employment_type: 'full_time' }), ft)).toBe(true)
+    expect(passesHardFilters(job({ employment_type: null }), ft)).toBe(true)
+    expect(passesHardFilters(job({ employment_type: 'part_time' }), prefs)).toBe(true)
+    expect(passesHardFilters(job({ employment_type: 'temporary' }), { ...prefs, employmentTypes: ['contract' as const] })).toBe(true)
+    expect(passesHardFilters(job({ employment_type: 'temporary' }), ft)).toBe(false)
   })
   it('keeps people-manager roles away from hands-on candidates only', () => {
     // No level filter, so only the track decides.
@@ -103,6 +130,23 @@ describe('preferences', () => {
     expect(applyTrack(['mid', 'senior', 'staff'], 'management')).toEqual(['mid', 'senior', 'staff', 'manager'])
     expect(applyTrack(['mid', 'senior'], 'either')).toEqual(['mid', 'senior'])
     expect(applyTrack([], 'management')).toEqual([])
+  })
+
+  it('lets career changers in one rung below their level', () => {
+    expect(applyCareerChange(['senior', 'staff'], 'switch')).toEqual(['mid', 'senior', 'staff'])
+    expect(applyCareerChange(['mid', 'senior'], 'switch')).toEqual(['junior', 'mid', 'senior'])
+    expect(applyCareerChange(['mid', 'senior', 'staff'], 'adjacent')).toEqual(['mid', 'senior', 'staff'])
+    expect(applyCareerChange(['junior'], 'switch')).toEqual(['junior'])
+    expect(applyCareerChange(['manager', 'director'], 'switch')).toEqual(['manager', 'director'])
+    expect(applyCareerChange([], 'switch')).toEqual([])
+  })
+
+  it('reads preferences saved before these questions existed', () => {
+    const prefs = readPreferences({ regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' })
+    expect(prefs.careerChange).toBeNull()
+    expect(prefs.companyTypes).toEqual([])
+    expect(prefs.relocation).toBeNull()
+    expect(prefs.employmentTypes).toEqual([])
   })
 
   it('reads preferences saved before career-path questions existed', () => {

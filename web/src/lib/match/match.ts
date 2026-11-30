@@ -9,7 +9,7 @@ import { heuristicExplanation, passesHardFilters, type MatchableJob } from './sc
 const SHORTLIST = 80
 const MAX_RANKED = 30
 const JOB_COLUMNS =
-  'id, title, company_id, role_family, seniority, skills, regions, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name)'
+  'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name)'
 
 export interface MatchOptions {
   /** 'profile' replaces unseen matches (the old ones were scored against a stale profile). */

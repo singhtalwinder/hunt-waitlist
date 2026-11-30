@@ -165,7 +165,7 @@ export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<Ac
 
 const suggestSchema = z.object({
   profile: resumeProfileSchema,
-  preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRole: true, notes: true }),
+  preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRole: true, notes: true, careerChange: true }),
 })
 
 /** Career paths that line up what their history shows with what they told us they want. Empty on any failure. */

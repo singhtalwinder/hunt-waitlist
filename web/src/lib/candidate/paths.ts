@@ -2,7 +2,7 @@ import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { aiConfigured, fastModel } from '@/lib/ai/models'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
-import { AVOID, DIRECTIONS, STRENGTHS, TRACKS, type Preferences, type ResumeProfile } from './profile'
+import { AVOID, CAREER_CHANGE, DIRECTIONS, STRENGTHS, TRACKS, type Preferences, type ResumeProfile } from './profile'
 
 export const pathSchema = z.object({
   paths: z
@@ -25,7 +25,7 @@ const label = <T extends readonly { id: string; label: string }[]>(list: T, id: 
  * Looks at where someone has been (resume) next to where they say they want to go (answers) and proposes
  * the few career paths where both line up. Anything the model gets wrong degrades to no suggestions.
  */
-export async function suggestCareerPaths(profile: ResumeProfile, prefs: Pick<Preferences, 'direction' | 'strengths' | 'track' | 'avoid' | 'targetRole' | 'notes'>): Promise<CareerPath[]> {
+export async function suggestCareerPaths(profile: ResumeProfile, prefs: Pick<Preferences, 'direction' | 'strengths' | 'track' | 'avoid' | 'targetRole' | 'notes' | 'careerChange'>): Promise<CareerPath[]> {
   if (!aiConfigured() || !(profile.headline || profile.experience.length)) return []
   const exp = profile.experience.slice(0, 5).map((e) => `- ${e.title} at ${e.company} (${e.start ?? '?'}–${e.end ?? 'now'})${e.highlights.length ? `: ${e.highlights.slice(0, 3).join('; ')}` : ''}`)
   const { output } = await generateText({
@@ -48,6 +48,7 @@ export async function suggestCareerPaths(profile: ResumeProfile, prefs: Pick<Pre
       '',
       `Wants next: ${prefs.direction ? label(DIRECTIONS, prefs.direction) : 'not said'}`,
       prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+      prefs.careerChange && prefs.careerChange !== 'same' ? `Changing careers: ${label(CAREER_CHANGE, prefs.careerChange)}. Suggest the entry points their skills carry over to, not only roles like their last one.` : '',
       prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
       prefs.track ? `Leading people: ${label(TRACKS, prefs.track)}` : '',
       prefs.notes ? `In their own words:\n${prefs.notes}` : '',

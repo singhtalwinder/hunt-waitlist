@@ -11,6 +11,8 @@ export interface MatchableJob {
   regions: string[] | null
   remote_scope: string | null
   workplace: string | null
+  /** ISO codes the listing names. Empty or missing when it names none. */
+  countries?: string[] | null
   employment_type: string | null
   salary_min: number | null
   salary_max: number | null
@@ -39,6 +41,21 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolea
   if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
+  // A role that means moving, for someone who won't. Remote roles and listings with no country never count.
+  const onSite = job.workplace === 'onsite' || job.workplace === 'hybrid'
+  if (
+    onSite &&
+    (prefs.relocation === 'no' || prefs.relocation === 'country') &&
+    prefs.homeCountry &&
+    prefs.homeCountry !== 'OTHER' &&
+    job.countries?.length &&
+    !job.countries.includes(prefs.homeCountry)
+  )
+    return false
+  if (prefs.employmentTypes.length && job.employment_type) {
+    const type = job.employment_type === 'temporary' ? 'contract' : job.employment_type
+    if (!prefs.employmentTypes.includes(type as never)) return false
+  }
   if (prefs.avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
   if (prefs.minSalary && job.salary_currency === prefs.salaryCurrency) {
     const top = job.salary_max ?? job.salary_min

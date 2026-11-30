@@ -1,7 +1,21 @@
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { smartModel } from '@/lib/ai/models'
-import { AVOID, DIRECTIONS, STRENGTHS, STRICTNESS, TRACKS, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
+import {
+  AVOID,
+  CAREER_CHANGE,
+  COMPANY_TYPES,
+  countryLabel,
+  DIRECTIONS,
+  EMPLOYMENT_TYPES,
+  RELOCATION,
+  SPONSORSHIP,
+  STRENGTHS,
+  STRICTNESS,
+  TRACKS,
+  type Preferences,
+  type ResumeProfile,
+} from '@/lib/candidate/profile'
 import type { Explanation, Verdict } from './score'
 
 export const RANK_CHUNK = 10
@@ -45,6 +59,13 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     exp.length ? `Experience:\n${exp.join('\n')}` : '',
     `Wants: ${label(DIRECTIONS, prefs.direction) ?? 'open'}. Strictness: ${label(STRICTNESS, prefs.strictness)}.`,
     prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+    prefs.careerChange ? `Changing careers: ${label(CAREER_CHANGE, prefs.careerChange)}` : '',
+    prefs.companyTypes.length ? `Organisations they like: ${prefs.companyTypes.map((t) => label(COMPANY_TYPES, t)).join('; ')}` : '',
+    prefs.homeCountry ? `Lives in: ${[profile.location, countryLabel(prefs.homeCountry)].filter(Boolean).join(', ')}` : '',
+    prefs.relocation ? `Willing to relocate: ${label(RELOCATION, prefs.relocation)}` : '',
+    prefs.sponsorship ? `Visa: ${label(SPONSORSHIP, prefs.sponsorship)}` : '',
+    prefs.employmentTypes.length ? `Wants: ${prefs.employmentTypes.map((t) => label(EMPLOYMENT_TYPES, t)).join(', ')} work` : '',
+    prefs.minSalary ? `Minimum base salary: ${prefs.salaryCurrency ?? ''} ${prefs.minSalary}`.replace('  ', ' ') : '',
     prefs.track ? `Leading people: ${label(TRACKS, prefs.track)}` : '',
     prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
     prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',
@@ -79,6 +100,9 @@ export async function rankJobs(profile: ResumeProfile, prefs: Preferences, jobs:
       'Judge fit against where the candidate wants to go as well as where they have been. Their history shows what they can do;',
       '"Aiming for", "Wants" and "Wants to spend their time on" show what they want next. A role that uses their strengths and moves them towards that goal beats a lateral move.',
       'If they want something meaningfully different or more scope, do not mark a job down for lacking direct experience in it when their skills clearly transfer; say what the gap is under stretches.',
+      'If they are changing careers, weigh transferable skills and the direction they are heading above the title on their last job. Say plainly under stretches what they would have to learn.',
+      'Organisation types they like are a preference, not a rule. Use what you know about the named company and what the description says (size, funding, research, public sector). A mismatch lowers the score a little and belongs under stretches; if you cannot tell, treat it as unknown.',
+      'Relocation and visa: if the job is in another country and they will not move, it is a skip. If they need sponsorship, only mark a job down when the description clearly says it does not sponsor or requires existing work authorisation.',
       'You only have the job description. Judge from what it actually says: title, level, responsibilities, tools, domain, location, pay, whether it manages people.',
       'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
       'Only treat an avoid item as violated when the description clearly shows it.',
