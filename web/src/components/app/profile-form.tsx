@@ -1,5 +1,6 @@
 'use client'
 
+import { Loader2, Sparkles } from 'lucide-react'
 import { useState, useTransition } from 'react'
 import { completeOnboarding, saveProfile, type SaveProfileInput } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
@@ -13,10 +14,15 @@ import {
   ROLE_FAMILY_LABELS,
   STRENGTHS,
   STRICTNESS,
+  TRACKS,
+  WORKPLACE_LABELS,
   WORKPLACE_PREFS,
 } from '@/lib/candidate/profile'
+import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
+import { fromEducationRows, fromExperienceRows, toEducationRows, toExperienceRows, type EducationRow, type ExperienceRow } from '@/lib/candidate/history'
 import { ChipGroup } from './chips'
+import { HistoryEditor } from './history-editor'
 
 const SENIORITY_LABELS: Record<(typeof SENIORITIES)[number], string> = {
   intern: 'Intern',
@@ -34,7 +40,7 @@ const toOptions = <T extends string>(ids: readonly T[], labels: Record<T, string
 const seniorityOptions = toOptions(SENIORITIES, SENIORITY_LABELS)
 const familyOptions = toOptions(ROLE_FAMILIES.filter((f) => f !== 'other'), ROLE_FAMILY_LABELS)
 const regionOptions = toOptions(REGIONS, REGION_LABELS)
-const workplaceOptions = toOptions(WORKPLACE_PREFS, { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' })
+const workplaceOptions = toOptions(WORKPLACE_PREFS, WORKPLACE_LABELS)
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -59,23 +65,106 @@ function Field({ label, children, hint }: { label: string; children: React.React
 const textarea =
   'w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-export function ProfileForm({ initial, mode, fromResume = false }: { initial: SaveProfileInput; mode: 'onboarding' | 'edit'; fromResume?: boolean }) {
+const PATH_KIND: Record<CareerPath['kind'], string> = { 'next-step': 'Natural next step', stretch: 'A step up', pivot: 'A change of direction' }
+
+/**
+ * Paths the model found where their history and what they want line up. Picking one adds its kind of role and
+ * level to the filters below (and only removes what it added), so it is a shortcut, not a separate setting.
+ * `null` means still working it out; `undefined` hides the section.
+ */
+function PathSuggestions({ paths, selected, onToggle }: { paths: CareerPath[] | null; selected: string[]; onToggle: (p: CareerPath) => void }) {
+  if (paths && !paths.length) return null
+  return (
+    <section className="rounded-2xl border border-orange-200 bg-orange-50/50 p-6">
+      <h2 className="flex items-center gap-2 font-hunt text-lg font-bold text-black">
+        <Sparkles className="size-4 text-primary" /> Where we think you fit
+      </h2>
+      <p className="mt-1 text-sm text-gray-600">Your background and what you told us, side by side. Pick the ones you&apos;d like to see jobs for.</p>
+      {paths === null ? (
+        <p className="mt-5 flex items-center gap-2 text-sm text-gray-500">
+          <Loader2 className="size-4 animate-spin text-primary" /> Working out your best paths…
+        </p>
+      ) : (
+        <div className="mt-5 space-y-3">
+          {paths.map((p) => {
+            const on = selected.includes(p.title)
+            return (
+              <button
+                key={p.title}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onToggle(p)}
+                className={`w-full rounded-xl border-2 bg-white p-4 text-left transition-colors ${on ? 'border-primary' : 'border-gray-200 hover:border-gray-300'}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-semibold text-gray-900">{p.title}</span>
+                  <span className="shrink-0 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600">{PATH_KIND[p.kind]}</span>
+                </div>
+                <p className="mt-1.5 text-sm text-gray-600">{p.why}</p>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function ProfileForm({
+  initial,
+  mode,
+  fromResume = false,
+  suggestions,
+}: {
+  initial: SaveProfileInput
+  mode: 'onboarding' | 'edit'
+  fromResume?: boolean
+  suggestions?: CareerPath[] | null
+}) {
   const [fullName, setFullName] = useState(initial.fullName ?? '')
   const [profile, setProfile] = useState(initial.profile)
   const [prefs, setPrefs] = useState(initial.preferences)
   const [skillsText, setSkillsText] = useState(initial.profile.skills.join(', '))
+  const [experience, setExperience] = useState<ExperienceRow[]>(() => toExperienceRows(initial.profile.experience))
+  const [education, setEducation] = useState<EducationRow[]>(() => toEducationRows(initial.profile.education))
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
   const [pending, start] = useTransition()
+  // title -> what picking it added to the filters, so un-picking undoes exactly that.
+  const [picked, setPicked] = useState<Record<string, { family: boolean; level: boolean }>>({})
 
   const setP = <K extends keyof typeof profile>(key: K, value: (typeof profile)[K]) => setProfile((p) => ({ ...p, [key]: value }))
   const setPref = <K extends keyof typeof prefs>(key: K, value: (typeof prefs)[K]) => setPrefs((p) => ({ ...p, [key]: value }))
 
+  const togglePath = (p: CareerPath) => {
+    const prev = picked[p.title]
+    if (prev) {
+      setPicked((x) => Object.fromEntries(Object.entries(x).filter(([title]) => title !== p.title)))
+      setPrefs((x) => ({
+        ...x,
+        roleFamilies: prev.family ? x.roleFamilies.filter((f) => f !== p.roleFamily) : x.roleFamilies,
+        seniorities: prev.level ? x.seniorities.filter((l) => l !== p.seniority) : x.seniorities,
+        targetRole: x.targetRole === p.title ? '' : x.targetRole,
+      }))
+      return
+    }
+    setPicked((x) => ({ ...x, [p.title]: { family: !prefs.roleFamilies.includes(p.roleFamily), level: !!prefs.seniorities.length && !prefs.seniorities.includes(p.seniority) } }))
+    setPrefs((x) => ({
+      ...x,
+      roleFamilies: x.roleFamilies.includes(p.roleFamily) ? x.roleFamilies : [...x.roleFamilies, p.roleFamily],
+      // An empty level list already means every level.
+      seniorities: !x.seniorities.length || x.seniorities.includes(p.seniority) ? x.seniorities : [...x.seniorities, p.seniority],
+      targetRole: x.targetRole.trim() ? x.targetRole : p.title,
+    }))
+  }
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const skills = [...new Set(skillsText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, 30)
+    const history = fromExperienceRows(experience)
+    if (!history.ok) return setResult({ ok: false, message: history.message })
     const payload: SaveProfileInput = {
       fullName: fullName.trim() || null,
-      profile: { ...profile, skills, roleFamilies: profile.roleFamilies.length ? profile.roleFamilies : prefs.roleFamilies.slice(0, 3) },
+      profile: { ...profile, skills, experience: history.value, education: fromEducationRows(education), roleFamilies: profile.roleFamilies.length ? profile.roleFamilies : prefs.roleFamilies.slice(0, 3) },
       preferences: prefs,
     }
     if (!payload.profile.headline.trim()) return setResult({ ok: false, message: 'Add a one-line headline so we know what you do.' })
@@ -131,22 +220,25 @@ export function ProfileForm({ initial, mode, fromResume = false }: { initial: Sa
         <Field label="Skills" hint="Comma separated, most important first.">
           <textarea rows={2} className={textarea} value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="TypeScript, Postgres, Kubernetes, payments" />
         </Field>
-        {profile.experience.length > 0 && (
-          <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
-            <p className="mb-2 font-medium text-gray-800">From your resume</p>
-            <ul className="space-y-1">
-              {profile.experience.slice(0, 5).map((x, i) => (
-                <li key={i}>
-                  {x.title} · {x.company}
-                  {x.start && <span className="text-gray-400"> · {x.start}–{x.end ?? 'now'}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Section>
 
+      <Section
+        title="Work history"
+        hint={
+          mode === 'onboarding' && !fromResume
+            ? 'Your last few roles are the best signal we have. Add what you can; a rough date is fine.'
+            : 'Most recent first. Rough dates are fine.'
+        }
+      >
+        <HistoryEditor experience={experience} onExperience={setExperience} education={education} onEducation={setEducation} />
+      </Section>
+
+      {suggestions !== undefined && <PathSuggestions paths={suggestions} selected={Object.keys(picked)} onToggle={togglePath} />}
+
       <Section title="What you want next">
+        <Field label="Role you're aiming for" hint="Optional. The title or direction you want to head towards, even if it's not what you do today.">
+          <Input value={prefs.targetRole} maxLength={120} onChange={(e) => setPref('targetRole', e.target.value)} placeholder="Staff engineer, Head of product…" />
+        </Field>
         <Field label="Kinds of role">
           <ChipGroup options={familyOptions} value={prefs.roleFamilies} onChange={(v) => setPref('roleFamilies', v)} />
         </Field>
@@ -191,10 +283,13 @@ export function ProfileForm({ initial, mode, fromResume = false }: { initial: Sa
         <Field label="Match strictness">
           <ChipGroup options={STRICTNESS} value={[prefs.strictness]} max={1} onChange={(v) => v[0] && setPref('strictness', v[0])} />
         </Field>
-        <Field label="Where you do your best work (up to 2)">
+        <Field label="What you want to spend your time on (up to 2)">
           <ChipGroup options={STRENGTHS} value={prefs.strengths} max={2} onChange={(v) => setPref('strengths', v)} />
         </Field>
-        <Field label="Avoid">
+        <Field label="Do you want to lead people?">
+          <ChipGroup options={TRACKS} value={prefs.track ? [prefs.track] : []} max={1} onChange={(v) => setPref('track', v[0] ?? null)} />
+        </Field>
+        <Field label="Avoid" hint="We check each job description for these. If a listing doesn't say, we won't assume.">
           <ChipGroup options={AVOID} value={prefs.avoid} onChange={(v) => setPref('avoid', v)} />
         </Field>
         <Field label="Anything else?" hint="Dealbreakers, must-haves, the kind of team you want.">

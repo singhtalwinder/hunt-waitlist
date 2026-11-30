@@ -1,14 +1,31 @@
 'use client'
 
-import { FileText, Shield, Upload, X } from 'lucide-react'
+import { ArrowRight, FileText, Shield, Upload, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
-import { skipResume, submitResume } from '@/app/app/actions'
+import { submitResume } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 
 const MAX_BYTES = 5 * 1024 * 1024
 
-export function ResumeUpload({ userId, compact = false }: { userId: string; compact?: boolean }) {
+/**
+ * Uploads the PDF straight to storage, then tells the server to read it in the background. `onUploaded` and
+ * `onSkip` are plain client callbacks so onboarding moves on immediately; without them (the profile page)
+ * the page just re-renders to show the new state.
+ */
+export function ResumeUpload({
+  userId,
+  compact = false,
+  onUploaded,
+  onSkip,
+}: {
+  userId: string
+  compact?: boolean
+  onUploaded?: () => void
+  onSkip?: () => void
+}) {
+  const router = useRouter()
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +47,9 @@ export function ResumeUpload({ userId, compact = false }: { userId: string; comp
       const { error: upError } = await createClient().storage.from('resumes').upload(path, file, { contentType: 'application/pdf' })
       if (upError) return setError(`Upload failed: ${upError.message}`)
       const res = await submitResume(path)
-      if (!res.ok) setError(res.message)
+      if (!res.ok) return setError(res.message)
+      if (onUploaded) onUploaded()
+      else router.refresh()
     })
 
   return (
@@ -90,7 +109,7 @@ export function ResumeUpload({ userId, compact = false }: { userId: string; comp
 
       {file && (
         <Button onClick={upload} disabled={pending} className="mt-5 h-12 w-full rounded-full text-base font-semibold">
-          {pending ? 'Uploading and reading…' : 'Continue'}
+          {pending ? 'Uploading…' : 'Continue'}
         </Button>
       )}
 
@@ -103,14 +122,27 @@ export function ResumeUpload({ userId, compact = false }: { userId: string; comp
               <p>We never share it with employers. It&apos;s only used to find and explain your matches.</p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => start(async () => void (await skipResume()))}
-            className="mt-5 w-full text-center text-sm text-gray-500 hover:text-gray-900"
-          >
-            No resume handy? Fill in your profile yourself →
-          </button>
+          {onSkip && (
+            <div className="mt-6">
+              <div className="mb-4 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+                <span className="h-px flex-1 bg-gray-200" />
+                or
+                <span className="h-px flex-1 bg-gray-200" />
+              </div>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={onSkip}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-white p-4 text-left transition-colors hover:border-gray-300 disabled:opacity-50"
+              >
+                <span>
+                  <span className="block font-semibold text-gray-900">I don&apos;t have a resume</span>
+                  <span className="mt-0.5 block text-sm text-gray-500">Add your experience yourself. It takes a few minutes.</span>
+                </span>
+                <ArrowRight className="size-5 shrink-0 text-gray-400" />
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

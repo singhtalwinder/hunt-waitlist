@@ -43,10 +43,23 @@ export const STRENGTHS = [
   { id: 'improving', label: 'Improving quality, systems, or process' },
 ] as const
 
+export const TRACKS = [
+  { id: 'ic', label: "No, I want to stay hands-on (no direct reports)" },
+  { id: 'management', label: 'Yes, leading a team is where I want to go' },
+  { id: 'either', label: "Open to either, I'll judge by the role" },
+] as const
+
+export const WORKPLACE_LABELS: Record<(typeof WORKPLACE_PREFS)[number], string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }
+
+/**
+ * Only things a job description can actually tell us. Company stage and size aren't in a listing, so we don't
+ * ask about them. 'early-stage' and 'enterprise' were offered before and are dropped when old data is read.
+ */
 export const AVOID = [
-  { id: 'early-stage', label: 'Early-stage startups' },
-  { id: 'enterprise', label: 'Large enterprises' },
   { id: 'contract', label: 'Contract or freelance work' },
+  { id: 'oncall', label: 'On-call or rota duties' },
+  { id: 'travel', label: 'Frequent travel' },
+  { id: 'clearance', label: 'Security clearance required' },
   { id: 'finance', label: 'Finance & banking' },
   { id: 'healthcare', label: 'Healthcare' },
   { id: 'crypto', label: 'Crypto & Web3' },
@@ -91,6 +104,10 @@ export const preferencesSchema = z.object({
   direction: z.enum(ids(DIRECTIONS)).nullable(),
   strictness: z.enum(ids(STRICTNESS)),
   strengths: z.array(z.enum(ids(STRENGTHS))).max(2),
+  /** The job title or kind of role they are aiming for, in their words. Where they want to go, not where they've been. */
+  targetRole: z.string().trim().max(120).default(''),
+  /** Hands-on or leading people: the one career-path choice that shows up in nearly every job title and description. */
+  track: z.enum(ids(TRACKS)).nullable().default(null),
   avoid: z.array(z.enum(ids(AVOID))),
   notes: z.string().max(600).describe('Free-text dealbreakers and wishes'),
 })
@@ -122,9 +139,21 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     direction: null,
     strictness: 'mostly-strong',
     strengths: [],
+    targetRole: '',
+    track: null,
     avoid: [],
     notes: '',
   }
+}
+
+const MANAGEMENT_LEVELS: readonly string[] = ['manager', 'director', 'executive']
+export const isManagementLevel = (level: string | null) => !!level && MANAGEMENT_LEVELS.includes(level)
+
+/** Hands-on drops the management rungs; leading a team adds the first one. Open leaves the levels as they are. */
+export function applyTrack(levels: Preferences['seniorities'], track: Preferences['track']): Preferences['seniorities'] {
+  if (track === 'ic') return levels.filter((l) => !isManagementLevel(l))
+  if (track === 'management' && levels.length && !levels.includes('manager')) return [...levels, 'manager']
+  return levels
 }
 
 /** Their level plus one either side: a senior engineer should see staff roles and some mid roles. */
@@ -150,6 +179,7 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   const base = defaultPreferences(profile)
   if (!value || typeof value !== 'object') return base
   const merged = { ...base, ...(value as Partial<Preferences>) }
+  if (Array.isArray(merged.avoid)) merged.avoid = merged.avoid.filter((id) => AVOID.some((o) => o.id === id))
   const parsed = preferencesSchema.safeParse(merged)
   return parsed.success ? parsed.data : base
 }
@@ -164,6 +194,7 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
     profile.summary,
     profile.skills.length ? `Skills: ${profile.skills.join(', ')}` : '',
     ...recent,
+    prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
     prefs.notes ? `Wants: ${prefs.notes}` : '',
   ]
     .filter(Boolean)

@@ -1,4 +1,5 @@
 import { ProfileForm } from '@/components/app/profile-form'
+import { RefreshPoller } from '@/components/app/refresh-poller'
 import { ResumeUpload } from '@/components/app/resume-upload'
 import { requireUser } from '@/lib/auth'
 import { emptyProfile, readPreferences, readProfile } from '@/lib/candidate/profile'
@@ -26,9 +27,10 @@ export default async function ProfilePage() {
               ? candidate.parse_error
               : candidate.resume_path
                 ? 'Upload a new PDF to replace it. We will re-read it and update your profile.'
-                : 'Add a resume so we can fill in your experience.'}
+                : 'Add a resume and we will fill in your experience for you, or add it by hand under Work history below.'}
         </p>
         <ResumeUpload userId={user.id} compact />
+        {candidate.parse_status === 'pending' && <RefreshPoller everyMs={3000} maxTimes={40} />}
       </section>
 
       <ProfileForm

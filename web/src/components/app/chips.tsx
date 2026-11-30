@@ -50,19 +50,43 @@ export function ChipGroup<T extends string>({
   )
 }
 
+function Indicator({ on, multi }: { on: boolean; multi?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'flex size-6 shrink-0 items-center justify-center border-2 transition-all',
+        multi ? 'rounded-md' : 'rounded-full',
+        on ? (multi ? 'border-primary bg-primary' : 'border-primary') : 'border-gray-300',
+      )}
+    >
+      {on && (multi ? <Check className="size-4 text-white" strokeWidth={3} /> : <span className="size-3 rounded-full bg-primary" />)}
+    </span>
+  )
+}
+
+/** `other.value` is null while "Other" is off, and the text they have typed (possibly empty) while it is on. */
+export interface OtherAnswer {
+  value: string | null
+  onChange: (next: string | null) => void
+  placeholder?: string
+}
+
 export function OptionList<T extends string>({
   options,
   value,
   onChange,
   multi,
   max,
+  other,
 }: {
   options: readonly ChipOption<T>[]
   value: T[]
   onChange: (next: T[]) => void
   multi?: boolean
   max?: number
+  other?: OtherAnswer
 }) {
+  const otherOn = other?.value != null
   return (
     <div className="space-y-3">
       {options.map((o) => {
@@ -82,19 +106,34 @@ export function OptionList<T extends string>({
               on ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300',
             )}
           >
-            <span
-              className={cn(
-                'flex size-6 shrink-0 items-center justify-center border-2 transition-all',
-                multi ? 'rounded-md' : 'rounded-full',
-                on ? (multi ? 'border-primary bg-primary' : 'border-primary') : 'border-gray-300',
-              )}
-            >
-              {on && (multi ? <Check className="size-4 text-white" strokeWidth={3} /> : <span className="size-3 rounded-full bg-primary" />)}
-            </span>
+            <Indicator on={on} multi={multi} />
             <span className={cn('font-medium', on ? 'text-gray-900' : 'text-gray-700')}>{o.label}</span>
           </button>
         )
       })}
+      {other && (
+        <div
+          className={cn(
+            'flex w-full items-center gap-4 rounded-xl border-2 p-4 transition-all',
+            otherOn ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300',
+          )}
+        >
+          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="flex items-center gap-4 text-left">
+            <Indicator on={otherOn} multi={multi} />
+            <span className={cn('font-medium', otherOn ? 'text-gray-900' : 'text-gray-700')}>Other</span>
+          </button>
+          {otherOn && (
+            <input
+              autoFocus
+              value={other.value ?? ''}
+              maxLength={160}
+              placeholder={other.placeholder ?? 'Tell us in your own words'}
+              onChange={(e) => other.onChange(e.target.value)}
+              className="min-w-0 flex-1 border-b-2 border-gray-300 bg-transparent py-1 text-base outline-none focus:border-primary"
+            />
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adjacentSeniorities, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
+import { adjacentSeniorities, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
 import { heuristicExplanation, passesHardFilters, skillOverlap, verdictFor, visibleVerdicts, type MatchableJob } from './score'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
@@ -47,6 +47,15 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ employment_type: 'contract' }), prefs)).toBe(true)
     expect(passesHardFilters(job({ employment_type: 'contract' }), { ...prefs, avoid: ['contract'] })).toBe(false)
   })
+  it('keeps people-manager roles away from hands-on candidates only', () => {
+    // No level filter, so only the track decides.
+    const ic = { ...prefs, seniorities: [], track: 'ic' as const }
+    expect(passesHardFilters(job({ seniority: 'manager' }), ic)).toBe(false)
+    expect(passesHardFilters(job({ seniority: 'director' }), ic)).toBe(false)
+    expect(passesHardFilters(job({ seniority: 'staff' }), ic)).toBe(true)
+    expect(passesHardFilters(job({ seniority: null }), ic)).toBe(true)
+    expect(passesHardFilters(job({ seniority: 'manager' }), { ...prefs, seniorities: [], track: 'either' as const })).toBe(true)
+  })
   it('drops jobs that clearly pay below the minimum in the same currency', () => {
     const p = { ...prefs, minSalary: 100_000, salaryCurrency: 'GBP' as const }
     expect(passesHardFilters(job({ salary_max: 70_000, salary_currency: 'GBP' }), p)).toBe(false)
@@ -83,5 +92,24 @@ describe('preferences', () => {
   it('reads bad jsonb without throwing', () => {
     expect(readPreferences({ regions: 'nope' }).regions).toEqual(['us', 'uk', 'eu'])
     expect(readPreferences(null).strictness).toBe('mostly-strong')
+  })
+
+  it('drops avoid options we can no longer tell from a listing', () => {
+    expect(readPreferences({ avoid: ['early-stage', 'contract', 'enterprise'] }).avoid).toEqual(['contract'])
+  })
+
+  it('applies the career track to levels', () => {
+    expect(applyTrack(['manager', 'director', 'senior', 'staff'], 'ic')).toEqual(['senior', 'staff'])
+    expect(applyTrack(['mid', 'senior', 'staff'], 'management')).toEqual(['mid', 'senior', 'staff', 'manager'])
+    expect(applyTrack(['mid', 'senior'], 'either')).toEqual(['mid', 'senior'])
+    expect(applyTrack([], 'management')).toEqual([])
+  })
+
+  it('reads preferences saved before career-path questions existed', () => {
+    const legacy = { regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' }
+    const prefs = readPreferences(legacy)
+    expect(prefs.regions).toEqual(['uk'])
+    expect(prefs.targetRole).toBe('')
+    expect(prefs.track).toBeNull()
   })
 })

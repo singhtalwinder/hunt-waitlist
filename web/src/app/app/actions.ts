@@ -6,7 +6,8 @@ import { after } from 'next/server'
 import { z } from 'zod'
 import { requireUser } from '@/lib/auth'
 import { parseResume, refreshCandidateEmbedding } from '@/lib/candidate/parse'
-import { emptyProfile, preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
+import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
+import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { dispatchMatch } from '@/lib/trigger/dispatch'
@@ -39,19 +40,21 @@ async function currentCandidate() {
 }
 
 export async function submitResume(path: string): Promise<ActionResult> {
-  const { user, candidate } = await currentCandidate()
+  const user = await requireUser()
   // The storage policy already scopes uploads to the user's folder; this stops a forged path being recorded.
   if (!path.startsWith(`${user.id}/`) || !path.endsWith('.pdf') || path.includes('..')) {
     return { ok: false, message: 'Invalid upload path.' }
   }
   const db = createServiceClient()
-  const { error } = await db
-    .from('candidates')
-    .update({ resume_path: path, parse_status: 'pending', parse_error: null })
-    .eq('id', candidate.id)
-  if (error) return { ok: false, message: error.message }
-  parseInBackground(candidate.id)
-  refresh()
+  const update = { resume_path: path, parse_status: 'pending', parse_error: null }
+  // The row almost always exists already, so go straight to the update instead of reading it first.
+  let { data, error } = await db.from('candidates').update(update).eq('user_id', user.id).select('id').maybeSingle()
+  if (!error && !data) {
+    const candidate = await getOrCreateCandidate(user)
+    ;({ data, error } = await db.from('candidates').update(update).eq('id', candidate.id).select('id').maybeSingle())
+  }
+  if (error || !data) return { ok: false, message: error?.message ?? 'Could not save your resume.' }
+  parseInBackground(data.id)
   return { ok: true, message: 'Uploaded' }
 }
 
@@ -62,16 +65,6 @@ export async function retryParse(): Promise<ActionResult> {
   parseInBackground(candidate.id)
   refresh()
   return { ok: true, message: 'Retrying' }
-}
-
-/** Lets people without a PDF to hand fill in the profile form themselves. */
-export async function skipResume(): Promise<ActionResult> {
-  const { candidate } = await currentCandidate()
-  if (!candidate.parsed_profile) {
-    await createServiceClient().from('candidates').update({ parsed_profile: emptyProfile() }).eq('id', candidate.id)
-  }
-  refresh()
-  return { ok: true, message: 'Skipped' }
 }
 
 const saveSchema = z.object({
@@ -101,11 +94,14 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
     .eq('id', candidate.id)
   if (error) return { ok: false, message: error.message }
 
-  // Matching still works on hard filters if embedding fails, so neither step blocks saving.
-  await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
-  await dispatchMatch(candidate.id, { reason: completeOnboarding ? 'onboarding' : 'profile' }).catch((err) =>
-    console.error('dispatch match failed', err),
-  )
+  // The profile is saved; embedding and matching can take many seconds (inline matching calls the model),
+  // so they run after the response instead of keeping the person staring at a spinner.
+  // Matching still works on hard filters if embedding fails.
+  const reason = completeOnboarding ? 'onboarding' : 'profile'
+  after(async () => {
+    await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
+    await dispatchMatch(candidate.id, { reason }).catch((err) => console.error('dispatch match failed', err))
+  })
   return { ok: true, message: 'Saved', candidateId: candidate.id }
 }
 
@@ -165,4 +161,22 @@ export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<Ac
   if (error) return { ok: false, message: error.message }
   refresh()
   return { ok: true, message: frequency === 'off' ? 'Weekly email turned off' : 'Weekly email turned on' }
+}
+
+const suggestSchema = z.object({
+  profile: resumeProfileSchema,
+  preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRole: true, notes: true }),
+})
+
+/** Career paths that line up what their history shows with what they told us they want. Empty on any failure. */
+export async function suggestPaths(input: z.input<typeof suggestSchema>): Promise<{ paths: CareerPath[] }> {
+  await requireUser()
+  const parsed = suggestSchema.safeParse(input)
+  if (!parsed.success) return { paths: [] }
+  try {
+    return { paths: await suggestCareerPaths(parsed.data.profile, parsed.data.preferences) }
+  } catch (err) {
+    console.error('suggest career paths failed', err)
+    return { paths: [] }
+  }
 }

@@ -1,7 +1,7 @@
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { smartModel } from '@/lib/ai/models'
-import { AVOID, DIRECTIONS, STRENGTHS, STRICTNESS, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
+import { AVOID, DIRECTIONS, STRENGTHS, STRICTNESS, TRACKS, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { Explanation, Verdict } from './score'
 
 export const RANK_CHUNK = 10
@@ -44,7 +44,9 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     `Skills: ${profile.skills.join(', ')}`,
     exp.length ? `Experience:\n${exp.join('\n')}` : '',
     `Wants: ${label(DIRECTIONS, prefs.direction) ?? 'open'}. Strictness: ${label(STRICTNESS, prefs.strictness)}.`,
-    prefs.strengths.length ? `Does best work on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
+    prefs.targetRole ? `Aiming for: ${prefs.targetRole}` : '',
+    prefs.track ? `Leading people: ${label(TRACKS, prefs.track)}` : '',
+    prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
     prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',
     prefs.notes ? `Their notes: ${prefs.notes}` : '',
   ]
@@ -74,6 +76,12 @@ export async function rankJobs(profile: ResumeProfile, prefs: Preferences, jobs:
       'Score 0-100 for how well they fit AND how likely they would get an interview.',
       'verdict: "strong" = clearly qualified and aligned with what they want; "stretch" = plausible but with real gaps;',
       '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
+      'Judge fit against where the candidate wants to go as well as where they have been. Their history shows what they can do;',
+      '"Aiming for", "Wants" and "Wants to spend their time on" show what they want next. A role that uses their strengths and moves them towards that goal beats a lateral move.',
+      'If they want something meaningfully different or more scope, do not mark a job down for lacking direct experience in it when their skills clearly transfer; say what the gap is under stretches.',
+      'You only have the job description. Judge from what it actually says: title, level, responsibilities, tools, domain, location, pay, whether it manages people.',
+      'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
+      'Only treat an avoid item as violated when the description clearly shows it.',
       'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
       'Return one result for every job number.',
       '',

@@ -65,7 +65,8 @@ export async function parseResume(db: ServiceClient, candidateId: string): Promi
     })
     .eq('id', candidateId)
   if (upError) throw upError
-  await refreshCandidateEmbedding(db, candidateId)
+  // The profile is usable now; the embedding only matters for matching, and saving the profile redoes it, so it never fails or delays the parse.
+  await refreshCandidateEmbedding(db, candidateId).catch((err) => console.error('embed candidate failed', { candidateId, err }))
   return { ok: true }
 }
 

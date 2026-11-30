@@ -1,4 +1,4 @@
-import type { Preferences, ResumeProfile } from '@/lib/candidate/profile'
+import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { Seniority } from '@/lib/engine/classify'
 
 export interface MatchableJob {
@@ -34,6 +34,8 @@ const LADDER: Seniority[] = ['intern', 'junior', 'mid', 'senior', 'staff', 'prin
 /** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
 export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolean {
   if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
+  // Titles only say "manager" for people managers (never "Product Manager"), so this is safe to filter on.
+  if (prefs.track === 'ic' && isManagementLevel(job.seniority)) return false
   if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
