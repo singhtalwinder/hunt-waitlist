@@ -1,6 +1,8 @@
 import 'server-only'
 import { selectAll } from '@/lib/db/paginate'
 import { POPULAR_DOMAINS, logoFor } from '@/lib/live/brands'
+import type { RoleFamily } from '@/lib/engine/classify'
+import { filterValue, type Location } from '@/lib/locations'
 import { createServiceClient } from '@/lib/supabase/service'
 import { ROLE_GUIDES, type RoleGuide } from './content'
 
@@ -102,131 +104,167 @@ function tally(values: string[], total: number, limit: number): Share[] {
     .map(([label, count]) => ({ label, count, percent: Math.round((count / total) * 100) }))
 }
 
+/**
+ * Active jobs, optionally narrowed to one role family and/or one place; no filters means every active job.
+ * A city is matched through the `job_cities` side table, so that select joins it.
+ */
+function scopedJobs(db: ReturnType<typeof createServiceClient>, columns: string, family: RoleFamily | null, loc: Location | null) {
+  const city = loc?.kind === 'city'
+  // The select string is built at run time, which the Postgrest types can't follow, so the rows are typed by the callers.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let q: any = db
+    .from('jobs')
+    .select(city ? `${columns}, job_cities!inner(city)` : columns)
+    .eq('status', 'active')
+  if (family) q = q.eq('role_family', family)
+  if (city) q = q.eq('job_cities.city', filterValue(loc))
+  else if (loc?.kind === 'country') q = q.contains('countries', [filterValue(loc)])
+  else if (loc?.kind === 'remote') q = q.eq('workplace', 'remote')
+  return q
+}
+
+/** The part of a multi-location posting to show: on a city page the segment for that city, otherwise the first. */
+function placeOf(raw: string | null, loc: Location | null): string {
+  const segments = (raw ?? '').split(/\s*[;|]\s*/).map((x) => x.trim()).filter(Boolean)
+  const wanted = loc?.kind === 'city' ? loc.name.toLowerCase() : null
+  return (wanted && segments.find((x) => x.toLowerCase().includes(wanted))) || segments[0] || ''
+}
+
+interface RecentRow {
+  title: string
+  location_raw: string | null
+  countries: string[]
+  workplace: string
+  posted_at: string | null
+  first_seen_at: string
+  companies: unknown
+}
+
+/**
+ * Live numbers for the active jobs in a role family and/or place. Throws if the database is unreachable
+ * (so a page being revalidated keeps its last good version); returns null when nothing matches.
+ */
+export async function computeStats(family: RoleFamily | null, loc: Location | null): Promise<RoleStats | null> {
+  const db = createServiceClient()
+  const rows = await selectAll<Row>(
+    (from, to) =>
+      scopedJobs(db, 'company_id, skills, workplace, posted_at, first_seen_at, seniority, countries, salary_min, salary_max, salary_currency', family, loc)
+        .order('id')
+        .range(from, to),
+    20_000,
+  )
+  if (!rows.length) return null
+
+  const now = Date.now()
+  const perCompany = new Map<string, number>()
+  const skillCounts = new Map<string, number>()
+  const countries: string[] = []
+  const seniorities: string[] = []
+  const usd: { min: number; max: number }[] = []
+  let newThisWeek = 0
+  let remote = 0
+  let known = 0
+  let newest = rows[0].first_seen_at
+  for (const r of rows) {
+    perCompany.set(r.company_id, (perCompany.get(r.company_id) ?? 0) + 1)
+    if (r.first_seen_at > newest) newest = r.first_seen_at
+    if (r.posted_at && now - new Date(r.posted_at).getTime() < WEEK_MS) newThisWeek++
+    if (r.workplace !== 'unknown') {
+      known++
+      if (r.workplace === 'remote') remote++
+    }
+    for (const s of r.skills) skillCounts.set(s, (skillCounts.get(s) ?? 0) + 1)
+    if (r.countries[0]) countries.push(r.countries[0])
+    if (r.seniority) seniorities.push(r.seniority)
+    if (r.salary_currency === 'USD' && r.salary_min && r.salary_max && r.salary_min >= 20_000 && r.salary_max <= 1_500_000) {
+      usd.push({ min: r.salary_min, max: r.salary_max })
+    }
+  }
+
+  const topSkills = [...skillCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100), count: n }))
+    .filter((s) => s.percent >= 2)
+
+  const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, code: s.label, label: countryName(s.label) }))
+  const countryCounts = new Map<string, number>()
+  for (const c of countries) countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1)
+  const countryCountsObj = Object.fromEntries(countryCounts)
+  const countryPercents = Object.fromEntries([...countryCounts].map(([code, n]) => [code, (n / (countries.length || 1)) * 100]))
+
+  const seniority =
+    seniorities.length >= MIN_SAMPLE
+      ? tally(seniorities, seniorities.length, 8)
+          .filter((s) => SENIORITY_LABEL[s.label])
+          .sort((a, b) => SENIORITY_ORDER.indexOf(a.label) - SENIORITY_ORDER.indexOf(b.label))
+          .map((s) => ({ ...s, label: SENIORITY_LABEL[s.label] }))
+      : null
+
+  const salary = usd.length >= MIN_SAMPLE ? { min: median(usd.map((u) => u.min)), max: median(usd.map((u) => u.max)), sample: usd.length } : null
+
+  // Popular = well-known employers first (by fame, not volume), then the biggest remaining hirers.
+  const { data: popularRows } = await db.from('companies').select('id, name, domain, logo_url').in('domain', [...POPULAR_DOMAINS])
+  const popular = (popularRows ?? [])
+    .filter((c) => perCompany.has(c.id))
+    .sort((a, b) => POPULAR_DOMAINS.indexOf(a.domain as (typeof POPULAR_DOMAINS)[number]) - POPULAR_DOMAINS.indexOf(b.domain as (typeof POPULAR_DOMAINS)[number]))
+    .slice(0, 6)
+  const fillIds = [...perCompany.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id)
+    .filter((id) => !popular.some((c) => c.id === id))
+    .slice(0, 6 - popular.length)
+  const { data: fillRows } = fillIds.length ? await db.from('companies').select('id, name, domain, logo_url').in('id', fillIds) : { data: [] }
+  const topCompanies: TopCompany[] = [...popular, ...(fillRows ?? [])].map((c) => ({
+    name: c.name,
+    domain: c.domain,
+    logo: logoFor(c.domain, c.logo_url),
+    openRoles: perCompany.get(c.id) ?? 0,
+  }))
+
+  const { data } = (await scopedJobs(db, 'title, location_raw, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)', family, loc)
+    .order('posted_at', { ascending: false, nullsFirst: false })
+    .limit(60)) as { data: RecentRow[] | null }
+
+  const seen = new Set<string>()
+  const recent: RecentRole[] = []
+  for (const j of data ?? []) {
+    const c = j.companies as { name: string; domain: string; logo_url: string | null } | null
+    if (!c || j.title.length > 80 || seen.has(c.domain)) continue
+    seen.add(c.domain)
+    recent.push({
+      title: j.title,
+      company: c.name,
+      domain: c.domain,
+      logo: logoFor(c.domain, c.logo_url),
+      where: j.workplace === 'remote' ? 'Remote' : (placeOf(j.location_raw, loc) || (j.countries[0] ? countryName(j.countries[0]) : '')),
+      at: j.posted_at ?? j.first_seen_at,
+      atKind: j.posted_at ? 'posted' : 'found',
+    })
+    if (recent.length >= 8) break
+  }
+
+  return {
+    openRoles: rows.length,
+    companies: perCompany.size,
+    newThisWeek,
+    newestAt: newest,
+    remotePercent: known >= MIN_SAMPLE ? Math.round((remote / known) * 100) : null,
+    topSkills,
+    topCompanies,
+    topCountries: countries.length >= MIN_SAMPLE ? topCountries : [],
+    countryPercents: countries.length >= MIN_SAMPLE ? countryPercents : {},
+    countryCounts: countries.length >= MIN_SAMPLE ? countryCountsObj : {},
+    seniority,
+    salary,
+    recent,
+  }
+}
+
 /** Live numbers for one role family. Returns null if the database is unreachable so pages still render. */
 export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> {
   try {
-    const db = createServiceClient()
-    const rows = await selectAll<Row>(
-      (from, to) =>
-        db
-          .from('jobs')
-          .select('company_id, skills, workplace, posted_at, first_seen_at, seniority, countries, salary_min, salary_max, salary_currency')
-          .eq('status', 'active')
-          .eq('role_family', guide.family)
-          .order('id')
-          .range(from, to),
-      20_000,
-    )
-    if (!rows.length) return null
-
-    const now = Date.now()
-    const perCompany = new Map<string, number>()
-    const skillCounts = new Map<string, number>()
-    const countries: string[] = []
-    const seniorities: string[] = []
-    const usd: { min: number; max: number }[] = []
-    let newThisWeek = 0
-    let remote = 0
-    let known = 0
-    let newest = rows[0].first_seen_at
-    for (const r of rows) {
-      perCompany.set(r.company_id, (perCompany.get(r.company_id) ?? 0) + 1)
-      if (r.first_seen_at > newest) newest = r.first_seen_at
-      if (r.posted_at && now - new Date(r.posted_at).getTime() < WEEK_MS) newThisWeek++
-      if (r.workplace !== 'unknown') {
-        known++
-        if (r.workplace === 'remote') remote++
-      }
-      for (const s of r.skills) skillCounts.set(s, (skillCounts.get(s) ?? 0) + 1)
-      if (r.countries[0]) countries.push(r.countries[0])
-      if (r.seniority) seniorities.push(r.seniority)
-      if (r.salary_currency === 'USD' && r.salary_min && r.salary_max && r.salary_min >= 20_000 && r.salary_max <= 1_500_000) {
-        usd.push({ min: r.salary_min, max: r.salary_max })
-      }
-    }
-
-    const topSkills = [...skillCounts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([name, n]) => ({ name, percent: Math.round((n / rows.length) * 100), count: n }))
-      .filter((s) => s.percent >= 2)
-
-    const topCountries = tally(countries, countries.length || 1, 5).map((s) => ({ ...s, code: s.label, label: countryName(s.label) }))
-    const countryCounts = new Map<string, number>()
-    for (const c of countries) countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1)
-    const countryCountsObj = Object.fromEntries(countryCounts)
-    const countryPercents = Object.fromEntries([...countryCounts].map(([code, n]) => [code, (n / (countries.length || 1)) * 100]))
-
-    const seniority =
-      seniorities.length >= MIN_SAMPLE
-        ? tally(seniorities, seniorities.length, 8)
-            .filter((s) => SENIORITY_LABEL[s.label])
-            .sort((a, b) => SENIORITY_ORDER.indexOf(a.label) - SENIORITY_ORDER.indexOf(b.label))
-            .map((s) => ({ ...s, label: SENIORITY_LABEL[s.label] }))
-        : null
-
-    const salary = usd.length >= MIN_SAMPLE ? { min: median(usd.map((u) => u.min)), max: median(usd.map((u) => u.max)), sample: usd.length } : null
-
-    // Popular = well-known employers first (by fame, not volume), then the biggest remaining hirers.
-    const { data: popularRows } = await db.from('companies').select('id, name, domain, logo_url').in('domain', [...POPULAR_DOMAINS])
-    const popular = (popularRows ?? [])
-      .filter((c) => perCompany.has(c.id))
-      .sort((a, b) => POPULAR_DOMAINS.indexOf(a.domain as (typeof POPULAR_DOMAINS)[number]) - POPULAR_DOMAINS.indexOf(b.domain as (typeof POPULAR_DOMAINS)[number]))
-      .slice(0, 6)
-    const fillIds = [...perCompany.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([id]) => id)
-      .filter((id) => !popular.some((c) => c.id === id))
-      .slice(0, 6 - popular.length)
-    const { data: fillRows } = fillIds.length ? await db.from('companies').select('id, name, domain, logo_url').in('id', fillIds) : { data: [] }
-    const topCompanies: TopCompany[] = [...popular, ...(fillRows ?? [])].map((c) => ({
-      name: c.name,
-      domain: c.domain,
-      logo: logoFor(c.domain, c.logo_url),
-      openRoles: perCompany.get(c.id) ?? 0,
-    }))
-
-    const { data } = await db
-      .from('jobs')
-      .select('title, locations, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)')
-      .eq('status', 'active')
-      .eq('role_family', guide.family)
-      .order('posted_at', { ascending: false, nullsFirst: false })
-      .limit(60)
-
-    const seen = new Set<string>()
-    const recent: RecentRole[] = []
-    for (const j of data ?? []) {
-      const c = j.companies as { name: string; domain: string; logo_url: string | null } | null
-      if (!c || j.title.length > 80 || seen.has(c.domain)) continue
-      seen.add(c.domain)
-      recent.push({
-        title: j.title,
-        company: c.name,
-        domain: c.domain,
-        logo: logoFor(c.domain, c.logo_url),
-        where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? (j.countries[0] ? countryName(j.countries[0]) : '')),
-        at: j.posted_at ?? j.first_seen_at,
-        atKind: j.posted_at ? 'posted' : 'found',
-      })
-      if (recent.length >= 8) break
-    }
-
-    return {
-      openRoles: rows.length,
-      companies: perCompany.size,
-      newThisWeek,
-      newestAt: newest,
-      remotePercent: known >= MIN_SAMPLE ? Math.round((remote / known) * 100) : null,
-      topSkills,
-      topCompanies,
-      topCountries: countries.length >= MIN_SAMPLE ? topCountries : [],
-      countryPercents: countries.length >= MIN_SAMPLE ? countryPercents : {},
-      countryCounts: countries.length >= MIN_SAMPLE ? countryCountsObj : {},
-      seniority,
-      salary,
-      recent,
-    }
+    return await computeStats(guide.family, null)
   } catch {
     return null
   }

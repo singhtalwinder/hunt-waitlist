@@ -18,7 +18,8 @@ Everything is one Next.js app in [`web/`](web): the marketing site, the candidat
 4. **Enrichment.** `enrich-jobs` parses location into countries/regions/remote scope, classifies seniority, role family and skills, fills missing descriptions, and embeds each job.
 5. **Matching.** `match-candidate` applies hard filters, shortlists by vector similarity, then has an LLM rank and explain each fit (strong / stretch). Candidates see matches in `/app/matches` and get a weekly email digest.
 6. **Discovery.** `discover-companies` follows outbound links and ATS references from known companies. It auto-approves only when the evidence is on the company's own site; everything else waits in `/admin/discovery`.
-7. **Alerts.** Failures go to Sentry; `health-check` emails immediately when a large share of scrapes or a whole method fails, and `health-digest` sends a daily summary.
+7. **Location pages.** `/jobs/[role]/[location]` ("software engineer jobs in New York") and `/jobs/in/[location]` (every role in a place) cover cities, countries and remote. A page exists only when it has enough open roles (20 for role + place, 25 for a place; see `web/src/lib/locations/counts.ts`), otherwise it is a 404 and stays out of the sitemap. Titles and descriptions carry rounded counts ("240+ open"). Pages render on first visit and then refresh every six hours. Cities live in a side table (`job_cities`), not on `jobs`, because updating that table's vector-indexed rows is very slow.
+8. **Alerts.** Failures go to Sentry; `health-check` emails immediately when a large share of scrapes or a whole method fails, and `health-digest` sends a daily summary.
 
 ## Local development
 
@@ -43,6 +44,7 @@ Useful scripts (all run from `web/`):
 | `npm run dry-run` | Dry-run every active company and report the success rate by method |
 | `npm run seed` | Gather, validate and insert the initial company list (resumable) |
 | `npm run ops -- enrich` / `npm run ops -- match <email>` / `npm run ops -- scrape` | Run enrichment, matching, or a real (non-dry-run) scrape by hand |
+| `npm run ops -- cities` | Recompute which cities each job belongs to (`job_cities`) from its location text. Idempotent; run after editing `web/src/lib/locations/cities.ts`. New jobs get cities during enrichment. |
 | `npm run db:types` | Regenerate `src/lib/db/database.types.ts` |
 
 ## Database

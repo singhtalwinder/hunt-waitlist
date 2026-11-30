@@ -311,6 +311,29 @@ export type Database = {
           },
         ]
       }
+      job_cities: {
+        Row: {
+          city: string
+          job_id: string
+        }
+        Insert: {
+          city: string
+          job_id: string
+        }
+        Update: {
+          city?: string
+          job_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_cities_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       jobs: {
         Row: {
           apply_url: string | null
@@ -755,6 +778,15 @@ export type Database = {
         Returns: number
       }
       is_admin: { Args: never; Returns: boolean }
+      job_location_counts: {
+        Args: never
+        Returns: {
+          kind: string
+          n: number
+          role_family: string
+          value: string
+        }[]
+      }
       mark_jobs_missing: {
         Args: { p_ids: string[] }
         Returns: {

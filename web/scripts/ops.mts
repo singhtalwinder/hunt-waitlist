@@ -7,6 +7,7 @@
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
  *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones where the site has one
+ *   npm run ops -- cities              (re)compute the normalized `cities` of every non-closed job from its location text
  */
 import { closeBrowser } from '../src/lib/engine/browser'
 import { mapLimit } from '../src/lib/engine/http'
@@ -15,6 +16,8 @@ import { needsBrowser } from '../src/lib/engine/types'
 import { embedPending, enrichPending } from '../src/lib/engine/enrich'
 import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
+import { selectAll, chunk } from '../src/lib/db/paginate'
+import { citiesFromLocation } from '../src/lib/locations/cities'
 import { createServiceClient } from '../src/lib/supabase/service'
 
 const db = createServiceClient()
@@ -70,7 +73,35 @@ if (command === 'enrich') {
   console.log(await backfillLogos(db, { limit: arg ? Number(arg) : 5000 }))
 } else if (command === 'logos-upgrade') {
   console.log(await upgradeLogos(db))
+} else if (command === 'cities') {
+  const jobs = await selectAll<{ id: string; location_raw: string | null; countries: string[] }>(
+    (from, to) => db.from('jobs').select('id, location_raw, countries').neq('status', 'closed').order('id').range(from, to),
+  )
+  const existing = await selectAll<{ job_id: string; city: string }>(
+    (from, to) => db.from('job_cities').select('job_id, city').order('job_id').order('city').range(from, to),
+  )
+  const have = new Set(existing.map((r) => `${r.job_id}|${r.city}`))
+  const jobIds = new Set(jobs.map((j) => j.id))
+  const want = new Set<string>()
+  const toInsert: { job_id: string; city: string }[] = []
+  for (const job of jobs) {
+    for (const city of citiesFromLocation(job.location_raw, job.countries)) {
+      want.add(`${job.id}|${city}`)
+      if (!have.has(`${job.id}|${city}`)) toInsert.push({ job_id: job.id, city })
+    }
+  }
+  // Rows for cities a job no longer matches (its location changed, or the rules did). Rows of closed jobs stay.
+  const stale = existing.filter((r) => jobIds.has(r.job_id) && !want.has(`${r.job_id}|${r.city}`))
+  for (const batch of chunk(toInsert, 1000)) {
+    const { error } = await db.from('job_cities').upsert(batch, { onConflict: 'job_id,city', ignoreDuplicates: true })
+    if (error) throw error
+  }
+  for (const r of stale) {
+    const { error } = await db.from('job_cities').delete().eq('job_id', r.job_id).eq('city', r.city)
+    if (error) throw error
+  }
+  console.log(`checked ${jobs.length} jobs: added ${toInsert.length} city links, removed ${stale.length}`)
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities')
   process.exit(1)
 }

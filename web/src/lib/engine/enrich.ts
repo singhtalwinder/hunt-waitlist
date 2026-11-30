@@ -1,6 +1,7 @@
 import { aiConfigured, embedTexts, toPgVector } from '@/lib/ai/models'
 import { chunk } from '@/lib/db/paginate'
 import type { Update } from '@/lib/db/types'
+import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { extractSalary, extractSkills, roleFamilyFromTitle, seniorityFromTitle } from './classify'
 import { describeJob } from './extract'
@@ -102,6 +103,15 @@ async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[]): Promis
   return described
 }
 
+/** Replaces the cities a job is listed under (see `job_cities`). Not on `jobs` itself: that table's vector index makes row updates slow. */
+export async function saveCities(db: ServiceClient, jobId: string, cities: string[]): Promise<void> {
+  const { error: deleteError } = await db.from('job_cities').delete().eq('job_id', jobId)
+  if (deleteError) throw deleteError
+  if (!cities.length) return
+  const { error } = await db.from('job_cities').insert(cities.map((city) => ({ job_id: jobId, city })))
+  if (error) throw error
+}
+
 /** Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. */
 export async function enrichPending(db: ServiceClient, limit = 1000): Promise<EnrichStats> {
   const stats: EnrichStats = { enriched: 0, described: 0, embedded: 0, failed: 0 }
@@ -136,6 +146,7 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
         })
         .eq('id', job.id)
       if (updateError) throw updateError
+      await saveCities(db, job.id, citiesFromLocation(job.location_raw, fields.countries ?? []))
       stats.enriched += 1
     } catch (err) {
       stats.failed += 1
