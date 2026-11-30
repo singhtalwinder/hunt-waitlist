@@ -1,12 +1,23 @@
 'use client'
 
 import Image from 'next/image'
-import Link from 'next/link'
-import { Check, X, ArrowRight, ChevronDown, EyeOff } from 'lucide-react'
+import Link, { useLinkStatus } from 'next/link'
+import { Check, X, ArrowRight, ChevronDown, EyeOff, Loader2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
 import { RelativeTime } from '@/components/marketing/relative-time'
+
+/** Arrow that turns into a spinner while its parent link is navigating, so a slow page load never feels like a dead click. */
+function LinkArrow() {
+  const { pending } = useLinkStatus()
+  return pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />
+}
+
+function NavPending() {
+  const { pending } = useLinkStatus()
+  return pending ? <Loader2 className="ml-2 inline w-3.5 h-3.5 animate-spin" /> : null
+}
 
 const formatCount = (n: number) => n.toLocaleString('en-US')
 
@@ -35,7 +46,8 @@ export function HomeClient({
       .catch(() => {})
   }, [])
 
-  const startHref = signedIn ? '/app' : '/signup'
+  // Straight to the matches page: it sends people who have not finished onboarding there itself, so no extra hop via /app.
+  const startHref = signedIn ? '/app/matches' : '/signup'
   const startLabel = signedIn ? 'Open your matches' : 'Get started free'
 
   return (
@@ -88,6 +100,7 @@ export function HomeClient({
               className="px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
             >
               {signedIn ? 'Open app' : 'Get started'}
+              <NavPending />
             </Link>
           </div>
         </nav>
@@ -125,7 +138,7 @@ export function HomeClient({
 
           {/* Hero Text */}
           <h1 className="font-hunt text-4xl md:text-5xl lg:text-6xl font-bold text-black leading-tight mb-6">
-            Apply Only to Jobs You're Actually Likely to Get
+            Apply where you'll actually get hired.
           </h1>
           
           <p className="text-lg md:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed mb-8">
@@ -158,7 +171,7 @@ export function HomeClient({
               className="w-full sm:w-auto px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 inline-flex items-center justify-center gap-2"
             >
               {startLabel}
-              <ArrowRight className="w-4 h-4" />
+              <LinkArrow />
             </Link>
             {!signedIn && (
               <Link
@@ -724,7 +737,7 @@ export function HomeClient({
             className="inline-flex items-center gap-2 px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
           >
             {startLabel}
-            <ArrowRight className="w-4 h-4" />
+            <LinkArrow />
           </Link>
         </div>
       </section>
@@ -748,7 +761,7 @@ export function HomeClient({
             className="inline-flex items-center gap-2 px-8 py-4 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
           >
             {startLabel}
-            <ArrowRight className="w-4 h-4" />
+            <LinkArrow />
           </Link>
         </div>
       </section>

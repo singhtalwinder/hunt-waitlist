@@ -14,7 +14,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://hunt.careers'),
-  title: "Hunt - Stop applying blind. Find tech jobs you're actually likely to get.",
+  title: "Hunt - Apply where you'll actually get hired.",
   description:
     'Smarter job matching, free to start. We crawl real company career pages to surface active tech roles. No reposted junk, no expired listings.',
   keywords: ['job search', 'tech jobs', 'software engineering', 'product management', 'job matching', 'career'],
