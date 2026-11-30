@@ -12,7 +12,7 @@ const JOB_COLUMNS =
   'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name)'
 
 export interface MatchOptions {
-  /** 'profile' replaces unseen matches (the old ones were scored against a stale profile). */
+  /** 'profile' replaces every match still in "For you" (the old ones were scored against a stale profile). Saved, applied and dismissed ones stay. */
   reason: 'onboarding' | 'profile' | 'nightly' | 'manual'
 }
 
@@ -48,7 +48,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   const prefs = readPreferences(c.preferences, profile)
 
   if (options.reason === 'profile') {
-    const { error: delError } = await db.from('matches').delete().eq('candidate_id', candidateId).eq('state', 'new').is('shown_at', null)
+    const { error: delError } = await db.from('matches').delete().eq('candidate_id', candidateId).eq('state', 'new')
     if (delError) throw delError
   }
 
@@ -121,6 +121,11 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     }
   }
   result.ranked = ranked.size
+
+  // They may have saved again while this ran (it takes a while). Those results are for a profile that no longer
+  // exists, and the newer save started its own run, so drop these instead of mixing them in.
+  const { data: now } = await db.from('candidates').select('parsed_profile, preferences').eq('id', candidateId).single()
+  if (!now || JSON.stringify([now.parsed_profile, now.preferences]) !== JSON.stringify([c.parsed_profile, c.preferences])) return result
 
   const model = smartModelId()
   const rows: Insert<'matches'>[] = candidates.map(({ job, heuristic }) => {

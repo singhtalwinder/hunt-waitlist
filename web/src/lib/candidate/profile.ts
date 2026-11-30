@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
+import { regionForCountry } from '@/lib/engine/location'
 
 export const REGIONS = ['us', 'uk', 'eu'] as const
 export const REGION_LABELS: Record<(typeof REGIONS)[number], string> = { us: 'United States', uk: 'United Kingdom', eu: 'Europe' }
@@ -133,7 +134,10 @@ export const resumeProfileSchema = z.object({
 export type ResumeProfile = z.infer<typeof resumeProfileSchema>
 
 export const preferencesSchema = z.object({
+  /** Derived from `workCountries` when read (see readPreferences); never asked for. Which of our markets they search. */
   regions: z.array(z.enum(REGIONS)).min(1),
+  /** ISO codes of the countries they want to work in. Empty means anywhere we cover. This, not where they live, filters jobs. */
+  workCountries: z.array(z.string().trim().min(2).max(5)).default([]),
   workplaces: z.array(z.enum(WORKPLACE_PREFS)).min(1),
   seniorities: z.array(z.enum(SENIORITIES)),
   roleFamilies: z.array(z.enum(ROLE_FAMILIES)),
@@ -154,6 +158,7 @@ export const preferencesSchema = z.object({
   companyTypes: z.array(z.enum(ids(COMPANY_TYPES))).default([]),
   /** ISO country they live in, or 'OTHER'. Needed to tell a local role from one that means moving. */
   homeCountry: z.string().trim().max(5).nullable().default(null),
+  /** Superseded by `workCountries`. Kept so saved data still reads; migrated in readPreferences. */
   relocation: z.enum(ids(RELOCATION)).nullable().default(null),
   sponsorship: z.enum(ids(SPONSORSHIP)).nullable().default(null),
   /** Empty means any. */
@@ -194,6 +199,7 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     careerChange: null,
     companyTypes: [],
     homeCountry: null,
+    workCountries: [],
     relocation: null,
     sponsorship: null,
     employmentTypes: [],
@@ -256,6 +262,16 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   if (!(value as { targetRoles?: unknown }).targetRoles && typeof legacy === 'string' && legacy.trim()) merged.targetRoles = [legacy.trim()]
   if (Array.isArray(merged.targetRoles)) merged.targetRoles = [...new Set(merged.targetRoles.map((t) => String(t).trim()).filter(Boolean))]
   if (Array.isArray(merged.avoid)) merged.avoid = merged.avoid.filter((id) => AVOID.some((o) => o.id === id))
+  // Before "where you want to work" was its own question, not relocating meant working where you live.
+  if (!Array.isArray((value as { workCountries?: unknown }).workCountries)) {
+    const home = merged.homeCountry
+    merged.workCountries = (merged.relocation === 'no' || merged.relocation === 'country') && home && home !== 'OTHER' ? [home] : []
+  }
+  if (Array.isArray(merged.workCountries)) merged.workCountries = [...new Set(merged.workCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
+  // Markets are where we collect jobs, not a setting. They follow from the countries wanted; a country we don't cover
+  // adds none, and with none covered we still search them all (the country filter then keeps out on-site jobs elsewhere).
+  const markets = [...new Set((merged.workCountries ?? []).map(regionForCountry).filter((r): r is (typeof REGIONS)[number] => !!r))]
+  merged.regions = markets.length ? markets : [...REGIONS]
   const parsed = preferencesSchema.safeParse(merged)
   return parsed.success ? parsed.data : base
 }

@@ -24,7 +24,9 @@ function parseInBackground(candidateId: string) {
   after(async () => {
     const db = createServiceClient()
     try {
-      await parseResume(db, candidateId)
+      const parsed = await parseResume(db, candidateId)
+      // A new resume rewrites the profile, so an account that is already searching starts over on it.
+      if (parsed.ok) await restartSearchIfOnboarded(db, candidateId)
     } catch (err) {
       console.error('parse-resume failed', { candidateId, err })
       await db
@@ -33,6 +35,14 @@ function parseInBackground(candidateId: string) {
         .eq('id', candidateId)
     }
   })
+}
+
+/** Re-embeds and re-matches from the current profile. The matches page shows "updating" until it finishes. */
+async function restartSearchIfOnboarded(db: ReturnType<typeof createServiceClient>, candidateId: string) {
+  const { data } = await db.from('candidates').select('onboarding_completed_at').eq('id', candidateId).maybeSingle()
+  if (!data?.onboarding_completed_at) return
+  await db.from('candidates').update({ last_matched_at: null }).eq('id', candidateId)
+  await dispatchMatch(candidateId, { reason: 'profile' }).catch((err) => console.error('restart search failed', { candidateId, err }))
 }
 
 async function currentCandidate() {
@@ -102,6 +112,8 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
       full_name: fullName || profile.fullName,
       parsed_profile: profile,
       preferences,
+      // Clears "last matched" so the matches page says it is updating instead of "no matches" while the re-match runs.
+      last_matched_at: null,
       ...(completeOnboarding && !candidate.onboarding_completed_at ? { onboarding_completed_at: new Date().toISOString() } : {}),
     })
     .eq('id', candidate.id)

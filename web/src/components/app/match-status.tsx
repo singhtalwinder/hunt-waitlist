@@ -54,7 +54,7 @@ export function MatchStatus({ stalled }: { stalled: boolean }) {
     <div className="fade-up rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
       <RefreshPoller />
       <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-orange-100 border-t-primary" />
-      <h2 className="font-hunt text-xl font-bold">{retrying ? 'Trying again…' : 'Finding your first matches…'}</h2>
+      <h2 className="font-hunt text-xl font-bold">{retrying ? 'Trying again…' : 'Finding your matches…'}</h2>
       <p className="mt-2 text-gray-600">We&apos;re reading through every open role at our companies for you. This takes about a minute.</p>
     </div>
   )

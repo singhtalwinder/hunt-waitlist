@@ -18,7 +18,6 @@ import {
   emptyProfile,
   hasProfileContent,
   readProfile,
-  RELOCATION,
   ROLE_FAMILY_LABELS,
   SPONSORSHIP,
   STRENGTHS,
@@ -34,6 +33,7 @@ import { ROLE_FAMILIES } from '@/lib/engine/classify'
 import { countriesFromText, regionForCountry } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
 import { ChipGroup, OptionList } from './chips'
+import { CountryPicker } from './country-picker'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
@@ -41,7 +41,7 @@ import { ResumeUpload } from './resume-upload'
 type Answers = { targetRole: string } & Pick<
   Preferences,
   | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces'
-  | 'careerChange' | 'roleFamilies' | 'companyTypes' | 'homeCountry' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency'
+  | 'careerChange' | 'roleFamilies' | 'companyTypes' | 'homeCountry' | 'workCountries' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency'
 >
 
 /**
@@ -63,19 +63,18 @@ const TIMEOUT_MESSAGE = 'Reading your resume took too long. Try again below, or 
 
 type Option = { id: string; label: string }
 type Common = { prompt: string; hint?: string; section: string; optional?: boolean; when?: (a: Answers) => boolean }
-type ChoiceKey = 'direction' | 'careerChange' | 'roleFamilies' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
+type ChoiceKey = 'direction' | 'careerChange' | 'roleFamilies' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
 type Question =
   | (Common & { kind: 'choice'; key: ChoiceKey; options: readonly Option[]; multi: boolean; max?: number; chips?: boolean; other?: { label: string; placeholder: string } })
   | (Common & { kind: 'text'; key: 'targetRole'; placeholder: string })
   | (Common & { kind: 'select'; key: 'homeCountry'; options: readonly Option[] })
+  | (Common & { kind: 'countries'; key: 'workCountries' })
   | (Common & { kind: 'salary'; key: 'minSalary' })
 
 const FAMILY_OPTIONS: Option[] = ROLE_FAMILIES.filter((f) => f !== 'other').map((id) => ({ id, label: ROLE_FAMILY_LABELS[id] }))
 const CURRENCIES = ['USD', 'GBP', 'EUR'].map((id) => ({ id, label: id }))
 /** Currency people in a country most likely think in; they can change it. */
 const currencyFor = (country: string | null): Preferences['salaryCurrency'] => (country === 'GB' ? 'GBP' : country && regionForCountry(country) === 'eu' ? 'EUR' : 'USD')
-/** Moving only matters for jobs somewhere in particular, so skip it for people who only want remote. */
-const asksRelocation = (a: Answers) => a.workplaces.some((w) => w !== 'remote') && !!a.homeCountry && a.homeCountry !== 'OTHER'
 
 /**
  * One per screen, in the order a recruiter would ask: where you're headed, what kind of organisation, where
@@ -169,14 +168,12 @@ const QUESTIONS: readonly Question[] = [
     multi: true,
   },
   {
-    kind: 'choice',
+    kind: 'countries',
     section: 'Where you can work',
-    key: 'relocation',
-    prompt: 'Would you relocate for the right role?',
-    hint: 'This applies to on-site and hybrid jobs. Remote jobs are not affected.',
-    options: RELOCATION,
-    multi: false,
-    when: asksRelocation,
+    key: 'workCountries',
+    prompt: 'Which countries do you want to work in?',
+    hint: "Can be different from where you live. We only show on-site and hybrid jobs there, plus remote jobs open to those countries. Leave blank for anywhere we cover.",
+    optional: true,
   },
   {
     kind: 'choice',
@@ -237,7 +234,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     roleFamilies: [],
     companyTypes: initial.preferences.companyTypes,
     homeCountry: initial.preferences.homeCountry,
-    relocation: initial.preferences.relocation,
+    workCountries: initial.preferences.workCountries,
     sponsorship: initial.preferences.sponsorship,
     employmentTypes: initial.preferences.employmentTypes,
     minSalary: initial.preferences.minSalary,
@@ -300,7 +297,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   // Their resume usually says where they live, so the question starts as a confirmation. Their own pick always wins.
   const guessed = profile?.location ? (countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) ?? countryFromName(profile.location) ?? undefined) : undefined
   const resolved: Answers = answers.homeCountry ? answers : { ...answers, homeCountry: guessed ?? null }
-  // Some questions only apply given earlier answers (relocation needs a country and an on-site or hybrid job).
+  // Some questions only apply given earlier answers.
   const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
   const questionsDone = step >= visible.length
   const otherNotes = QUESTIONS.flatMap((qq) => {
@@ -317,7 +314,6 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     roleFamilies: answers.roleFamilies.length ? answers.roleFamilies : initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
     seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
     // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
-    relocation: asksRelocation(resolved) ? answers.relocation : null,
     targetRoles: answers.targetRole.trim() ? [answers.targetRole.trim()] : initial.preferences.targetRoles,
     notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
   }
@@ -467,7 +463,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     if (value !== null && !q.multi) setAnswers((a) => ({ ...a, [q.key]: null }))
   }
   const next = () => canContinue && go(step + 1)
-  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'text' ? !answers.targetRole.trim() : q.kind === 'salary' ? !answers.minSalary : false
+  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'text' ? !answers.targetRole.trim() : q.kind === 'salary' ? !answers.minSalary : false
   const lastLabel = !blank
     ? 'Continue'
     : ({
@@ -478,6 +474,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         employmentTypes: 'Any kind',
         minSalary: 'No minimum',
         sponsorship: 'Skip',
+        workCountries: 'Anywhere',
       } as Record<string, string>)[q.key] ?? 'Continue'
   const currency = answers.salaryCurrency ?? currencyFor(resolved.homeCountry)
 
@@ -529,6 +526,14 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               </option>
             ))}
           </select>
+        ) : q.kind === 'countries' ? (
+          <div className="fade-up">
+            <CountryPicker
+              value={answers.workCountries}
+              onChange={(v) => setAnswers((a) => ({ ...a, workCountries: v }))}
+              suggested={resolved.homeCountry && resolved.homeCountry !== 'OTHER' ? { id: resolved.homeCountry, hint: 'where you live' } : null}
+            />
+          </div>
         ) : q.kind === 'salary' ? (
           <div className="fade-up space-y-3">
             <div className="flex items-center gap-3">

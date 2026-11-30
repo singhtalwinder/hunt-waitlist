@@ -13,17 +13,15 @@ export interface EmptyReason {
  * Why a person with no matches has none, from their own answers. Only reasons that are actually in play are
  * returned, so an empty list means nothing obvious is narrowing things and the generic message is right.
  */
-export function emptyReasons(prefs: Pick<Preferences, 'workplaces' | 'homeCountry' | 'relocation'>): EmptyReason[] {
+export function emptyReasons(prefs: Pick<Preferences, 'workplaces' | 'workCountries'>): EmptyReason[] {
   const reasons: EmptyReason[] = []
-  const home = prefs.homeCountry && prefs.homeCountry !== 'OTHER' ? prefs.homeCountry : null
-  // Jobs only come from the markets we cover, so someone living elsewhere has nothing "near" them.
-  const outsideMarkets = !!home && !regionForCountry(home)
-  const stayingPut = prefs.relocation === 'no' || prefs.relocation === 'country'
-
-  if (outsideMarkets && stayingPut) {
+  // Jobs only come from the markets we cover, so a country outside them has no on-site or hybrid jobs yet.
+  const uncovered = prefs.workCountries.filter((c) => !regionForCountry(c))
+  if (prefs.workCountries.length && uncovered.length === prefs.workCountries.length) {
+    const names = uncovered.map((c) => countryLabel(c) ?? c)
     reasons.push({
-      problem: `No on-site or hybrid jobs in ${countryLabel(home) ?? 'your country'} yet`,
-      fix: prefs.workplaces.includes('remote') ? 'Open to moving abroad? Turn that on.' : 'Open to moving abroad, or turn on remote.',
+      problem: `No jobs in ${names.length > 2 ? 'those countries' : names.join(' or ')} yet`,
+      fix: 'Add a country we cover, like the US, UK or a European one.',
     })
   }
   if (!prefs.workplaces.includes('remote')) {

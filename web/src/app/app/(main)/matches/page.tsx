@@ -109,7 +109,8 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
 
   const count = (s: string) => (counts ?? []).filter((c) => c.state === s).length
   const stillMatching = tab === 'new' && !matches.length && !candidate.last_matched_at
-  const matchStalled = isMatchStale(candidate.onboarding_completed_at)
+  // The clock starts at the last save (onboarding or a profile edit), which is when matching was last asked for.
+  const matchStalled = isMatchStale(candidate.updated_at)
   const reasons = tab === 'new' ? emptyReasons(prefs) : []
   // Only the empty state offers the alert, so only read whether it is already on when that is what is showing.
   const showAlert = tab === 'new' && !stillMatching && !matches.length

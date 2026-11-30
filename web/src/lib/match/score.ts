@@ -1,5 +1,6 @@
 import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { Seniority } from '@/lib/engine/classify'
+import { regionForCountry } from '@/lib/engine/location'
 
 export interface MatchableJob {
   id: string
@@ -33,6 +34,26 @@ export type Explanation = {
 
 const LADDER: Seniority[] = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal']
 
+/**
+ * Whether a job is somewhere they want to work. On-site and hybrid jobs need to be in one of the countries. Remote
+ * jobs open to the whole world always pass; ones limited to a region pass when that region holds a wanted country,
+ * and ones limited to specific countries when one of them is wanted. A job that doesn't say where never counts out.
+ */
+export function inWantedCountries(job: Pick<MatchableJob, 'workplace' | 'countries' | 'remote_scope'>, want: string[]): boolean {
+  if (!want.length) return true
+  const countries = job.countries ?? []
+  const listed = countries.some((c) => want.includes(c))
+  if (job.workplace === 'onsite' || job.workplace === 'hybrid') return !countries.length || listed
+  if (!job.remote_scope || job.remote_scope === 'global') return true
+  if (listed) return true
+  if (job.remote_scope === 'other') return !countries.length
+  // "Europe" and "EMEA" listings include the UK in practice.
+  return want.some((c) => {
+    const region = regionForCountry(c)
+    return region === job.remote_scope || (job.remote_scope === 'eu' && region === 'uk')
+  })
+}
+
 /** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
 export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolean {
   if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
@@ -41,17 +62,7 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolea
   if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
-  // A role that means moving, for someone who won't. Remote roles and listings with no country never count.
-  const onSite = job.workplace === 'onsite' || job.workplace === 'hybrid'
-  if (
-    onSite &&
-    (prefs.relocation === 'no' || prefs.relocation === 'country') &&
-    prefs.homeCountry &&
-    prefs.homeCountry !== 'OTHER' &&
-    job.countries?.length &&
-    !job.countries.includes(prefs.homeCountry)
-  )
-    return false
+  if (!inWantedCountries(job, prefs.workCountries)) return false
   if (prefs.employmentTypes.length && job.employment_type) {
     const type = job.employment_type === 'temporary' ? 'contract' : job.employment_type
     if (!prefs.employmentTypes.includes(type as never)) return false

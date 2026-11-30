@@ -47,22 +47,26 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ employment_type: 'contract' }), prefs)).toBe(true)
     expect(passesHardFilters(job({ employment_type: 'contract' }), { ...prefs, avoid: ['contract'] })).toBe(false)
   })
-  it('drops on-site roles abroad for people who will not relocate, and keeps remote and unlisted ones', () => {
-    const local = { ...prefs, homeCountry: 'GB', relocation: 'no' as const }
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), local)).toBe(false)
-    expect(passesHardFilters(job({ workplace: 'hybrid', countries: ['DE'] }), { ...local, relocation: 'country' as const })).toBe(false)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), local)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB', 'DE'] }), local)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'remote', countries: ['DE'] }), local)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: [] }), local)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'unknown', countries: ['DE'] }), local)).toBe(true)
+  it('keeps on-site and hybrid roles to the countries they want, and keeps unlisted ones', () => {
+    const uk = { ...prefs, workCountries: ['GB'] }
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), uk)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'hybrid', countries: ['DE'] }), uk)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), uk)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB', 'DE'] }), uk)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: [] }), uk)).toBe(true)
   })
-  it('lets people who would move abroad, or never said, see roles in other countries', () => {
-    const abroad = { ...prefs, homeCountry: 'GB', relocation: 'international' as const }
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), abroad)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, homeCountry: 'GB' })).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, relocation: 'no' as const })).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, homeCountry: 'OTHER', relocation: 'no' as const })).toBe(true)
+  it('places remote roles by what they are open to', () => {
+    const us = { ...prefs, workCountries: ['US'] }
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'global', countries: [] }), us)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'us', countries: ['US'] }), us)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), us)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'other', countries: ['BR'] }), us)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: [] }), us)).toBe(true)
+    // Europe-wide listings include the UK.
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), { ...prefs, workCountries: ['GB'] })).toBe(true)
+  })
+  it('shows everything we cover when no country is chosen', () => {
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, workCountries: [] })).toBe(true)
   })
   it('filters by employment type only when chosen, and counts temporary as contract', () => {
     const ft = { ...prefs, employmentTypes: ['full_time' as const] }
@@ -145,15 +149,29 @@ describe('preferences', () => {
     const prefs = readPreferences({ regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' })
     expect(prefs.careerChange).toBeNull()
     expect(prefs.companyTypes).toEqual([])
-    expect(prefs.relocation).toBeNull()
+    expect(prefs.workCountries).toEqual([])
     expect(prefs.employmentTypes).toEqual([])
   })
 
   it('reads preferences saved before career-path questions existed', () => {
     const legacy = { regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' }
     const prefs = readPreferences(legacy)
-    expect(prefs.regions).toEqual(['uk'])
+    // Markets follow from the countries wanted, not a saved list.
+    expect(prefs.regions).toEqual(['us', 'uk', 'eu'])
     expect(prefs.targetRoles).toEqual([])
     expect(prefs.track).toBeNull()
+  })
+
+  it('turns an old "will not relocate" answer into the country they live in', () => {
+    const stay = readPreferences({ regions: ['us'], workplaces: ['onsite'], seniorities: [], roleFamilies: [], strictness: 'strict', homeCountry: 'GB', relocation: 'country' })
+    expect(stay.workCountries).toEqual(['GB'])
+    expect(stay.regions).toEqual(['uk'])
+    const abroad = readPreferences({ regions: ['us'], workplaces: ['onsite'], seniorities: [], roleFamilies: [], strictness: 'strict', homeCountry: 'GB', relocation: 'international' })
+    expect(abroad.workCountries).toEqual([])
+  })
+  it('searches every market when the countries wanted are not ones we cover', () => {
+    const prefs = readPreferences({ workCountries: ['HK'], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
+    expect(prefs.workCountries).toEqual(['HK'])
+    expect(prefs.regions).toEqual(['us', 'uk', 'eu'])
   })
 })

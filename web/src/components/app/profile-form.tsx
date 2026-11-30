@@ -13,10 +13,7 @@ import {
   COUNTRIES,
   DIRECTIONS,
   EMPLOYMENT_TYPES,
-  RELOCATION,
   SPONSORSHIP,
-  REGION_LABELS,
-  REGIONS,
   ROLE_FAMILY_LABELS,
   STRENGTHS,
   STRICTNESS,
@@ -28,6 +25,7 @@ import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
 import { fromEducationRows, fromExperienceRows, toEducationRows, toExperienceRows, type EducationRow, type ExperienceRow } from '@/lib/candidate/history'
 import { ChipGroup } from './chips'
+import { CountryPicker } from './country-picker'
 import { TitlePicker } from './title-picker'
 import { HistoryEditor } from './history-editor'
 
@@ -46,7 +44,6 @@ const SENIORITY_LABELS: Record<(typeof SENIORITIES)[number], string> = {
 const toOptions = <T extends string>(ids: readonly T[], labels: Record<T, string>) => ids.map((id) => ({ id, label: labels[id] }))
 const seniorityOptions = toOptions(SENIORITIES, SENIORITY_LABELS)
 const familyOptions = toOptions(ROLE_FAMILIES.filter((f) => f !== 'other'), ROLE_FAMILY_LABELS)
-const regionOptions = toOptions(REGIONS, REGION_LABELS)
 const workplaceOptions = toOptions(WORKPLACE_PREFS, WORKPLACE_LABELS)
 
 function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
@@ -176,7 +173,7 @@ export function ProfileForm({
     }
     if (!payload.profile.headline.trim()) return setResult({ ok: false, message: 'Add a one-line headline so we know what you do.' })
     if (!prefs.roleFamilies.length) return setResult({ ok: false, message: 'Pick at least one kind of role you want.' })
-    if (!prefs.regions.length || !prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one region and one way of working.' })
+    if (!prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one way of working.' })
     start(async () => {
       const res = mode === 'onboarding' ? await completeOnboarding(payload) : await saveProfile(payload)
       setResult(res)
@@ -259,10 +256,7 @@ export function ProfileForm({
         <Field label="Kinds of organisation" hint="Optional. We use this to rank jobs, not to hide them.">
           <ChipGroup options={COMPANY_TYPES} value={prefs.companyTypes} onChange={(v) => setPref('companyTypes', v)} />
         </Field>
-        <Field label="Where">
-          <ChipGroup options={regionOptions} value={prefs.regions} onChange={(v) => setPref('regions', v)} />
-        </Field>
-        <Field label="Country you live in" hint="Used to tell a job near you from one that means moving.">
+        <Field label="Country you live in" hint="Where you are based today. It doesn't limit the jobs you see.">
           <select
             className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs"
             value={prefs.homeCountry ?? ''}
@@ -276,8 +270,12 @@ export function ProfileForm({
             ))}
           </select>
         </Field>
-        <Field label="Would you relocate?" hint="Applies to on-site and hybrid jobs. Remote jobs are never affected. Needs a country above.">
-          <ChipGroup options={RELOCATION} value={prefs.relocation ? [prefs.relocation] : []} max={1} onChange={(v) => setPref('relocation', v[0] ?? null)} />
+        <Field label="Countries you want to work in" hint="Where you'd take a job, which can differ from where you live. We only show on-site and hybrid jobs there, and remote jobs open to those countries. Leave empty for anywhere we cover.">
+          <CountryPicker
+            value={prefs.workCountries}
+            onChange={(v) => setPref('workCountries', v)}
+            suggested={prefs.homeCountry && prefs.homeCountry !== 'OTHER' ? { id: prefs.homeCountry, hint: 'where you live' } : null}
+          />
         </Field>
         <Field label="Visa sponsorship" hint="We rank down jobs that say they can't sponsor. We don't hide them.">
           <ChipGroup options={SPONSORSHIP} value={prefs.sponsorship ? [prefs.sponsorship] : []} max={1} onChange={(v) => setPref('sponsorship', v[0] ?? null)} />
