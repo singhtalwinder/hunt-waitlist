@@ -702,15 +702,15 @@ export function HomeClient({
             Hunt is currently free while we scale and learn.
           </p>
           <div className="max-w-md mx-auto text-left mb-8">
-            <p className="text-gray-600 mb-4">Long‑term, we believe:</p>
+            <p className="text-gray-600 mb-4">What we care about:</p>
             <ul className="space-y-2 text-gray-700">
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-green-600 mt-1 shrink-0" strokeWidth={3} />
-                <span>Job seekers shouldn't pay to see jobs</span>
+                <span>Fewer wasted applications</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-green-600 mt-1 shrink-0" strokeWidth={3} />
-                <span>But they should have access to tools that help them choose wisely</span>
+                <span>A clear call on which roles are worth your time</span>
               </li>
             </ul>
           </div>
