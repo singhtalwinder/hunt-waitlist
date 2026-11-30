@@ -48,9 +48,9 @@ const familyOptions = toOptions(ROLE_FAMILIES.filter((f) => f !== 'other'), ROLE
 const regionOptions = toOptions(REGIONS, REGION_LABELS)
 const workplaceOptions = toOptions(WORKPLACE_PREFS, WORKPLACE_LABELS)
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
+    <section id={id} className="scroll-mt-24 rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
       <h2 className="font-hunt text-lg font-bold text-black">{title}</h2>
       {hint && <p className="mt-1 text-sm text-gray-500">{hint}</p>}
       <div className="mt-5 space-y-5">{children}</div>
@@ -81,7 +81,7 @@ const PATH_KIND: Record<CareerPath['kind'], string> = { 'next-step': 'Natural ne
 function PathSuggestions({ paths, selected, onToggle }: { paths: CareerPath[] | null; selected: string[]; onToggle: (p: CareerPath) => void }) {
   if (paths && !paths.length) return null
   return (
-    <section className="rounded-2xl border border-orange-200 bg-orange-50/50 p-6">
+    <section id="paths" className="scroll-mt-24 rounded-2xl border border-orange-200 bg-orange-50/50 p-6">
       <h2 className="flex items-center gap-2 font-hunt text-lg font-bold text-black">
         <Sparkles className="size-4 text-primary" /> Where we think you fit
       </h2>
@@ -184,7 +184,7 @@ export function ProfileForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <Section title="About you" hint={mode === 'onboarding' && fromResume ? "Here's what we took from your resume. Fix anything we got wrong." : undefined}>
+      <Section id="about" title="About you" hint={mode === 'onboarding' && fromResume ? "Here's what we took from your resume. Fix anything we got wrong." : undefined}>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field label="Name">
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" />
@@ -229,6 +229,7 @@ export function ProfileForm({
       </Section>
 
       <Section
+        id="work-history"
         title="Work history"
         hint={
           mode === 'onboarding' && !fromResume
@@ -241,7 +242,7 @@ export function ProfileForm({
 
       {suggestions !== undefined && <PathSuggestions paths={suggestions} selected={Object.keys(picked)} onToggle={togglePath} />}
 
-      <Section title="What you want next">
+      <Section id="preferences" title="What you want next">
         <Field label="Role you're aiming for" hint="Optional. The title or direction you want to head towards, even if it's not what you do today.">
           <Input value={prefs.targetRole} maxLength={120} onChange={(e) => setPref('targetRole', e.target.value)} placeholder="Staff engineer, Head of product…" />
         </Field>
@@ -311,7 +312,7 @@ export function ProfileForm({
         </Field>
       </Section>
 
-      <Section title="How picky should we be?">
+      <Section id="matching" title="How picky should we be?">
         <Field label="Direction">
           <ChipGroup options={DIRECTIONS} value={prefs.direction ? [prefs.direction] : []} max={1} onChange={(v) => setPref('direction', v[0] ?? null)} />
         </Field>
