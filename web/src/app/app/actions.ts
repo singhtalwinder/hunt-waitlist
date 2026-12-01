@@ -148,7 +148,7 @@ export async function retryMatch(): Promise<ActionResult> {
   return { ok: true, message: 'Matching again' }
 }
 
-/** "Let me know when there's more jobs with my preferences": one email after nightly matching finds something. */
+/** Turns the 9am/6pm new-match emails on or off. They are on by default. */
 export async function setMatchAlert(on: boolean): Promise<ActionResult> {
   const { candidate } = await currentCandidate()
   if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }

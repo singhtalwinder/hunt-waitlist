@@ -125,7 +125,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   // Only the empty state offers the alert, so only read whether it is already on when that is what is showing.
   const showAlert = tab === 'new' && !stillMatching && !matches.length
   const alertOn = showAlert
-    ? ((await db.from('candidates').select('notify_when_matches').eq('id', candidate.id).maybeSingle()).data?.notify_when_matches ?? false)
+    ? ((await db.from('candidates').select('notify_when_matches').eq('id', candidate.id).maybeSingle()).data?.notify_when_matches ?? true)
     : false
 
   const subtitle =
