@@ -17,6 +17,7 @@
     "dry-run": "tsx --env-file=.env.local scripts/dry-run.mts",
     "db:types": "supabase gen types typescript --linked --schema public > /tmp/hunt-db-types.ts && test -s /tmp/hunt-db-types.ts && mv /tmp/hunt-db-types.ts src/lib/db/database.types.ts",
     "email:designs": "tsx --env-file=.env.local scripts/email-designs.mts",
+    "alert:preview": "tsx --env-file=.env.local scripts/alert-preview.mts",
     "ops": "tsx --env-file=.env.local scripts/ops.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts"

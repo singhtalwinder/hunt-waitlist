@@ -378,7 +378,7 @@ async function cluesBrand(name: string, items: Item[], img: Images) {
   const { strong } = load(items)
   const best = maxPay(top)
   const subject = best && pay(best) ? `A ${top[0].score} match, plus ${items.length - 1} more. One pays up to ${pay(best)!.split(' to ').pop()}` : `${items.length} new matches. Can you guess who's hiring?`
-  const logoCid = await img.brand()
+  const logoSrc = `cid:${await img.brand()}`
   const an = (w: string) => (/^[aeiou]/i.test(w) ? 'An' : 'A')
   const lower = (v: string) => words(v).toLowerCase()
   const used: string[] = []
@@ -419,7 +419,7 @@ async function cluesBrand(name: string, items: Item[], img: Images) {
 ${cards.join('')}
 <div style="text-align:center;margin:18px 0 26px"><span style="display:inline-block;background:${gray[100]};color:${gray[600]};border-radius:999px;padding:8px 16px;font-size:13px;font-weight:500">${more} more ${more === 1 ? 'role is' : 'roles are'} waiting for you</span></div>
 <div style="text-align:center">${pillButton(appUrl, "See who's hiring")}</div>`
-  return { subject, html: brandEmailLayout({ preheader: 'Level, industry, place and pay. Guess who it is.', body, footer, logoCid }) }
+  return { subject, html: brandEmailLayout({ preheader: 'Level, industry, place and pay. Guess who it is.', body, footer, logoSrc }) }
 }
 
 const db = createServiceClient()

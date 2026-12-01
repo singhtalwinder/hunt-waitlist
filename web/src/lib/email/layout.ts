@@ -35,9 +35,9 @@ export const FONT_BODY = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Ro
 /**
  * The app's look in an email: Inter and Plus Jakarta Sans (loaded where the client allows web fonts, otherwise the
  * system stack), neutral grays, and content sitting directly on the page like cards in the app, not boxed in a panel.
- * `logoCid` is an inline wordmark image.
+ * `logoSrc` is the wordmark image's URL (or a `cid:` reference to an inline one).
  */
-export function brandEmailLayout({ preheader, body, footer, logoCid }: { preheader: string; body: string; footer?: string; logoCid?: string }): string {
+export function brandEmailLayout({ preheader, body, footer, logoSrc }: { preheader: string; body: string; footer?: string; logoSrc?: string }): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hunt</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
@@ -46,8 +46,8 @@ export function brandEmailLayout({ preheader, body, footer, logoCid }: { prehead
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preheader)}</span>
 <div style="max-width:560px;margin:0 auto;padding:28px 16px 36px;">
   <a href="${siteUrl()}" style="display:inline-block;text-decoration:none;color:${gray[900]};">${
-    logoCid
-      ? `<img src="cid:${logoCid}" height="44" alt="hunt." style="display:block;height:44px;width:auto;border:0">`
+    logoSrc
+      ? `<img src="${escapeHtml(logoSrc)}" height="44" alt="hunt." style="display:block;height:44px;width:auto;border:0">`
       : `<span style="font-family:${FONT_HEADING};font-weight:800;font-size:22px;letter-spacing:-0.02em">hunt<span style="color:#FF4500">.</span></span>`
   }</a>
   <div style="margin-top:22px">${body}</div>
