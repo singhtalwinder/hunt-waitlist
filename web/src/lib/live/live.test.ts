@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { timeAgo } from '@/components/marketing/relative-time'
 import { LOGO_DOMAINS, logoFor } from './brands'
+import { logoIsCrisp } from './logo-quality'
 import {
   LATEST_ROLES,
   excludeCompanies,
@@ -34,6 +35,25 @@ describe('logo helpers', () => {
   it('prefers a stored logo and otherwise builds a favicon url', () => {
     expect(logoFor('stripe.com', 'https://cdn.example/logo.png')).toBe('https://cdn.example/logo.png')
     expect(logoFor('stripe.com')).toContain('domain=stripe.com')
+  })
+})
+
+describe('logoIsCrisp', () => {
+  it('rejects tiny favicons that would be stretched at the slot size', () => {
+    expect(logoIsCrisp(16, 16, 36, 'https://www.google.com/s2/favicons?domain=acme.com&sz=128')).toBe(false)
+    expect(logoIsCrisp(32, 32, 36, 'https://cdn.example/logo.png')).toBe(false)
+    expect(logoIsCrisp(32, 32, 56, 'https://cdn.example/logo.png')).toBe(false)
+    expect(logoIsCrisp(48, 48, 36, 'https://cdn.example/logo.png')).toBe(false)
+    expect(logoIsCrisp(48, 48, 56, 'https://cdn.example/logo.png')).toBe(false)
+  })
+  it('keeps images at least 64px and as large as the slot, and any svg', () => {
+    expect(logoIsCrisp(64, 64, 56, 'https://cdn.example/logo.png')).toBe(true)
+    expect(logoIsCrisp(128, 128, 36, 'https://cdn.example/logo.png')).toBe(true)
+    expect(logoIsCrisp(80, 80, 36, 'https://cdn.example/logo.png')).toBe(true)
+    expect(logoIsCrisp(48, 120, 56, 'https://cdn.example/logo.svg?v=1')).toBe(true)
+  })
+  it('rejects unloaded or empty images', () => {
+    expect(logoIsCrisp(0, 0, 36, 'https://cdn.example/logo.png')).toBe(false)
   })
 })
 
@@ -166,9 +186,9 @@ describe('takeLatestRoles', () => {
     const roles = takeLatestRoles(
       [
         job('jf', 'Recruiter role', 3600_000),
-        job('old', 'Stale role', 15 * 86_400_000),
+        job('old', 'Stale role', 25 * 3600_000),
         job('ok', 'x'.repeat(91), 3600_000),
-        job('ok', 'Fresh role', 3600_000),
+        job('ok', 'Fresh role', 23 * 3600_000),
       ],
       byId,
       now,

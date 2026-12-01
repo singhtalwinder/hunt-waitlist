@@ -1,4 +1,4 @@
-import { LATEST_MAX_AGE_MS } from '@/lib/live/latest-roles'
+import { TWEET_MAX_AGE_MS } from '@/lib/live/latest-roles'
 import { isRecruitmentFirm } from '@/lib/live/recruiters'
 import { createServiceClient } from '@/lib/supabase/service'
 import { placeLabel, usStateFromLocation } from './places'
@@ -60,8 +60,8 @@ export function toPoolRoles(rows: JobRow[], companies: Map<string, CompanyRow>, 
     const c = companies.get(j.company_id)
     if (!c || c.status !== 'active' || c.industry === 'staffing' || isRecruitmentFirm(c)) continue
     const ms = Date.parse(j.posted_at ?? j.first_seen_at)
-    // Same rules as the homepage list: nothing future-dated and nothing that is really an old posting.
-    if (!Number.isFinite(ms) || ms > now || now - ms > LATEST_MAX_AGE_MS || j.title.length > 90) continue
+    // Nothing future-dated, and nothing older than two weeks (an old posting that was just ingested).
+    if (!Number.isFinite(ms) || ms > now || now - ms > TWEET_MAX_AGE_MS || j.title.length > 90) continue
     out.push({
       title: j.title,
       company: c.name.trim(),

@@ -53,7 +53,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
         <div className="mx-auto max-w-5xl px-6 md:px-12">
           <div className="mb-8 text-center">
             <h2 className="font-hunt text-2xl font-bold text-black md:text-3xl">Latest roles</h2>
-            <p className="mx-auto mt-2 max-w-xl text-gray-600">Freshly posted, straight from company career pages.</p>
+            <p className="mx-auto mt-2 max-w-xl text-gray-600">Posted in the last 24 hours, straight from company career pages.</p>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-x-5">
             {[overview.recent.slice(0, 10), overview.recent.slice(10, 20)].map(
@@ -65,7 +65,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
                         key={`${r.domain}-${r.title}`}
                         className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
                       >
-                        <CompanyLogo name={r.company} src={r.logo} size={36} />
+                        <CompanyLogo name={r.company} src={r.logo} size={36} requireCrisp />
                         <div className="min-w-0 flex-1">
                           <p className="line-clamp-2 font-medium leading-snug text-gray-900 md:line-clamp-1">{r.title}</p>
                           <p className="truncate text-sm text-gray-500">

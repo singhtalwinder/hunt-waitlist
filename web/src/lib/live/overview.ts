@@ -200,8 +200,8 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
  *
  * Newest-by-first_seen_at uses the (status, first_seen_at desc) index. PostgREST caps a response at 1,000 rows, and
  * one large scrape can fill that window with a single employer, so each later page excludes company ids already
- * considered. Postings older than two weeks are skipped so a newly ingested employer cannot park a stale role in a
- * "freshly posted" list. Filtering or sorting on posted_at, or joining companies, times out on the full jobs table.
+ * considered. Postings older than 24 hours are skipped so the landing list stays same-day. Filtering or sorting on
+ * posted_at, or joining companies, times out on the full jobs table.
  */
 async function getLatestRoles(db: Db): Promise<LiveRole[]> {
   const now = Date.now()

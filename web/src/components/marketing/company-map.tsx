@@ -67,7 +67,7 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
         const wPct = (t.w / UNITS_WIDE) * 100
         const hPct = (t.h / height) * 100
         const px = { w: (wPct / 100) * width, h: (hPct / 100) * (width / layout.ratio) }
-        const logoSize = Math.round(Math.min(56, Math.max(20, Math.min(px.w, px.h) * 0.46)))
+        const logoSize = Math.round(Math.min(56, Math.max(32, Math.min(px.w, px.h) * 0.46)))
         const showName = px.w >= 100 && px.h >= 76
 
         return (
@@ -81,7 +81,13 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
               aria-label={`${c.name}, ${fmt(c.openRoles)} open ${c.openRoles === 1 ? 'role' : 'roles'}`}
               className="group relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white p-1 transition-colors duration-200 hover:border-primary/50 hover:bg-orange-50/50"
             >
-              <CompanyLogo name={c.name} src={c.logo} size={logoSize} />
+              <CompanyLogo
+                name={c.name}
+                src={c.logo}
+                size={logoSize}
+                requireCrisp
+                fallback={showName ? 'hidden' : 'letter'}
+              />
               {showName && (
                 <div className="w-full min-w-0 px-1 text-center">
                   <p className="truncate text-sm font-semibold text-gray-900">{c.name}</p>

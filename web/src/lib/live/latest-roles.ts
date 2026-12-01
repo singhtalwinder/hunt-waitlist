@@ -4,7 +4,10 @@ import { isRecruitmentFirm } from './recruiters'
 export const LATEST_ROLES = 20
 export const LATEST_PAGE = 1000
 export const LATEST_MAX_PAGES = 8
-export const LATEST_MAX_AGE_MS = 14 * 24 * 3600 * 1000
+/** Landing "Latest roles" only shows postings from the last day. */
+export const LATEST_MAX_AGE_MS = 24 * 3600 * 1000
+/** Tweet pool can reach back further so a quiet hour still has something to post. */
+export const TWEET_MAX_AGE_MS = 14 * 24 * 3600 * 1000
 
 export type LatestJob = {
   title: string
