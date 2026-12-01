@@ -14,6 +14,7 @@ const SYNCED_ENV = [
   'RESEND_API_KEY',
   'EMAIL_FROM',
   'ALERT_EMAIL',
+  'TWEET_EMAIL',
   'SENTRY_DSN',
   'DRY_RUN',
 ]

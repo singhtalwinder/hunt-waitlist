@@ -80,6 +80,7 @@ Signup uses an emailed one-time code; see [`web/docs/supabase-email-templates.md
 | `AI_MODEL_FAST`, `AI_MODEL_SMART`, `AI_EMBEDDING_MODEL` | optional | optional | Model overrides |
 | `RESEND_API_KEY`, `EMAIL_FROM` | yes | yes | Digest and alert email |
 | `ALERT_EMAIL` | | yes | Where health alerts go |
+| `TWEET_EMAIL` | | optional | Where the hourly new-jobs post drafts go; defaults to `ALERT_EMAIL` |
 | `ADMIN_EMAILS` | yes | | Comma-separated; these accounts get `/admin` |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | yes | `SENTRY_DSN` | Optional; errors are reported when set |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | optional | | Source map upload |
