@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react'
 import { setMatchAlert } from '@/app/app/actions'
 
 /**
- * Empty-state button: asks us to email once when new roles fit their preferences. Can be undone. Sized to sit
+ * Empty-state button: asks us to email when new roles fit their preferences (9am or 6pm their time, and only when there is something new). Can be undone. Sized to sit
  * beside the primary button (same height), and it only reports an error as a line under the pair.
  */
 export function MatchAlertButton({ initial }: { initial: boolean }) {
@@ -44,7 +44,7 @@ export function MatchAlertButton({ initial }: { initial: boolean }) {
           type="button"
           disabled={pending}
           onClick={() => change(true)}
-          title="We'll email you once, when more jobs fit your preferences."
+          title="We'll email you when more jobs fit your preferences, at most twice a day. Turn it off any time."
           className="fade-up inline-flex h-10 items-center gap-2 rounded-full border-2 border-gray-200 bg-white px-5 text-sm font-semibold text-gray-900 transition-[border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 active:scale-95 disabled:opacity-50"
         >
           <Bell className="size-4 text-primary" /> Notify me

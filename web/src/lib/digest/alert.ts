@@ -33,7 +33,20 @@ interface AlertRow {
 }
 
 export function alertFooter(unsubscribe: string): string {
-  return `You asked us to tell you when new roles matched. This is a one-time email, so we won't send another unless you ask again. <a href="${unsubscribe}" style="color:#6b7280">Unsubscribe</a>`
+  return `You asked us to tell you when new roles matched. We only email when there is something new, at most twice a day, at 9am and 6pm your time. <a href="${unsubscribe}" style="color:#6b7280">Stop these emails</a>`
+}
+
+/**
+ * `candidates.last_alert_at` is newer than the generated database types, so it is read and written through these two
+ * helpers with the casts kept in one place.
+ */
+async function lastAlertAt(db: ServiceClient, candidateId: string): Promise<string | null> {
+  const { data } = await db.from('candidates').select('last_alert_at' as '*').eq('id', candidateId).single()
+  return (data as unknown as { last_alert_at: string | null } | null)?.last_alert_at ?? null
+}
+
+async function markAlerted(db: ServiceClient, candidateId: string, at: Date): Promise<void> {
+  await db.from('candidates').update({ last_alert_at: at.toISOString() } as never).eq('id', candidateId)
 }
 
 export type AlertResult = { status: 'sent' | 'none' | 'skipped' | 'failed'; reason?: string; items?: number }
@@ -46,6 +59,8 @@ type Built = { status: 'ready'; to: string; subject: string; html: string; text:
  * clues to the top three, never the company or the title (see `renderMatchTeaser`).
  */
 export async function buildMatchAlert(db: ServiceClient, candidateId: string, opts: { force?: boolean } = {}): Promise<Built> {
+  // `force` is for previews: it ignores both the opt-in and the "since the last email" cut-off.
+  const since = opts.force ? null : await lastAlertAt(db, candidateId)
   const { data: c, error } = await db
     .from('candidates')
     .select('id, user_id, full_name, notify_when_matches, onboarding_completed_at, parsed_profile, preferences')
@@ -58,7 +73,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
 
   const prefs = readPreferences(c.preferences, readProfile(c.parsed_profile))
   // Matches they have already looked at don't count: they know about those.
-  const { data, count, error: mError } = await db
+  let query = db
     .from('matches')
     .select(
       'id, verdict, score, explanation, jobs!inner(title, location_raw, status, seniority, role_family, workplace, salary_min, salary_max, salary_currency, posted_at, first_seen_at, company_id, companies(name, domain, industry))',
@@ -69,8 +84,9 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
     .is('shown_at', null)
     .in('verdict', visibleVerdicts(prefs.strictness))
     .eq('jobs.status', 'active')
-    .order('score', { ascending: false })
-    .limit(40)
+  // Only what is new since the last alert, so the email never repeats itself.
+  if (since) query = query.gt('created_at', since)
+  const { data, count, error: mError } = await query.order('score', { ascending: false }).limit(40)
   if (mError) throw mError
   const rows = (data ?? []) as unknown as AlertRow[]
   if (!rows.length) return { status: 'none' }
@@ -111,19 +127,21 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
 }
 
 /**
- * For someone who asked to be told when new roles match: if there are matches they haven't looked at, email them once
- * and switch the request off. Silent otherwise, so they only ever hear from us with something to show.
+ * For someone who asked to be told when new roles match: if matches have appeared since their last alert and they
+ * haven't looked at them, email them and remember when. Silent otherwise, so they only hear from us with something new.
+ * It stays switched on (they unsubscribe or toggle it off); `slot` is the local 9am/6pm slot, so a repeated run in the
+ * same slot can't send twice.
  */
-export async function sendMatchAlert(db: ServiceClient, candidateId: string, dayKey: string): Promise<AlertResult> {
+export async function sendMatchAlert(db: ServiceClient, candidateId: string, slot: string, now: Date = new Date()): Promise<AlertResult> {
   const built = await buildMatchAlert(db, candidateId)
   if (built.status !== 'ready') return built
   const { to, subject, html, text, headers, total } = built
-  const result = await sendEmail({ to, subject, html, text, idempotencyKey: `match-alert:${candidateId}:${dayKey}`, headers })
+  const result = await sendEmail({ to, subject, html, text, idempotencyKey: `match-alert:${candidateId}:${slot}`, headers })
   if (!result.sent) return { status: 'failed', reason: result.reason }
 
-  // Switch it off only once the email is out, so a failed send tries again tomorrow. The teaser doesn't name any role, so
-  // no matches are recorded as sent: Monday's digest is still where they get listed in full.
-  await db.from('candidates').update({ notify_when_matches: false }).eq('id', candidateId)
-  await db.from('digests').insert({ candidate_id: candidateId, match_ids: [], email_id: result.id, status: 'sent' })
+  // Only once the email is out, so a failed send retries at the next slot with the same matches. The teaser doesn't name
+  // any role, so no matches are marked as sent (Monday's digest still lists them in full), and nothing is written to
+  // `digests`: its recent rows decide what the weekly digest skips, and these would crowd the real ones out.
+  await markAlerted(db, candidateId, now)
   return { status: 'sent', items: total }
 }

@@ -130,9 +130,9 @@ describe('renderMatchTeaser', () => {
     expect(html).not.toContain('waiting for you')
   })
 
-  it('carries the one-time footer and escapes anything that came from a listing', () => {
+  it('carries the twice-a-day footer and escapes anything that came from a listing', () => {
     const { html } = render([item({ strengths: ['Saved <script>x</script> & more'], why: '' })])
-    expect(html).toContain('one-time email')
+    expect(html).toContain('9am and 6pm your time')
     expect(html).not.toContain('<script>')
     expect(html).toContain('&amp; more')
   })

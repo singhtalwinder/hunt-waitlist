@@ -1,7 +1,6 @@
 import { logger, runs, schedules, schemaTask } from '@trigger.dev/sdk'
 import { z } from 'zod'
 import { selectAll } from '@/lib/db/paginate'
-import { sendMatchAlert } from '@/lib/digest/alert'
 import { matchCandidate } from '@/lib/match/match'
 import { createServiceClient } from '@/lib/supabase/service'
 import { llmLimit } from './limits'
@@ -19,12 +18,6 @@ export const matchCandidateTask = schemaTask({
     const db = createServiceClient()
     const result = await matchCandidate(db, candidateId, { reason })
     logger.info('Matched candidate', { ...result })
-    // This is where "let me know when there's more" gets answered. A mail problem must not fail (and so retry) the
-    // match run, which has already succeeded; the request stays on and tries again on the next scheduled run.
-    if (reason === 'nightly') {
-      const alert = await sendMatchAlert(db, candidateId, new Date().toISOString().slice(0, 10)).catch((err) => ({ status: 'failed' as const, reason: String(err) }))
-      if (alert.status !== 'none' && alert.status !== 'skipped') logger.info('Match alert', { candidateId, ...alert })
-    }
     return result
   },
 })

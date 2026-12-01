@@ -6,7 +6,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 async function unsubscribe(req: NextRequest): Promise<boolean> {
   const c = req.nextUrl.searchParams.get('c')
   if (!verifyUnsubscribe(c, req.nextUrl.searchParams.get('t'))) return false
-  const { error } = await createServiceClient().from('candidates').update({ email_frequency: 'off' }).eq('id', c!)
+  const { error } = await createServiceClient().from('candidates').update({ email_frequency: 'off', notify_when_matches: false }).eq('id', c!)
   return !error
 }
 
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   }
   const action = `${req.nextUrl.pathname}${req.nextUrl.search}`.replace(/"/g, '')
   return page(
-    'Unsubscribe from weekly matches?',
+    'Unsubscribe from match emails?',
     `<form method="post" action="${action}"><button style="background:#FF4500;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:15px;cursor:pointer">Unsubscribe</button></form>`,
   )
 }
@@ -31,6 +31,6 @@ export async function GET(req: NextRequest) {
 /** The confirm button above, and RFC 8058 one-click unsubscribe from the List-Unsubscribe header. */
 export async function POST(req: NextRequest) {
   return (await unsubscribe(req))
-    ? page("You're unsubscribed", "You won't get the weekly matches email any more. Your matches are still in the app whenever you want them.")
+    ? page("You're unsubscribed", "You won't get match emails from us any more, neither the weekly list nor new-match alerts. Your matches are still in the app whenever you want them.")
     : new NextResponse('Invalid link', { status: 400 })
 }
