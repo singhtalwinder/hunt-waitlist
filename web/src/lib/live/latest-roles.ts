@@ -2,6 +2,8 @@ import { logoFor } from './brands'
 import { isRecruitmentFirm } from './recruiters'
 
 export const LATEST_ROLES = 20
+/** Extra candidates so the landing list can still fill after dropping blurry logos. */
+export const LATEST_POOL = 40
 export const LATEST_PAGE = 1000
 export const LATEST_MAX_PAGES = 8
 /** Landing "Latest roles" only shows postings from the last day. */

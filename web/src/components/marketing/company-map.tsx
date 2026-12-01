@@ -5,6 +5,7 @@ import type { MapCompany } from '@/lib/live/overview'
 import { tileWeight, treemap } from '@/lib/live/treemap'
 import { cn } from '@/lib/utils'
 import { CompanyLogo } from './company-logo'
+import { useCrispLogos } from './crisp-logos'
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -38,26 +39,33 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
     return () => ro.disconnect()
   }, [])
 
+  const { crisp, ready: logosReady } = useCrispLogos(
+    companies.map((c) => c.logo),
+    56,
+  )
+  const usable = useMemo(() => companies.filter((c) => crisp.has(c.logo)), [companies, crisp])
+
   const narrow = width < 720
   const layout = narrow ? LAYOUTS.narrow : LAYOUTS.wide
   const height = UNITS_WIDE / layout.ratio
+  const shown = logosReady
 
   const tiles = useMemo(
     () =>
       treemap(
-        companies.slice(0, layout.tiles).map((c) => ({ company: c, value: tileWeight(c.openRoles) })),
+        usable.slice(0, layout.tiles).map((c) => ({ company: c, value: tileWeight(c.openRoles) })),
         UNITS_WIDE,
         height,
       ),
-    [companies, layout.tiles, height],
+    [usable, layout.tiles, height],
   )
 
-  if (!companies.length) return null
+  if (!companies.length || (logosReady && !usable.length)) return null
 
   return (
     <div
       ref={ref}
-      className={cn('relative w-full transition-opacity duration-300', ready ? 'opacity-100' : 'opacity-0')}
+      className={cn('relative w-full transition-opacity duration-300', ready && shown ? 'opacity-100' : 'opacity-0')}
       style={{ aspectRatio: layout.ratio }}
     >
       {tiles.map((t) => {
@@ -67,8 +75,15 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
         const wPct = (t.w / UNITS_WIDE) * 100
         const hPct = (t.h / height) * 100
         const px = { w: (wPct / 100) * width, h: (hPct / 100) * (width / layout.ratio) }
-        const logoSize = Math.round(Math.min(56, Math.max(32, Math.min(px.w, px.h) * 0.46)))
-        const showName = px.w >= 100 && px.h >= 76
+        // Outer p-[3px] + inner p-1. Name only when the tile can hold a 56px mark plus two lines; otherwise
+        // the mark scales with the tile and the label is dropped.
+        const innerW = px.w - 14
+        const innerH = px.h - 14
+        const shorter = Math.min(innerW, innerH)
+        const showName = innerW >= 108 && innerH >= 120
+        const logoSize = Math.round(
+          Math.min(56, Math.max(16, showName ? Math.min(innerW, innerH - 42) : shorter * 0.55)),
+        )
 
         return (
           <div
@@ -79,15 +94,12 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
             <div
               role="group"
               aria-label={`${c.name}, ${fmt(c.openRoles)} open ${c.openRoles === 1 ? 'role' : 'roles'}`}
-              className="group relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white p-1 transition-colors duration-200 hover:border-primary/50 hover:bg-orange-50/50"
+              className={cn(
+                'group relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white p-1 transition-colors duration-200 hover:border-primary/50 hover:bg-orange-50/50',
+                showName && 'gap-1',
+              )}
             >
-              <CompanyLogo
-                name={c.name}
-                src={c.logo}
-                size={logoSize}
-                requireCrisp
-                fallback={showName ? 'hidden' : 'letter'}
-              />
+              <CompanyLogo name={c.name} src={c.logo} size={logoSize} fallback="hidden" />
               {showName && (
                 <div className="w-full min-w-0 px-1 text-center">
                   <p className="truncate text-sm font-semibold text-gray-900">{c.name}</p>

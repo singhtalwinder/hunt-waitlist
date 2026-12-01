@@ -5,6 +5,7 @@ import { LOGO_DOMAINS, logoFor } from './brands'
 import {
   LATEST_MAX_PAGES,
   LATEST_PAGE,
+  LATEST_POOL,
   LATEST_ROLES,
   excludeCompanies,
   takeLatestRoles,
@@ -133,8 +134,8 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
   }
 }
 
-const MAP_POPULAR = 15
-const MAP_NICHE = 15
+const MAP_POPULAR = 20
+const MAP_NICHE = 20
 
 type Db = ReturnType<typeof createServiceClient>
 interface MapRow {
@@ -210,7 +211,7 @@ async function getLatestRoles(db: Db): Promise<LiveRole[]> {
   const out: LiveRole[] = []
   const byId = new Map<string, LatestCompany>()
 
-  for (let page = 0; page < LATEST_MAX_PAGES && out.length < LATEST_ROLES; page++) {
+  for (let page = 0; page < LATEST_MAX_PAGES && out.length < LATEST_POOL; page++) {
     let q = db
       .from('jobs')
       .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id')
@@ -233,7 +234,7 @@ async function getLatestRoles(db: Db): Promise<LiveRole[]> {
       }
     }
 
-    out.push(...takeLatestRoles(jobRows, byId, now, LATEST_ROLES - out.length, seen))
+    out.push(...takeLatestRoles(jobRows, byId, now, LATEST_POOL - out.length, seen))
     for (const j of jobRows) skip.add(j.company_id)
     if (jobRows.length < LATEST_PAGE) break
   }

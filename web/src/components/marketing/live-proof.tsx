@@ -2,9 +2,8 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import type { LiveOverview } from '@/lib/live/overview'
 import { formatCount } from '@/lib/roles/stats'
-import { CompanyLogo } from './company-logo'
 import { CompanyMap } from './company-map'
-import { RelativeTime } from './relative-time'
+import { LatestRolesList } from './latest-roles-list'
 
 /** Live demo strip under the hero: real counts, newest role, companies and roles by type. */
 export function LiveProof({ overview }: { overview: LiveOverview }) {
@@ -55,33 +54,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
             <h2 className="font-hunt text-2xl font-bold text-black md:text-3xl">Latest roles</h2>
             <p className="mx-auto mt-2 max-w-xl text-gray-600">Posted in the last 24 hours, straight from company career pages.</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-x-5">
-            {[overview.recent.slice(0, 10), overview.recent.slice(10, 20)].map(
-              (column, i) =>
-                column.length > 0 && (
-                  <ul key={i} className="flex min-w-0 flex-col gap-3 self-start">
-                    {column.map((r) => (
-                      <li
-                        key={`${r.domain}-${r.title}`}
-                        className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
-                      >
-                        <CompanyLogo name={r.company} src={r.logo} size={36} requireCrisp />
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 font-medium leading-snug text-gray-900 md:line-clamp-1">{r.title}</p>
-                          <p className="truncate text-sm text-gray-500">
-                            {r.company}
-                            {r.where ? ` · ${r.where}` : ''}
-                          </p>
-                        </div>
-                        <span className="shrink-0 whitespace-nowrap text-xs text-gray-400" title={r.atKind === 'posted' ? 'Posted' : 'Found by Hunt'}>
-                          <RelativeTime iso={r.at} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ),
-            )}
-          </div>
+          <LatestRolesList roles={overview.recent} />
 
           <div className="mt-8 flex flex-col items-center gap-2 text-center">
             <Link href="/signup" className="inline-flex items-center gap-2 font-semibold text-primary hover:underline">
