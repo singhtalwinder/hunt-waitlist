@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { after } from 'next/server'
-import { MatchCard, type MatchCardData } from '@/components/app/match-card'
+import { MatchBoard, type MatchTab } from '@/components/app/match-board'
+import type { MatchCardData } from '@/components/app/match-card'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
 import { PageExit } from '@/components/motion/page-transition'
@@ -8,10 +10,11 @@ import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
+import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
+import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, postedMs, salarySortValue } from '@/lib/match/list'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
-import { cn } from '@/lib/utils'
 
 const TABS = [
   { id: 'new', label: 'For you' },
@@ -19,7 +22,6 @@ const TABS = [
   { id: 'applied', label: 'Applied' },
   { id: 'dismissed', label: 'Dismissed' },
 ] as const
-type Tab = (typeof TABS)[number]['id']
 
 // "Try again" on a stuck first run matches in the background, which can take a while.
 export const maxDuration = 120
@@ -34,32 +36,32 @@ function ago(iso: string | null): string | null {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 30 ? `${days}d ago` : null
 }
 
-function salary(min: number | null, max: number | null, currency: string | null): string | null {
-  if (!min && !max) return null
-  const sym = currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : currency === 'USD' ? '$' : ''
-  const k = (n: number) => `${sym}${Math.round(n / 1000)}k`
-  return min && max && min !== max ? `${k(min)}–${k(max)}` : k((max ?? min)!)
-}
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 export default async function MatchesPage({ searchParams }: PageProps<'/app/matches'>) {
   const params = await searchParams
-  const tab: Tab = TABS.some((t) => t.id === params.tab) ? (params.tab as Tab) : 'new'
+  const tab: MatchTab = TABS.some((t) => t.id === params.tab) ? (params.tab as MatchTab) : 'new'
+  const query = parseMatchQuery(params)
+  const welcome = !!one(params.welcome)
   const user = await requireUser('/app/matches')
   const db = createServiceClient()
   // Billing only needs the user id, so it runs alongside the candidate read and the matches query instead of before them.
   const fullPromise = hasFullAccess(db, user.id)
   const candidate = await requireOnboardedCandidate(user)
   const prefs = readPreferences(candidate.preferences, readProfile(candidate.parsed_profile))
+  const currency = prefs.salaryCurrency
+  const [rates, jar] = await Promise.all([getRates(), cookies()])
+  const rememberedNew = parseNewMatchIds(jar.get(NEW_MATCHES_COOKIE)?.value)
 
   let q = db
     .from('matches')
     .select(
-      'id, score, verdict, state, explanation, shown_at, jobs(title, url, apply_url, location_raw, workplace, seniority, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, logo_url))',
+      'id, score, verdict, state, explanation, shown_at, created_at, jobs(title, url, apply_url, location_raw, workplace, seniority, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, logo_url))',
     )
     .eq('candidate_id', candidate.id)
     .eq('state', tab)
     .order('score', { ascending: false })
-    .limit(60)
+    .limit(120)
   if (tab === 'new') q = q.in('verdict', visibleVerdicts(prefs.strictness))
   const [{ data: rows, error }, { data: counts }, full] = await Promise.all([
     q,
@@ -75,6 +77,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
     .map((m) => {
       const e = (m.explanation ?? {}) as Partial<Explanation>
       const j = m.jobs!
+      const unseen = !m.shown_at
       return {
         id: m.id,
         score: m.score,
@@ -84,6 +87,12 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         strengths: e.strengths ?? [],
         stretches: e.stretches ?? [],
         interviewLikelihood: e.interviewLikelihood ?? null,
+        // First landing after onboarding would otherwise badge every card. Returning visits, and anything
+        // remembered in this session after we mark it shown, still get New.
+        isNew: !welcome && (unseen || rememberedNew.has(m.id)),
+        workplace: j.workplace,
+        postedMs: postedMs(j.posted_at, j.first_seen_at, m.created_at),
+        salaryValue: salarySortValue(j.salary_min, j.salary_max, j.salary_currency, currency, rates),
         job: {
           title: j.title,
           company: j.companies?.name ?? '',
@@ -91,7 +100,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           location: j.location_raw,
           workplace: j.workplace,
           seniority: j.seniority,
-          salary: salary(j.salary_min, j.salary_max, j.salary_currency),
+          salary: formatSalary(j.salary_min, j.salary_max, j.salary_currency, currency, rates),
           postedAgo: ago(j.posted_at ?? j.first_seen_at),
           applyUrl: j.apply_url ?? j.url,
           closed: j.status === 'closed',
@@ -108,6 +117,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   }
 
   const count = (s: string) => (counts ?? []).filter((c) => c.state === s).length
+  const unseenCount = matches.filter((m) => m.isNew).length
   const stillMatching = tab === 'new' && !matches.length && !candidate.last_matched_at
   // The clock starts at the last save (onboarding or a profile edit), which is when matching was last asked for.
   const matchStalled = isMatchStale(candidate.updated_at)
@@ -118,88 +128,68 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
     ? ((await db.from('candidates').select('notify_when_matches').eq('id', candidate.id).maybeSingle()).data?.notify_when_matches ?? false)
     : false
 
+  const subtitle =
+    tab === 'new'
+      ? unseenCount > 0 && !welcome
+        ? `${unseenCount} new ${unseenCount === 1 ? 'role' : 'roles'} since you last looked.`
+        : prefs.strictness === 'strict'
+          ? 'Only roles you are clearly qualified for.'
+          : 'Strong fits first, then a few worth stretching for.'
+      : TABS.find((t) => t.id === tab)?.label
+
   return (
     <PageExit>
     <div>
-      <div className="fade-up mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{params.welcome ? "You're in." : 'Your matches'}</h1>
-          <p className="mt-1 text-gray-600">
-            {tab === 'new'
-              ? prefs.strictness === 'strict'
-                ? 'Only roles you are clearly qualified for.'
-                : 'Strong fits first, then a few worth stretching for.'
-              : TABS.find((t) => t.id === tab)?.label}
-          </p>
-        </div>
-        <nav className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {TABS.map((t) => (
-            <Link
-              key={t.id}
-              href={t.id === 'new' ? '/app/matches' : `/app/matches?tab=${t.id}`}
-              className={cn('whitespace-nowrap rounded-full px-3 py-1.5 transition-colors sm:px-3.5', tab === t.id ? 'bg-white font-medium text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900')}
-            >
-              {t.label}
-              {(t.id === 'saved' || t.id === 'applied') && count(t.id) > 0 && <span className="ml-1 text-gray-400">{count(t.id)}</span>}
-            </Link>
-          ))}
-        </nav>
-      </div>
-
-      {stillMatching ? (
-        <MatchStatus stalled={matchStalled} />
-      ) : matches.length ? (
-        <div className="space-y-4">
-          {matches.map((m, i) => (
-            <MatchCard key={m.id} match={m} index={i} />
-          ))}
-          {lockedCount > 0 && (
-            <div style={{ '--i': Math.min(matches.length, 9) + 1 } as React.CSSProperties} className="fade-up rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
-              <p className="font-hunt text-lg font-bold text-gray-900">
-                +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'} for you
-              </p>
-              <p className="mt-1 text-sm text-gray-600">Upgrade to see every match, with full explanations, every week.</p>
-              <Link href="/app/settings" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-orange-600">
-                See plans
-              </Link>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center sm:py-10">
-          <div className="mx-auto max-w-sm">
-            <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
-            <p className="mt-1.5 text-sm text-gray-600">
-              {tab !== 'new'
-                ? 'Matches you mark will show up here.'
-                : reasons.length
-                  ? 'Your preferences are narrowing things down.'
-                  : 'New jobs arrive daily and we check them all for you.'}
-            </p>
-            {reasons.length > 0 && (
-              <ul className="mt-5 space-y-2 text-left">
-                {reasons.map((r, i) => (
-                  <li key={r.problem} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-xl border border-orange-100 bg-orange-50/60 px-4 py-3">
-                    <p className="text-sm font-medium text-gray-900">{r.problem}</p>
-                    <p className="mt-0.5 text-sm text-gray-600">{r.fix}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {tab === 'new' && (
-              <div className="mt-6 flex flex-wrap items-start justify-center gap-3">
-                <Link
-                  href="/app/profile"
-                  className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
-                >
-                  Edit preferences
-                </Link>
-                <MatchAlertButton initial={alertOn} />
-              </div>
-            )}
+      <MatchBoard
+        heading={
+          <div>
+            <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{welcome ? "You're in." : 'Your matches'}</h1>
+            <p className="mt-1 text-gray-600">{subtitle}</p>
           </div>
-        </div>
-      )}
+        }
+        tab={tab}
+        initialQuery={query}
+        matches={matches}
+        lockedCount={lockedCount}
+        counts={{ saved: count('saved'), applied: count('applied') }}
+        unseenCount={unseenCount}
+        stillMatching={stillMatching ? <MatchStatus stalled={matchStalled} /> : null}
+        empty={
+          <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center sm:py-10">
+            <div className="mx-auto max-w-sm">
+              <h2 className="font-hunt text-xl font-bold">{tab === 'new' ? 'No strong fits right now' : 'Nothing here yet'}</h2>
+              <p className="mt-1.5 text-sm text-gray-600">
+                {tab !== 'new'
+                  ? 'Matches you mark will show up here.'
+                  : reasons.length
+                    ? 'Your preferences are narrowing things down.'
+                    : 'New jobs arrive daily and we check them all for you.'}
+              </p>
+              {reasons.length > 0 && (
+                <ul className="mt-5 space-y-2 text-left">
+                  {reasons.map((r, i) => (
+                    <li key={r.problem} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-xl border border-orange-100 bg-orange-50/60 px-4 py-3">
+                      <p className="text-sm font-medium text-gray-900">{r.problem}</p>
+                      <p className="mt-0.5 text-sm text-gray-600">{r.fix}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {tab === 'new' && (
+                <div className="mt-6 flex flex-wrap items-start justify-center gap-3">
+                  <Link
+                    href="/app/profile"
+                    className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-95"
+                  >
+                    Edit preferences
+                  </Link>
+                  <MatchAlertButton initial={alertOn} />
+                </div>
+              )}
+            </div>
+          </div>
+        }
+      />
     </div>
     </PageExit>
   )

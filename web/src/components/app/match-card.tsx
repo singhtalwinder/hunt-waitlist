@@ -14,6 +14,10 @@ export interface MatchCardData {
   strengths: string[]
   stretches: string[]
   interviewLikelihood: string | null
+  isNew: boolean
+  workplace: string | null
+  postedMs: number | null
+  salaryValue: number | null
   job: {
     title: string
     company: string
@@ -64,6 +68,7 @@ export function MatchCard({ match, index = 0 }: { match: MatchCardData; index?: 
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {match.isNew && <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-white">New</span>}
             <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', strong ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
               {strong ? 'Strong fit' : 'Stretch'} · {match.score}
             </span>
