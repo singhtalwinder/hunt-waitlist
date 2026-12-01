@@ -29,7 +29,7 @@ export const matchCandidateTask = schemaTask({
   },
 })
 
-const MATCH_INTERVAL_MS = 30 * 60_000
+const MATCH_INTERVAL_MS = 6 * 60 * 60_000
 const CANDIDATE_TAG = 'candidate:'
 
 /**
@@ -50,13 +50,13 @@ async function candidatesInFlight(): Promise<Set<string>> {
 }
 
 /**
- * Every 30 minutes: score each onboarded candidate against jobs that appeared since their last run. (The `nightly`
+ * Every 6 hours: score each onboarded candidate against jobs that appeared since their last run. (The `nightly`
  * reason name is kept as it is stored/typed elsewhere; it now just means "scheduled run".) Jobs a candidate already
  * has a match for are excluded, so a run with nothing new is cheap and makes no model calls.
  */
 export const matchAll = schedules.task({
   id: 'match-all',
-  cron: '*/30 * * * *',
+  cron: '0 */6 * * *',
   maxDuration: 300,
   run: async () => {
     const db = createServiceClient()
@@ -66,13 +66,13 @@ export const matchAll = schedules.task({
     )
     const busy = await candidatesInFlight()
     const candidates = all.filter((c) => !busy.has(c.id))
-    // The idempotency key was per day, which would have dropped every run after the first. Key on the 30-minute slot instead.
+    // The idempotency key was per day, which would have dropped every run after the first. Key on the 6-hour slot instead.
     const slot = Math.floor(Date.now() / MATCH_INTERVAL_MS)
     for (let i = 0; i < candidates.length; i += 500) {
       await matchCandidateTask.batchTrigger(
         candidates.slice(i, i + 500).map((c) => ({
           payload: { candidateId: c.id, reason: 'nightly' as const },
-          options: { idempotencyKey: `scheduled-match:${c.id}:${slot}`, idempotencyKeyTTL: '1h', tags: [`${CANDIDATE_TAG}${c.id}`] },
+          options: { idempotencyKey: `scheduled-match:${c.id}:${slot}`, idempotencyKeyTTL: '7h', tags: [`${CANDIDATE_TAG}${c.id}`] },
         })),
       )
     }
