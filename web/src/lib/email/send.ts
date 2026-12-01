@@ -14,6 +14,8 @@ export interface EmailMessage {
   /** Same key → Resend sends at most once, so task retries can't double-send. */
   idempotencyKey?: string
   headers?: Record<string, string>
+  /** Inline images referenced from the HTML as `cid:<contentId>`. */
+  attachments?: { filename: string; content: Buffer; contentType?: string; contentId?: string }[]
 }
 
 export type SendResult = { sent: true; id: string } | { sent: false; reason: string }
@@ -29,6 +31,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
       html: message.html,
       text: message.text,
       headers: message.headers,
+      attachments: message.attachments,
     },
     message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : undefined,
   )

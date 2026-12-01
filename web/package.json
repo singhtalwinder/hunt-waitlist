@@ -16,6 +16,7 @@
     "seed": "tsx --env-file=.env.local scripts/seed.mts",
     "dry-run": "tsx --env-file=.env.local scripts/dry-run.mts",
     "db:types": "supabase gen types typescript --linked --schema public > /tmp/hunt-db-types.ts && test -s /tmp/hunt-db-types.ts && mv /tmp/hunt-db-types.ts src/lib/db/database.types.ts",
+    "email:designs": "tsx --env-file=.env.local scripts/email-designs.mts",
     "ops": "tsx --env-file=.env.local scripts/ops.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts"
@@ -40,6 +41,7 @@
     "react-dom": "19.3.0",
     "resend": "^6.41.0",
     "server-only": "^0.0.1",
+    "sharp": "0.35.5",
     "stripe": "^23.2.0",
     "tailwind-merge": "^3.7.1",
     "zod": "^4.6.7"
