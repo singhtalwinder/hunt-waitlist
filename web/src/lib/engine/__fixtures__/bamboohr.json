@@ -1,0 +1,24 @@
+{
+ "meta": {
+  "totalCount": 1
+ },
+ "result": [
+  {
+   "id": "42",
+   "jobOpeningName": "Registered Nurse - ICU",
+   "departmentLabel": "Nursing",
+   "employmentStatusLabel": "Full-Time",
+   "isRemote": false,
+   "locationType": "0",
+   "location": {
+    "city": "Austin",
+    "state": "TX"
+   },
+   "atsLocation": {
+    "city": "Austin",
+    "state": "TX",
+    "country": "United States"
+   }
+  }
+ ]
+}

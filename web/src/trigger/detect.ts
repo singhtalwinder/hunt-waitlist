@@ -2,8 +2,8 @@ import { logger, schemaTask, tasks } from '@trigger.dev/sdk'
 import { z } from 'zod'
 import { aiConfigured } from '@/lib/ai/models'
 import { closeBrowser } from '@/lib/engine/browser'
-import { detectSource as detect, saveDetection } from '@/lib/engine/detect'
-import { needsBrowser } from '@/lib/engine/types'
+import { detectSource as detect, saveDetection, saveDiscoveredPages } from '@/lib/engine/detect'
+import { needsBrowser, type Recipe } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
 import { browserLimit } from './limits'
 import type { browserScrape, scrapeCompanyTask } from './scrape'
@@ -22,19 +22,20 @@ export const detectSource = schemaTask({
     const db = createServiceClient()
     const { data: company, error } = await db
       .from('companies')
-      .select('id, name, domain, website, careers_url, status')
+      .select('id, name, domain, website, careers_url, status, discovery_hint')
       .eq('id', companyId)
       .single()
     if (error) throw error
 
     try {
       const report = await detect(
-        { name: company.name, domain: company.domain, website: company.website, careersUrl: company.careers_url },
+        { name: company.name, domain: company.domain, website: company.website, careersUrl: company.careers_url, hint: company.discovery_hint as Recipe | null },
         { allowBrowser: true, allowLlm: aiConfigured(), allowSlugProbe: true },
       )
       logger.info('Detection finished', { companyId, reason, found: !!report.detection, attempts: report.attempts })
 
       if (!report.detection) {
+        await saveDiscoveredPages(db, companyId, report.discoveredPages)
         await db
           .from('companies')
           .update({
@@ -45,7 +46,7 @@ export const detectSource = schemaTask({
         return { found: false, attempts: report.attempts }
       }
 
-      const { changed } = await saveDetection(db, companyId, report.detection)
+      const { changed } = await saveDetection(db, companyId, report.detection, report.discoveredPages)
       if (changed && company.status === 'active') {
         const payload = { companyId }
         const options = { idempotencyKey: `post-detect:${companyId}:${Math.floor(Date.now() / 60_000)}` }

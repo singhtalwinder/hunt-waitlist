@@ -95,15 +95,25 @@ export type Database = {
       companies: {
         Row: {
           active_job_count: number
+          business_model: string | null
           careers_url: string | null
+          company_type: string | null
           consecutive_failures: number
           created_at: string
           discovered_from: string
           discovered_via_company_id: string | null
+          discovery_hint: Json | null
           domain: string
           evaluated_at: string | null
+          facts_at: string | null
+          facts_confidence: string | null
+          facts_source: string | null
+          founded_year: number | null
           health: string
+          hq_city: string | null
+          hq_country: string | null
           id: string
+          industry: string | null
           is_tech: boolean | null
           last_content_hash: string | null
           last_good_job_count: number | null
@@ -113,24 +123,36 @@ export type Database = {
           logo_url: string | null
           name: string
           next_scrape_at: string
+          ownership: string | null
           region: string
           review_reason: string | null
           scrape_interval_hours: number
+          size_band: string | null
           status: string
           updated_at: string
           website: string | null
         }
         Insert: {
           active_job_count?: number
+          business_model?: string | null
           careers_url?: string | null
+          company_type?: string | null
           consecutive_failures?: number
           created_at?: string
           discovered_from?: string
           discovered_via_company_id?: string | null
+          discovery_hint?: Json | null
           domain: string
           evaluated_at?: string | null
+          facts_at?: string | null
+          facts_confidence?: string | null
+          facts_source?: string | null
+          founded_year?: number | null
           health?: string
+          hq_city?: string | null
+          hq_country?: string | null
           id?: string
+          industry?: string | null
           is_tech?: boolean | null
           last_content_hash?: string | null
           last_good_job_count?: number | null
@@ -140,24 +162,36 @@ export type Database = {
           logo_url?: string | null
           name: string
           next_scrape_at?: string
+          ownership?: string | null
           region?: string
           review_reason?: string | null
           scrape_interval_hours?: number
+          size_band?: string | null
           status?: string
           updated_at?: string
           website?: string | null
         }
         Update: {
           active_job_count?: number
+          business_model?: string | null
           careers_url?: string | null
+          company_type?: string | null
           consecutive_failures?: number
           created_at?: string
           discovered_from?: string
           discovered_via_company_id?: string | null
+          discovery_hint?: Json | null
           domain?: string
           evaluated_at?: string | null
+          facts_at?: string | null
+          facts_confidence?: string | null
+          facts_source?: string | null
+          founded_year?: number | null
           health?: string
+          hq_city?: string | null
+          hq_country?: string | null
           id?: string
+          industry?: string | null
           is_tech?: boolean | null
           last_content_hash?: string | null
           last_good_job_count?: number | null
@@ -167,9 +201,11 @@ export type Database = {
           logo_url?: string | null
           name?: string
           next_scrape_at?: string
+          ownership?: string | null
           region?: string
           review_reason?: string | null
           scrape_interval_hours?: number
+          size_band?: string | null
           status?: string
           updated_at?: string
           website?: string | null
@@ -217,6 +253,44 @@ export type Database = {
           {
             foreignKeyName: "company_links_to_company_id_fkey"
             columns: ["to_company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      company_pages: {
+        Row: {
+          company_id: string
+          discovered_at: string
+          job_count: number | null
+          kind: string
+          last_seen_at: string
+          source: string
+          url: string
+        }
+        Insert: {
+          company_id: string
+          discovered_at?: string
+          job_count?: number | null
+          kind: string
+          last_seen_at?: string
+          source: string
+          url: string
+        }
+        Update: {
+          company_id?: string
+          discovered_at?: string
+          job_count?: number | null
+          kind?: string
+          last_seen_at?: string
+          source?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_pages_company_id_fkey"
+            columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
@@ -329,6 +403,89 @@ export type Database = {
             foreignKeyName: "job_cities_job_id_fkey"
             columns: ["job_id"]
             isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_facts: {
+        Row: {
+          clearance: string | null
+          confidence: string | null
+          description_hash: string
+          domain: string | null
+          education: string | null
+          extracted_at: string
+          job_id: string
+          languages: string[]
+          manages_people: boolean | null
+          model: string
+          nice_skills: string[]
+          on_call: boolean | null
+          required_skills: string[]
+          role_family: string | null
+          seniority: string | null
+          summary: string | null
+          timezone_limit: string | null
+          travel: string | null
+          visa_evidence: string | null
+          visa_sponsorship: string | null
+          years_max: number | null
+          years_min: number | null
+        }
+        Insert: {
+          clearance?: string | null
+          confidence?: string | null
+          description_hash: string
+          domain?: string | null
+          education?: string | null
+          extracted_at?: string
+          job_id: string
+          languages?: string[]
+          manages_people?: boolean | null
+          model: string
+          nice_skills?: string[]
+          on_call?: boolean | null
+          required_skills?: string[]
+          role_family?: string | null
+          seniority?: string | null
+          summary?: string | null
+          timezone_limit?: string | null
+          travel?: string | null
+          visa_evidence?: string | null
+          visa_sponsorship?: string | null
+          years_max?: number | null
+          years_min?: number | null
+        }
+        Update: {
+          clearance?: string | null
+          confidence?: string | null
+          description_hash?: string
+          domain?: string | null
+          education?: string | null
+          extracted_at?: string
+          job_id?: string
+          languages?: string[]
+          manages_people?: boolean | null
+          model?: string
+          nice_skills?: string[]
+          on_call?: boolean | null
+          required_skills?: string[]
+          role_family?: string | null
+          seniority?: string | null
+          summary?: string | null
+          timezone_limit?: string | null
+          travel?: string | null
+          visa_evidence?: string | null
+          visa_sponsorship?: string | null
+          years_max?: number | null
+          years_min?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_facts_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
             referencedRelation: "jobs"
             referencedColumns: ["id"]
           },

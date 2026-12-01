@@ -26,6 +26,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   const { data, error } = await client.emails.send(
     {
       from: process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
+      replyTo: process.env.EMAIL_REPLY_TO ?? 'support@hunt.careers',
       to: message.to,
       subject: message.subject,
       html: message.html,

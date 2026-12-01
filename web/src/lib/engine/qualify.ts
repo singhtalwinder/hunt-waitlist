@@ -9,13 +9,13 @@ export interface Qualification {
   inRegionJobs: number
   regionCounts: Record<MarketRegion, number>
   techShare: number
-  /** The market with the most openings, or 'other' when none are in market. */
-  region: MarketRegion | 'other'
+  /** The region with the most openings, or null when none of them has a usable location. */
+  region: MarketRegion | null
 }
 
-/** Summarises a job list: how much of it is in our markets and how technical it is. */
+/** Summarises a job list: how much of it has a usable location and how technical it is. */
 export function qualifyJobs(jobs: ExtractedJob[]): Qualification {
-  const regionCounts: Record<MarketRegion, number> = { us: 0, uk: 0, eu: 0 }
+  const regionCounts: Record<MarketRegion, number> = { us: 0, uk: 0, eu: 0, other: 0 }
   let inRegionJobs = 0
   let tech = 0
   for (const j of jobs) {
@@ -30,7 +30,7 @@ export function qualifyJobs(jobs: ExtractedJob[]): Qualification {
     inRegionJobs,
     regionCounts,
     techShare: jobs.length ? tech / jobs.length : 0,
-    region: best && best[1] > 0 ? best[0] : 'other',
+    region: best && best[1] > 0 ? best[0] : null,
   }
 }
 

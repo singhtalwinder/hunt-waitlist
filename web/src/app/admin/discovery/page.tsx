@@ -12,7 +12,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
   const [{ data: candidates }, { count: unevaluated }, { data: recent }] = await Promise.all([
     db
       .from('companies')
-      .select('id, name, domain, website, region, review_reason, discovered_from, evaluated_at, discovered_via_company_id, company_sources(method, ats_slug, confidence)')
+      .select('id, name, domain, website, region, industry, review_reason, discovered_from, evaluated_at, discovered_via_company_id, company_sources(method, ats_slug, confidence)')
       .eq('status', status)
       .not('evaluated_at', 'is', null)
       .order('evaluated_at', { ascending: false })
@@ -56,6 +56,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
                     {c.domain} ↗
                   </a>{' '}
                   · {c.region}
+                  {c.industry ? ` · ${c.industry}` : ''}
                 </div>
               </Td>
               <Td className="text-xs">

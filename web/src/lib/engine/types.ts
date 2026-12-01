@@ -8,6 +8,13 @@ export const SOURCE_METHODS = [
   'smartrecruiters',
   'recruitee',
   'workday',
+  'oracle',
+  'icims',
+  'personio',
+  'teamtailor',
+  'breezy',
+  'pinpoint',
+  'bamboohr',
   'jsonld',
   'sitemap',
   'html',
@@ -25,6 +32,13 @@ export const ATS_METHODS = [
   'smartrecruiters',
   'recruitee',
   'workday',
+  'oracle',
+  'icims',
+  'personio',
+  'teamtailor',
+  'breezy',
+  'pinpoint',
+  'bamboohr',
 ] as const satisfies readonly SourceMethod[]
 
 export type AtsMethod = (typeof ATS_METHODS)[number]

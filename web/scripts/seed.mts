@@ -1,6 +1,6 @@
 /**
  * Builds the initial company list: gathers candidates from public sources, proves each one by
- * actually fetching its jobs, keeps companies with openings in the US/UK/EU, and inserts them.
+ * actually fetching its jobs, keeps companies with openings anywhere, and inserts them.
  *
  *   npm run seed                  gather + validate (resumable) + insert up to 2,000
  *   npm run seed -- --dry         validate and report, insert nothing
@@ -11,11 +11,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chunk } from '@/lib/db/paginate'
-import { findAtsFingerprints } from '@/lib/engine/ats/fingerprint'
+import { findAtsFingerprints, recipeFromFingerprint } from '@/lib/engine/ats/fingerprint'
 import { parseWorkdayPage, type WorkdayConfig } from '@/lib/engine/ats/workday'
 import { detectSource } from '@/lib/engine/detect'
 import { runExtractor } from '@/lib/engine/extract'
 import { fetchJson, mapLimit } from '@/lib/engine/http'
+import { ycRegion } from '@/lib/engine/discovery/sources'
 import { parseLocation, type MarketRegion } from '@/lib/engine/location'
 import { rootDomain } from '@/lib/engine/text'
 import type { RawJob, Recipe } from '@/lib/engine/types'
@@ -25,7 +26,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 const args = process.argv.slice(2)
 const DRY = args.includes('--dry')
 const TARGET = Number(args[args.indexOf('--target') + 1]) || 2000
-const MAX_WORKDAY = 250
+/** Workday boards are where large non-software employers live; keep most of them. */
 const CACHE_DIR = join(import.meta.dirname, '.seed-cache')
 const DATA_DIR = join(import.meta.dirname, 'seed-data')
 mkdirSync(CACHE_DIR, { recursive: true })
@@ -79,9 +80,9 @@ async function download<T>(url: string, file: string): Promise<T> {
 }
 
 function boardKey(recipe: Recipe): string {
-  if (recipe.method === 'workday') {
+  if (recipe.method === 'workday' || recipe.method === 'oracle') {
     const c = recipe.config as unknown as WorkdayConfig
-    return `workday:${c.host}/${c.site}`.toLowerCase()
+    return `${recipe.method}:${c.host}/${c.site}`.toLowerCase()
   }
   return `${recipe.method}:${recipe.atsSlug}`.toLowerCase()
 }
@@ -108,8 +109,7 @@ async function gather(): Promise<Candidate[]> {
   const yc = await download<Yc[]>('https://yc-oss.github.io/api/companies/all.json', 'yc.json')
   for (const c of yc) {
     if (c.status !== 'Active' || !c.website) continue
-    const regions = (c.regions ?? []).join('|')
-    const region: MarketRegion | null = /United Kingdom/.test(regions) ? 'uk' : /Europe/.test(regions) ? 'eu' : /United States/.test(regions) ? 'us' : null
+    const region = ycRegion(c.regions)
     if (!region) continue
     if (!c.isHiring && (c.team_size ?? 0) < 25) continue
     const domain = rootDomain(c.website)
@@ -126,10 +126,7 @@ async function gather(): Promise<Candidate[]> {
     for (const l of listings) {
       const [fp] = findAtsFingerprints(l.url ?? '')
       if (!fp || !l.company_name) continue
-      const recipe: Recipe =
-        fp.method === 'workday'
-          ? { method: 'workday', atsSlug: fp.slug, url: fp.url, config: fp.config ?? {} }
-          : { method: fp.method, atsSlug: fp.slug, config: fp.config ?? {} }
+      const recipe = recipeFromFingerprint(fp)
       add({ key: boardKey(recipe), name: l.company_name, source: 'simplify', recipe })
     }
   }
@@ -144,7 +141,7 @@ const TECH_TITLE = /\b(engineer|engineering|developer|software|data|machine lear
 
 function summarise(jobs: RawJob[]): Omit<Validation, 'ok'> {
   const { valid } = validateJobs(jobs)
-  const regionCounts: Record<MarketRegion, number> = { us: 0, uk: 0, eu: 0 }
+  const regionCounts: Record<MarketRegion, number> = { us: 0, uk: 0, eu: 0, other: 0 }
   let inRegionJobs = 0
   let tech = 0
   for (const j of valid) {
@@ -197,7 +194,7 @@ async function resolveDomain(name: string): Promise<string | null> {
 }
 
 async function validate(c: Candidate): Promise<Validation> {
-  const empty = { jobs: 0, inRegionJobs: 0, regionCounts: { us: 0, uk: 0, eu: 0 }, techShare: 0 }
+  const empty = { jobs: 0, inRegionJobs: 0, regionCounts: { us: 0, uk: 0, eu: 0, other: 0 }, techShare: 0 }
   try {
     if (c.recipe) {
       const summary = await validateRecipe(c.recipe)
@@ -232,8 +229,7 @@ function keep(c: Candidate, v: Validation): boolean {
   const share = v.jobs ? v.inRegionJobs / v.jobs : 0
   const inMarket = v.inRegionJobs >= 3 || share >= 0.2 || (v.inRegionJobs > 0 && !!c.regionHint)
   if (!inMarket) return false
-  // Big non-tech employers from the new-grad lists only stay if a real share of roles are technical.
-  return c.source !== 'simplify' || v.techShare >= 0.15
+  return true
 }
 
 const PRIORITY: Record<Source, number> = { legacy: 0, curated: 1, yc: 2, simplify: 3 }
@@ -262,14 +258,9 @@ async function main() {
     .sort((a, b) => PRIORITY[a.c.source] - PRIORITY[b.c.source] || b.v.inRegionJobs - a.v.inRegionJobs)
 
   const byDomain = new Map<string, (typeof kept)[number]>()
-  let workday = 0
   for (const item of kept) {
     if (byDomain.size >= TARGET) break
     if (byDomain.has(item.v.domain!)) continue
-    if (item.v.recipe?.method === 'workday') {
-      if (workday >= MAX_WORKDAY) continue
-      workday += 1
-    }
     byDomain.set(item.v.domain!, item)
   }
   const selected = [...byDomain.values()]
@@ -295,7 +286,7 @@ async function main() {
         region: pickRegion(v, c.regionHint),
         status: 'active',
         health: 'healthy',
-        is_tech: c.source === 'simplify' ? v.techShare >= 0.3 : true,
+        is_tech: v.techShare >= 0.3,
         discovered_from: c.source === 'yc' ? 'yc' : 'seed',
         scrape_interval_hours: interval,
         // Spread first scrapes across the interval so the scheduler isn't hit by 2,000 companies at once.

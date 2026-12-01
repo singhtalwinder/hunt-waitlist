@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>foodora</title>
+<item>
+      <title>Butiksmedarbetare foodora market - Johanneshov</title>
+      <description>&lt;p&gt;Short description&lt;/p&gt;</description>
+      <pubDate>Mon, 26 Oct 2026 15:50:55 +0100</pubDate>
+      <link>https://foodora.teamtailor.com/jobs/8619143-butiksmedarbetare-foodora-market-johanneshov</link>
+      <remoteStatus>none</remoteStatus>
+      <guid>3d8b8237-5325-4a76-8aa2-e3a2c12ee0f9</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name/>
+          <tt:address/>
+          <tt:zip/>
+          <tt:city>Stockholm</tt:city>
+          <tt:country>Sweden</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>foodora Market</tt:department>
+      <tt:role>Pickers </tt:role>
+    </item>
+  </channel>
+</rss>

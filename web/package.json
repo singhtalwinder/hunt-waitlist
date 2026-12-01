@@ -19,6 +19,10 @@
     "email:designs": "tsx --env-file=.env.local scripts/email-designs.mts",
     "alert:preview": "tsx --env-file=.env.local scripts/alert-preview.mts",
     "ops": "tsx --env-file=.env.local scripts/ops.mts",
+    "discover": "tsx --env-file=.env.local scripts/discover.mts",
+    "facts": "tsx --env-file=.env.local scripts/facts.mts",
+    "domains": "tsx --env-file=.env.local scripts/domains.mts",
+    "facts:review": "tsx --env-file=.env.local scripts/facts-review.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts"
   },
@@ -26,6 +30,7 @@
     "@ai-sdk/google": "^4.0.128",
     "@sentry/nextjs": "^11.20.0",
     "@sentry/node": "^11.20.0",
+    "@solar-icons/react": "^2.8.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@trigger.dev/sdk": "^4.8.10",
@@ -45,6 +50,7 @@
     "sharp": "0.35.5",
     "stripe": "^23.2.0",
     "tailwind-merge": "^3.7.1",
+    "undici": "^7.30.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

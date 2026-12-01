@@ -47,6 +47,8 @@ async function main() {
     const report = await detectSource({ name: detectDomain.split('.')[0], domain: detectDomain }, { allowBrowser: flag('--browser'), allowLlm: flag('--llm') })
     console.log(report.attempts.join('\n'))
     console.log(report.detection ?? 'No source found')
+    console.log('Careers pages found:')
+    console.table(report.discoveredPages)
     return
   }
 

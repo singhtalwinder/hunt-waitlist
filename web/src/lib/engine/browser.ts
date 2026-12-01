@@ -34,8 +34,28 @@ export async function closeBrowser(): Promise<void> {
 
 const LOAD_MORE = /^(load more|show more|view more|see more|more jobs|show all|view all|see all)( jobs| positions| roles| openings)?$/i
 
+/** Renders in flight at once. Each is a full page in Chromium; unbounded parallel callers would exhaust memory. */
+const MAX_CONCURRENT_RENDERS = 3
+let activeRenders = 0
+const waiting: (() => void)[] = []
+
+async function withRenderSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeRenders >= MAX_CONCURRENT_RENDERS) await new Promise<void>((resolve) => waiting.push(resolve))
+  activeRenders += 1
+  try {
+    return await fn()
+  } finally {
+    activeRenders -= 1
+    waiting.shift()?.()
+  }
+}
+
 /** Renders a page in headless Chromium, expanding "load more" lists a few times. */
-export async function renderPage(url: string, options: { timeoutMs?: number } = {}): Promise<RenderedPage> {
+export function renderPage(url: string, options: { timeoutMs?: number } = {}): Promise<RenderedPage> {
+  return withRenderSlot(() => renderPageNow(url, options))
+}
+
+async function renderPageNow(url: string, options: { timeoutMs?: number }): Promise<RenderedPage> {
   const timeoutMs = options.timeoutMs ?? 30_000
   const browser = await getBrowser()
   const context = await browser.newContext({ userAgent: USER_AGENT, locale: 'en-US', viewport: { width: 1366, height: 900 } })

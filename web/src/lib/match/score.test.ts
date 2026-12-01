@@ -65,6 +65,25 @@ describe('passesHardFilters', () => {
     // Europe-wide listings include the UK.
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), { ...prefs, workCountries: ['GB'] })).toBe(true)
   })
+  it('matches jobs outside the US, UK and Europe by country', () => {
+    const india = { ...prefs, regions: ['other' as const], workCountries: ['IN'] }
+    expect(passesHardFilters(job({ regions: ['other'], workplace: 'onsite', countries: ['IN'] }), india)).toBe(true)
+    expect(passesHardFilters(job({ regions: ['other'], workplace: 'onsite', countries: ['BR'] }), india)).toBe(false)
+    expect(passesHardFilters(job({ regions: ['other'], workplace: 'remote', remote_scope: 'other', countries: ['IN'] }), india)).toBe(true)
+    expect(passesHardFilters(job({ regions: ['uk'], workplace: 'onsite', countries: ['GB'] }), india)).toBe(false)
+  })
+  it('compares salaries across currencies by converting them', () => {
+    const rates = { USD: 1, GBP: 0.8, INR: 80 }
+    const p = { ...prefs, minSalary: 100_000, salaryCurrency: 'GBP' as const }
+    // $100k is about £80k: below a £100k minimum.
+    expect(passesHardFilters(job({ salary_max: 100_000, salary_currency: 'USD' }), p, rates)).toBe(false)
+    // $150k is about £120k: fine.
+    expect(passesHardFilters(job({ salary_max: 150_000, salary_currency: 'USD' }), p, rates)).toBe(true)
+    // 5m INR is about £50k.
+    expect(passesHardFilters(job({ salary_max: 5_000_000, salary_currency: 'INR' }), p, rates)).toBe(false)
+    // No rate for the currency: left alone rather than guessed.
+    expect(passesHardFilters(job({ salary_max: 1_000, salary_currency: 'XYZ' }), p, rates)).toBe(true)
+  })
   it('shows everything we cover when no country is chosen', () => {
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), { ...prefs, workCountries: [] })).toBe(true)
   })
@@ -87,11 +106,13 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ seniority: null }), ic)).toBe(true)
     expect(passesHardFilters(job({ seniority: 'manager' }), { ...prefs, seniorities: [], track: 'either' as const })).toBe(true)
   })
-  it('drops jobs that clearly pay below the minimum in the same currency', () => {
+  it('drops jobs that clearly pay below the minimum', () => {
     const p = { ...prefs, minSalary: 100_000, salaryCurrency: 'GBP' as const }
     expect(passesHardFilters(job({ salary_max: 70_000, salary_currency: 'GBP' }), p)).toBe(false)
     expect(passesHardFilters(job({ salary_max: 95_000, salary_currency: 'GBP' }), p)).toBe(true)
-    expect(passesHardFilters(job({ salary_max: 70_000, salary_currency: 'USD' }), p)).toBe(true)
+    // In another currency it's converted: $70k is well under £100k.
+    expect(passesHardFilters(job({ salary_max: 70_000, salary_currency: 'USD' }), p)).toBe(false)
+    expect(passesHardFilters(job({ salary_max: 200_000, salary_currency: 'USD' }), p)).toBe(true)
   })
 })
 
@@ -121,7 +142,7 @@ describe('preferences', () => {
     expect(adjacentSeniorities('manager')).toEqual(['manager', 'director', 'senior', 'staff'])
   })
   it('reads bad jsonb without throwing', () => {
-    expect(readPreferences({ regions: 'nope' }).regions).toEqual(['us', 'uk', 'eu'])
+    expect(readPreferences({ regions: 'nope' }).regions).toEqual(['us', 'uk', 'eu', 'other'])
     expect(readPreferences(null).strictness).toBe('mostly-strong')
   })
 
@@ -157,7 +178,7 @@ describe('preferences', () => {
     const legacy = { regions: ['uk'], workplaces: ['remote'], seniorities: [], roleFamilies: ['data'], strictness: 'strict' }
     const prefs = readPreferences(legacy)
     // Markets follow from the countries wanted, not a saved list.
-    expect(prefs.regions).toEqual(['us', 'uk', 'eu'])
+    expect(prefs.regions).toEqual(['us', 'uk', 'eu', 'other'])
     expect(prefs.targetRoles).toEqual([])
     expect(prefs.track).toBeNull()
   })
@@ -169,9 +190,14 @@ describe('preferences', () => {
     const abroad = readPreferences({ regions: ['us'], workplaces: ['onsite'], seniorities: [], roleFamilies: [], strictness: 'strict', homeCountry: 'GB', relocation: 'international' })
     expect(abroad.workCountries).toEqual([])
   })
-  it('searches every market when the countries wanted are not ones we cover', () => {
-    const prefs = readPreferences({ workCountries: ['HK'], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
-    expect(prefs.workCountries).toEqual(['HK'])
-    expect(prefs.regions).toEqual(['us', 'uk', 'eu'])
+  it('searches the rest of the world when the countries wanted are outside the US, UK and Europe', () => {
+    const prefs = readPreferences({ workCountries: ['HK', 'IN'], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
+    expect(prefs.workCountries).toEqual(['HK', 'IN'])
+    expect(prefs.regions).toEqual(['other'])
+  })
+
+  it('searches every market when no country is picked', () => {
+    const prefs = readPreferences({ workCountries: [], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
+    expect(prefs.regions).toEqual(['us', 'uk', 'eu', 'other'])
   })
 })

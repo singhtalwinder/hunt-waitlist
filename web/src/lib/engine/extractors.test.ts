@@ -2,11 +2,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseAshby } from './ats/ashby'
+import { parseBamboo } from './ats/bamboohr'
+import { parseBreezy } from './ats/breezy'
 import { findAtsFingerprints } from './ats/fingerprint'
 import { parseGreenhouse } from './ats/greenhouse'
+import { parseIcimsPage } from './ats/icims'
 import { parseLever } from './ats/lever'
+import { parseOraclePage, parseOracleUrl } from './ats/oracle'
+import { parsePersonio } from './ats/personio'
+import { parsePinpoint } from './ats/pinpoint'
 import { parseRecruitee } from './ats/recruitee'
 import { parseSmartRecruitersPage } from './ats/smartrecruiters'
+import { parseTeamtailor } from './ats/teamtailor'
 import { parseWorkable } from './ats/workable'
 import { parseWorkdayPage, parseWorkdayUrl } from './ats/workday'
 import { extractHtmlJobs, extractOutboundDomains } from './extract/html'
@@ -87,6 +94,57 @@ describe('ATS adapters (real API payloads)', () => {
       site: 'NVIDIAExternalCareerSite',
     })
   })
+
+  it('personio: reads the XML feed and yearly salary', () => {
+    const jobs = expectAllValid(parsePersonio(fixture('personio.xml'), 'personio'))
+    expect(jobs.length).toBeGreaterThan(0)
+    expect(jobs[0].url).toMatch(/^https:\/\/personio\.jobs\.personio\.de\/job\//)
+    const paid = jobs.find((j) => j.salaryMin)
+    expect(paid?.salaryCurrency).toBe('EUR')
+  })
+
+  it('teamtailor: RSS locations and department', () => {
+    const jobs = expectAllValid(parseTeamtailor(fixture('teamtailor.xml')))
+    expect(jobs[0].title).toMatch(/foodora/i)
+    expect(jobs[0].countryCodes).toContain('SE')
+    expect(jobs[0].department).toBeTruthy()
+  })
+
+  it('breezy: remote flag and country code', () => {
+    const jobs = expectAllValid(parseBreezy(json('breezy.json')))
+    expect(jobs[0].url).toMatch(/breezy\.hr/)
+    expect(jobs[0].countryCodes).toContain('US')
+  })
+
+  it('pinpoint: department from nested job and workplace', () => {
+    const jobs = expectAllValid(parsePinpoint(json('pinpoint.json')))
+    expect(jobs[0].url).toMatch(/pinpointhq\.com/)
+    expect(jobs[0].workplace).toBe('onsite')
+    expect(jobs[0].department).toBeTruthy()
+  })
+
+  it('bamboohr: builds careers URLs and onsite workplace', () => {
+    const jobs = expectAllValid(parseBamboo(json('bamboohr.json'), 'acme'))
+    expect(jobs[0].url).toBe('https://acme.bamboohr.com/careers/42')
+    expect(jobs[0].workplace).toBe('onsite')
+    expect(jobs[0].title).toMatch(/Nurse/)
+  })
+
+  it('icims: parses search cards and page count', () => {
+    const { jobs, pages } = parseIcimsPage(fixture('icims.html'))
+    expect(pages).toBe(6)
+    expect(expectAllValid(jobs).length).toBeGreaterThan(0)
+    expect(jobs[0].url).toMatch(/icims\.com\/jobs\//)
+    expect(jobs[0].countryCodes).toContain('US')
+  })
+
+  it('oracle: builds Candidate Experience URLs', () => {
+    const cfg = { host: 'jpmc.fa.oraclecloud.com', site: 'CX_1001', lang: 'en' }
+    const { jobs, total } = parseOraclePage(cfg, json('oracle.json'))
+    expect(total).toBeGreaterThan(0)
+    expect(expectAllValid(jobs)[0].url).toMatch(/oraclecloud\.com\/hcmUI\/CandidateExperience\/en\/sites\/CX_1001\/job\//)
+    expect(parseOracleUrl('https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/1')).toEqual(cfg)
+  })
 })
 
 describe('generic extractors', () => {
@@ -136,7 +194,14 @@ describe('fingerprints', () => {
       <a href="https://careers.smartrecruiters.com/Ubisoft2">x</a>
       <a href="https://channable.recruitee.com/o/role">x</a>
       <a href="https://job-boards.greenhouse.io/stripe/jobs/1">x</a>
-      <a href="https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/x">x</a>`
+      <a href="https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/x">x</a>
+      <a href="https://career-schwab.icims.com/jobs/1/job">x</a>
+      <a href="https://personio.jobs.personio.de/job/1">x</a>
+      <a href="https://foodora.teamtailor.com/jobs/1">x</a>
+      <a href="https://breezy.breezy.hr/p/1">x</a>
+      <a href="https://cazoo.pinpointhq.com/en/postings/1">x</a>
+      <a href="https://acme.bamboohr.com/careers/1">x</a>
+      <a href="https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/1">x</a>`
     const found = findAtsFingerprints(html).map((f) => `${f.method}:${f.slug}`)
     expect(found).toEqual(
       expect.arrayContaining([
@@ -148,9 +213,17 @@ describe('fingerprints', () => {
         'recruitee:channable',
         'greenhouse:stripe',
         'workday:nvidia',
+        'icims:career-schwab',
+        'personio:personio',
+        'teamtailor:foodora',
+        'breezy:breezy',
+        'pinpoint:cazoo',
+        'bamboohr:acme',
+        'oracle:CX_1001',
       ]),
     )
     expect(findAtsFingerprints(html).find((f) => f.slug === 'eucompany')?.config).toEqual({ region: 'eu' })
+    expect(findAtsFingerprints('https://www.icims.com/').map((f) => f.slug)).not.toContain('www')
   })
 })
 

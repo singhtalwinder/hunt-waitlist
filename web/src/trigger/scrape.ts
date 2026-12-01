@@ -3,39 +3,72 @@ import { z } from 'zod'
 import { chunk } from '@/lib/db/paginate'
 import { isDryRun } from '@/lib/env'
 import { closeBrowser } from '@/lib/engine/browser'
+import { BLOCKED_RETRY_HOURS } from '@/lib/engine/health'
 import { mapLimit } from '@/lib/engine/http'
 import { InfraError, scrapeCompany, type ScrapeOutcome } from '@/lib/engine/scrape'
-import { needsBrowser } from '@/lib/engine/types'
+import { isAtsMethod, needsBrowser } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { detectSource } from './detect'
 import { browserLimit } from './limits'
 
-const CLAIM_LIMIT = 500
-const BATCH_SIZE = 25
-const SCRAPES_IN_FLIGHT_PER_BATCH = 5
+// Sized for a small database (60 connections, one jobs table with vectors). Scrapes were averaging ~100s each
+// against it, so 25-company batches overran their time limit and their leases (90 min) held companies unscraped.
+// Fewer, smaller batches finish inside the limit and leave the database room for everything else.
+const CLAIM_LIMIT = 250
+const BATCH_SIZE = 10
+const SCRAPES_IN_FLIGHT_PER_BATCH = 4
+
+/**
+ * Workday's WAF works per client IP across every tenant, so its companies are scraped one at a time with a
+ * jittered pause between them, instead of firing several first requests at once from the same address.
+ */
+const PACED_METHODS: ReadonlySet<string> = new Set(['workday'])
+const PACE_MIN_MS = 1500
+const PACE_JITTER_MS = 2500
 
 /** 15-minute slot, so a retried or overlapping schedule never double-dispatches the same company. */
 function slot(): string {
   return String(Math.floor(Date.now() / (15 * 60_000)))
 }
 
-async function scrapeMany(companyIds: string[], dryRun: boolean, batchId: string, runId: string) {
+async function scrapeMany(companyIds: string[], dryRun: boolean, batchId: string, runId: string, method?: string) {
   const db = createServiceClient()
-  const settled = await mapLimit(companyIds, SCRAPES_IN_FLIGHT_PER_BATCH, async (companyId) => {
+  const paced = !!method && PACED_METHODS.has(method)
+  // Once a shared ATS host blocks us, every other company in the batch would get the same answer.
+  let hostBlocked = false
+  let started = 0
+  const skipped: string[] = []
+  const settled = await mapLimit(companyIds, paced ? 1 : SCRAPES_IN_FLIGHT_PER_BATCH, async (companyId) => {
+    if (hostBlocked) {
+      skipped.push(companyId)
+      return null
+    }
+    if (paced && started++ > 0) await new Promise((r) => setTimeout(r, PACE_MIN_MS + Math.random() * PACE_JITTER_MS))
+    let outcome: ScrapeOutcome
     try {
-      return await scrapeCompany(db, companyId, { dryRun, batchId, triggerRunId: runId })
+      outcome = await scrapeCompany(db, companyId, { dryRun, batchId, triggerRunId: runId })
     } catch (err) {
       // One database hiccup gets one more try; after that the lease expires and the company is reclaimed.
       if (!(err instanceof InfraError)) throw err
       await new Promise((r) => setTimeout(r, 2000))
-      return scrapeCompany(db, companyId, { dryRun, batchId, triggerRunId: runId })
+      outcome = await scrapeCompany(db, companyId, { dryRun, batchId, triggerRunId: runId })
     }
+    if (outcome.errorClass === 'blocked' && isAtsMethod(outcome.method)) hostBlocked = true
+    return outcome
   })
+  if (skipped.length) {
+    logger.warn('ATS host blocked this IP; skipping the rest of the batch', { method, skipped: skipped.length })
+    if (!dryRun) {
+      const retryAt = new Date(Date.now() + BLOCKED_RETRY_HOURS * 3600_000).toISOString()
+      await db.from('companies').update({ next_scrape_at: retryAt }).in('id', skipped)
+    }
+  }
   const outcomes: ScrapeOutcome[] = []
   let infraFailures = 0
   for (const [i, s] of settled.entries()) {
-    if (s.status === 'fulfilled') outcomes.push(s.value)
-    else {
+    if (s.status === 'fulfilled') {
+      if (s.value) outcomes.push(s.value)
+    } else {
       infraFailures += 1
       logger.error('Scrape could not be recorded', { companyId: companyIds[i], error: String(s.reason) })
     }
@@ -63,10 +96,10 @@ export const scrapeBatch = schemaTask({
   id: 'scrape-batch',
   schema: z.object({ companyIds: z.array(z.string().uuid()).min(1).max(100), method: z.string(), dryRun: z.boolean().optional() }),
   machine: 'small-1x',
-  concurrency: { perKey: 2, total: 12 },
-  maxDuration: 900,
+  concurrency: { perKey: 2, total: 6 },
+  maxDuration: 1800,
   run: async ({ companyIds, method, dryRun }, { ctx }) => {
-    const result = await scrapeMany(companyIds, dryRun ?? isDryRun(), `${method}:${ctx.run.id}`, ctx.run.id)
+    const result = await scrapeMany(companyIds, dryRun ?? isDryRun(), `${method}:${ctx.run.id}`, ctx.run.id, method)
     logger.info('Batch finished', { method, ...result.summary, redetect: result.redetect })
     return { method, summary: result.summary, redetect: result.redetect, infraFailures: result.infraFailures }
   },

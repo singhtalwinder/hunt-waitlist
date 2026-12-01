@@ -47,6 +47,18 @@ describe('roleFamilyFromTitle', () => {
     ['Design Engineer', 'engineering'],
     ['Staff Product Manager, Mobile', 'product'],
     ['Product Engineer', 'engineering'],
+    ['Registered Nurse - ICU', 'healthcare'],
+    ['Elementary School Teacher', 'education'],
+    ['Warehouse Associate', 'logistics'],
+    ['CDL Truck Driver', 'logistics'],
+    ['Electrician', 'skilled_trades'],
+    ['Retail Sales Associate', 'retail_hospitality'],
+    ['Line Cook', 'retail_hospitality'],
+    ['Mechanical Engineer', 'hardware'],
+    ['Laboratory Chemist', 'science'],
+    ['Clinical Research Associate', 'science'],
+    ['Social Worker', 'social_services'],
+    ['News Reporter', 'media'],
   ])('%s → %s', (title, expected) => {
     expect(roleFamilyFromTitle(title)).toBe(expected)
   })
@@ -68,6 +80,12 @@ describe('extractSalary', () => {
     ['€70.000 - €90.000 brutto', { min: 70000, max: 90000, currency: 'EUR' }],
     ['USD 150,000 to 190,000', { min: 150000, max: 190000, currency: 'USD' }],
     ['Pay: $95-120k', { min: 95000, max: 120000, currency: 'USD' }],
+    ['Salary: A$130,000 - A$160,000', { min: 130000, max: 160000, currency: 'AUD' }],
+    ['CTC ₹25,00,000 - ₹35,00,000', null],
+    ['Compensation: INR 2,500,000 - 3,500,000 per annum', { min: 2500000, max: 3500000, currency: 'INR' }],
+    ['SGD 90,000 to 120,000', { min: 90000, max: 120000, currency: 'SGD' }],
+    ['R$ 180.000 - R$ 240.000', { min: 180000, max: 240000, currency: 'BRL' }],
+    ['SEK 600 000 - 750 000', { min: 600000, max: 750000, currency: 'SEK' }],
   ])('%s', (text, expected) => {
     expect(extractSalary(text)).toEqual(expected)
   })
@@ -77,5 +95,6 @@ describe('extractSalary', () => {
     expect(extractSalary('120,000 - 160,000')).toBeNull()
     expect(extractSalary('We have 2 - 3 offices')).toBeNull()
     expect(extractSalary('$1 - $5')).toBeNull()
+    expect(extractSalary('all 50000 - 60000 of them')).toBeNull()
   })
 })

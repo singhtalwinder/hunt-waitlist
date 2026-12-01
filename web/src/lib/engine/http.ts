@@ -1,4 +1,4 @@
-import { errorClassForStatus, ScrapeError, toScrapeError } from './errors'
+import { errorClassForStatus, parseRetryAfter, ScrapeError, toScrapeError } from './errors'
 
 export const USER_AGENT =
   'Mozilla/5.0 (compatible; HuntBot/1.0; +https://hunt.careers/bot) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36'
@@ -25,6 +25,35 @@ export interface FetchResponse {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** A 429 that asks for a short pause is waited out once; a longer one is left to the scheduler. */
+const MAX_INLINE_RETRY_AFTER_MS = 15_000
+
+/**
+ * Workday (and Cloudflare in front of it) blocks datacenter IPs outright, whatever the pace. Set
+ * WORKDAY_PROXY_URL (http://user:pass@host:port, ideally residential) to send only those hosts through a proxy.
+ */
+function proxyUrlFor(url: string): string | null {
+  const proxy = process.env.WORKDAY_PROXY_URL
+  if (!proxy) return null
+  try {
+    return new URL(url).hostname.endsWith('.myworkdayjobs.com') ? proxy : null
+  } catch {
+    return null
+  }
+}
+
+const proxyAgents = new Map<string, unknown>()
+
+async function proxiedFetch(proxy: string, url: string, init: RequestInit): Promise<Response> {
+  const undici = await import('undici')
+  let agent = proxyAgents.get(proxy)
+  if (!agent) {
+    agent = new undici.ProxyAgent(proxy)
+    proxyAgents.set(proxy, agent)
+  }
+  return (await undici.fetch(url, { ...init, dispatcher: agent as import('undici').Dispatcher } as never)) as unknown as Response
+}
+
 async function readCapped(res: Response): Promise<string> {
   const reader = res.body?.getReader()
   if (!reader) return ''
@@ -47,10 +76,13 @@ async function readCapped(res: Response): Promise<string> {
 export async function httpFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
   const retries = options.retries ?? 2
   let attempt = 0
+  let waitedOutRateLimit = false
+  const proxy = proxyUrlFor(url)
+  const doFetch = (u: string, init: RequestInit) => (proxy ? proxiedFetch(proxy, u, init) : fetch(u, init))
   for (;;) {
     try {
       const isJsonBody = options.body !== undefined && typeof options.body !== 'string'
-      const res = await fetch(url, {
+      const res = await doFetch(url, {
         method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
         redirect: 'follow',
         headers: {
@@ -75,10 +107,16 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
         contentType: res.headers.get('content-type') ?? '',
       }
       if (!res.ok && !options.allowHttpErrors) {
+        const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'))
+        if (res.status === 429 && !waitedOutRateLimit && retryAfterMs !== undefined && retryAfterMs <= MAX_INLINE_RETRY_AFTER_MS) {
+          waitedOutRateLimit = true
+          await sleep(retryAfterMs + Math.random() * 500)
+          continue
+        }
         throw new ScrapeError(
           errorClassForStatus(res.status, body.slice(0, 5000)),
           `HTTP ${res.status} from ${new URL(url).host}`,
-          { status: res.status },
+          { status: res.status, retryAfterMs },
         )
       }
       return response

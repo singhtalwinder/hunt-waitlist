@@ -24,6 +24,7 @@ import {
 import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
 import { fromEducationRows, fromExperienceRows, toEducationRows, toExperienceRows, type EducationRow, type ExperienceRow } from '@/lib/candidate/history'
+import { CURRENCIES } from '@/lib/currency'
 import { ChipGroup } from './chips'
 import { CountryPicker } from './country-picker'
 import { TitlePicker } from './title-picker'
@@ -286,7 +287,7 @@ export function ProfileForm({
         <Field label="Kind of employment" hint="Leave empty for any.">
           <ChipGroup options={EMPLOYMENT_TYPES} value={prefs.employmentTypes} onChange={(v) => setPref('employmentTypes', v)} />
         </Field>
-        <Field label="Minimum base salary" hint="Optional. Only used where the job lists a salary.">
+        <Field label="Minimum base salary" hint="Optional. Only used where the job lists a salary; pay in other currencies is converted to yours.">
           <div className="flex gap-2">
             <select
               className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
@@ -294,9 +295,11 @@ export function ProfileForm({
               onChange={(e) => setPref('salaryCurrency', (e.target.value || null) as typeof prefs.salaryCurrency)}
             >
               <option value="">Select</option>
-              <option value="USD">USD</option>
-              <option value="GBP">GBP</option>
-              <option value="EUR">EUR</option>
+              {CURRENCIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
             </select>
             <Input
               type="number"

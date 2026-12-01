@@ -1,5 +1,6 @@
 import { aiConfigured, smartModelId } from '@/lib/ai/models'
-import { readPreferences, readProfile } from '@/lib/candidate/profile'
+import { candidateCurrency, readPreferences, readProfile } from '@/lib/candidate/profile'
+import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { selectAll } from '@/lib/db/paginate'
 import type { Insert } from '@/lib/db/types'
 import type { ServiceClient } from '@/lib/supabase/service'
@@ -27,10 +28,9 @@ export interface MatchResult {
   mode: 'vector' | 'filter'
 }
 
-function salaryText(j: { salary_min: number | null; salary_max: number | null; salary_currency: string | null }) {
-  if (!j.salary_min && !j.salary_max) return null
-  const f = (n: number | null) => (n ? `${Math.round(n / 1000)}k` : '?')
-  return `${j.salary_currency ?? ''} ${f(j.salary_min)}–${f(j.salary_max)}`.trim()
+/** What the model is told a job pays: converted into the candidate's currency, with the listed figure alongside. */
+function salaryText(j: { salary_min: number | null; salary_max: number | null; salary_currency: string | null }, target: string | null, rates: Rates) {
+  return formatSalary(j.salary_min, j.salary_max, j.salary_currency, target, rates)
 }
 
 type JobRow = MatchableJob & { location_raw: string | null; description: string | null; companies: { name: string } | null }
@@ -46,6 +46,8 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
   if (!profile || !c.onboarding_completed_at) return result
   const prefs = readPreferences(c.preferences, profile)
+  const rates = await getRates()
+  const currency = candidateCurrency(prefs)
 
   if (options.reason === 'profile') {
     const { error: delError } = await db.from('matches').delete().eq('candidate_id', candidateId).eq('state', 'new')
@@ -87,7 +89,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   }
 
   const candidates = jobs
-    .filter((j) => passesHardFilters(j, prefs))
+    .filter((j) => passesHardFilters(j, prefs, rates))
     .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, prefs, similarity.get(j.id) ?? null) }))
     .sort((a, b) => b.heuristic.score - a.heuristic.score)
     .slice(0, SHORTLIST)
@@ -109,7 +111,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       location: job.location_raw,
       seniority: job.seniority,
       employmentType: job.employment_type,
-      salary: salaryText(job),
+      salary: salaryText(job, currency, rates),
       description: job.description,
     }))
     try {

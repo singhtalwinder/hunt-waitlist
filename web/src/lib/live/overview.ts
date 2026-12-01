@@ -1,6 +1,5 @@
 import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
-import { ROLE_GUIDES } from '@/lib/roles/content'
 import { LOGO_DOMAINS, logoFor } from './brands'
 import {
   LATEST_MAX_PAGES,
@@ -49,34 +48,10 @@ export interface LiveOverview {
   postedToday: number | null
   /** When Hunt first saw the newest open role (ISO). */
   newestAt: string | null
-  roleCounts: { slug: string; name: string; count: number }[]
   logos: LiveCompany[]
   /** Well-known and lesser-known employers, never recruitment firms, in priority order (see `getCompanyMap`). */
   companyMap: MapCompany[]
   recent: LiveRole[]
-}
-
-/**
- * Open roles per guide. These are exact counts over the whole jobs table, so run a few at a time (a burst of a dozen
- * at once makes the API drop requests) and skip any that fail instead of losing the whole section.
- */
-async function roleFamilyCounts(db: Db, concurrency = 3) {
-  const out: { slug: string; name: string; count: number }[] = []
-  const queue = [...ROLE_GUIDES]
-  await Promise.all(
-    Array.from({ length: concurrency }, async () => {
-      for (let g = queue.shift(); g; g = queue.shift()) {
-        const { count, error } = await db
-          .from('jobs')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'active')
-          .eq('role_family', g.family)
-        if (error) console.error('role count failed', g.slug, error.message)
-        else out.push({ slug: g.slug, name: g.name, count: count ?? 0 })
-      }
-    }),
-  )
-  return out
 }
 
 /** Live numbers for the landing page. Returns null if the database is unreachable so the page still renders. */
@@ -85,7 +60,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
     const db = createServiceClient()
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
 
-    const [total, companies, postedWeek, addedDay, roleCounts, logoRows, newest] = await Promise.all([
+    const [total, companies, postedWeek, addedDay, logoRows, newest] = await Promise.all([
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
       db.from('companies').select('id', { count: 'exact', head: true }).gt('active_job_count', 0),
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active').gte('posted_at', since),
@@ -94,7 +69,6 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
         .select('id', { count: 'exact', head: true })
         .eq('status', 'active')
         .gte('posted_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
-      roleFamilyCounts(db),
       db
         .from('companies')
         .select('id, name, domain, logo_url, active_job_count')
@@ -123,7 +97,6 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
       postedToday: addedDay.error ? null : (addedDay.count ?? 0),
       newestAt: newest.error ? null : (newest.data?.[0]?.first_seen_at ?? null),
-      roleCounts: roleCounts.sort((a, b) => b.count - a.count),
       logos,
       companyMap: await getCompanyMap(db, (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c))),
       recent,

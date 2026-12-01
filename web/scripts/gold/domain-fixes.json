@@ -1,0 +1,2462 @@
+[
+ {
+  "id": "018dd2af-bc0d-45f3-9a2f-280b2a6fad51",
+  "name": "Quadric",
+  "from": "quadric.com.au",
+  "to": "quadric.ai"
+ },
+ {
+  "id": "01f41aad-d744-45b1-bbae-266bf62c8a38",
+  "name": "Feathery",
+  "from": "feathery.nl",
+  "to": "feathery.io"
+ },
+ {
+  "id": "01355214-5c37-4196-a317-82fa9ef93644",
+  "name": "Metaview",
+  "from": "metavision.com",
+  "to": "metaview.ai"
+ },
+ {
+  "id": "01064ded-eb88-4a77-813a-efdecc9ac5a1",
+  "name": "Moss",
+  "from": "mossmotors.com",
+  "to": "getmoss.com"
+ },
+ {
+  "id": "01ea177e-7523-4ed3-9506-eb19ee427567",
+  "name": "Engramme",
+  "from": "engramme.ca",
+  "to": "engramme.com"
+ },
+ {
+  "id": "0228843d-0828-4997-b6e3-920a7011f659",
+  "name": "Sola",
+  "from": "sola-solutions.com",
+  "to": "sola.ai"
+ },
+ {
+  "id": "0236172a-92fd-46f1-97ba-8bfd952ec667",
+  "name": "K Group",
+  "from": "kgroup.eu",
+  "to": "kgroupcompanies.com"
+ },
+ {
+  "id": "02a13772-da60-447e-8271-db8625c2d7c1",
+  "name": "Intrinsic",
+  "from": "intrinsic.eu",
+  "to": "intrinsic.ai"
+ },
+ {
+  "id": "024cdacf-8de4-46fc-8fd2-21937d775871",
+  "name": "Catapult",
+  "from": "catapultfilmfund.org",
+  "to": "catapult.com"
+ },
+ {
+  "id": "034f100d-d143-4d11-ab1e-deab76f7f632",
+  "name": "Armadin",
+  "from": "armadini.com",
+  "to": "armadin.com"
+ },
+ {
+  "id": "02a84e33-4474-4bff-8d4d-85ec611a3656",
+  "name": "Further",
+  "from": "hellofurther.com",
+  "to": "gofurther.com"
+ },
+ {
+  "id": "03a4efb2-376a-4629-8f4a-055b8c2c27aa",
+  "name": "Beghou Consulting",
+  "from": "beghouconsulting.com",
+  "to": "beghou.com"
+ },
+ {
+  "id": "04f16091-5b22-46ce-908e-f10b7f002242",
+  "name": "Bland AI",
+  "from": "blandaid.com",
+  "to": "bland.ai"
+ },
+ {
+  "id": "05a4efd3-f9f6-4417-80d1-e8a395e4d7a1",
+  "name": "TWG Global",
+  "from": "twggloballtd.com",
+  "to": "twgglobal.com"
+ },
+ {
+  "id": "03a90e4b-4606-4d4b-8b2a-dd73b74c1059",
+  "name": "Context",
+  "from": "contextures.com",
+  "to": "contextworld.com"
+ },
+ {
+  "id": "05a4842a-e4d3-4d8d-a96c-6720a36eec5c",
+  "name": "Krew",
+  "from": "krewdistrict.com",
+  "to": "withkrew.com"
+ },
+ {
+  "id": "06b0e024-448b-4ac0-9b4f-316f95ad4455",
+  "name": "Nexus Intelligence",
+  "from": "nexus-intelligence.com",
+  "to": "getnexus.ai"
+ },
+ {
+  "id": "073683bb-c325-49d4-9e89-383d9c37e6c7",
+  "name": "Ably Realtime",
+  "from": "ably.io",
+  "to": "ably.com"
+ },
+ {
+  "id": "08d3af7d-ac9f-44e0-b839-021f6f4004ce",
+  "name": "Helical",
+  "from": "helicaltool.com",
+  "to": "helical.bio"
+ },
+ {
+  "id": "0afabb01-966c-47aa-9b22-5cde1e865c00",
+  "name": "GridCARE",
+  "from": "gridcareers.com",
+  "to": "gridcare.ai"
+ },
+ {
+  "id": "0c6c1fa9-e24d-4fcf-a143-8175b2a92411",
+  "name": "OpenMind",
+  "from": "bbvaopenmind.com",
+  "to": "openmind.com"
+ },
+ {
+  "id": "0b6d1f11-891f-44f7-9447-9f7668c8b657",
+  "name": "Range",
+  "from": "range.co",
+  "to": "range.com"
+ },
+ {
+  "id": "0c7ad0c4-0be1-411a-8f3d-6978b8fc95e6",
+  "name": "Authentic",
+  "from": "authenticwatches.com",
+  "to": "authenticinsurance.com"
+ },
+ {
+  "id": "0b835aaf-c6e2-4a22-9592-4282e6b49a2a",
+  "name": "Shepherd",
+  "from": "shepherdinsurance.com",
+  "to": "withshepherd.com"
+ },
+ {
+  "id": "0b2c6517-0140-44d8-82ab-874ef00b5267",
+  "name": "Cadence Solutions",
+  "from": "cadencesolutions.ca",
+  "to": "cadence.care"
+ },
+ {
+  "id": "10b54426-d2f8-4eb3-824d-aedfde192261",
+  "name": "PressW",
+  "from": "presswise.com",
+  "to": "pressw.ai"
+ },
+ {
+  "id": "1081f1c3-8c0a-40bb-a92d-63dc37da5f94",
+  "name": "Brain Co.",
+  "from": "com.ve",
+  "to": "brainco.com"
+ },
+ {
+  "id": "11b510b0-1423-4fb6-906e-68b12c0cf86d",
+  "name": "Chalk",
+  "from": "chalkcouture.com",
+  "to": "chalk.ai"
+ },
+ {
+  "id": "13725a2d-72ec-4742-a3fa-9641d140960a",
+  "name": "Mill",
+  "from": "megamillions.com",
+  "to": "mill.com"
+ },
+ {
+  "id": "167b92ad-9e91-4f8f-95c7-dee890ba17de",
+  "name": "Verto",
+  "from": "vertofx.com",
+  "to": "verto.co"
+ },
+ {
+  "id": "1683d2cc-abfb-4f17-9c0a-cdfc4594c319",
+  "name": "CrossCountry Consulting",
+  "from": "crosscountry.consulting",
+  "to": "crosscountry-consulting.com"
+ },
+ {
+  "id": "16aec1fd-59ec-4204-9747-598ce798d2cb",
+  "name": "Watney",
+  "from": "watneydesign.com",
+  "to": "watneyrobotics.com"
+ },
+ {
+  "id": "177624e2-f50b-42cc-9ae6-5da5db35faa3",
+  "name": "Fig",
+  "from": "growfig.ai",
+  "to": "hellofig.io"
+ },
+ {
+  "id": "182effe0-2114-45f4-af07-5c2257ca0ced",
+  "name": "Forus",
+  "from": "forusinvest.com",
+  "to": "forus.com"
+ },
+ {
+  "id": "1a262849-a8df-4485-a868-4e554918e1ce",
+  "name": "Koah",
+  "from": "koahealth.com",
+  "to": "koahlabs.com"
+ },
+ {
+  "id": "1bbb8e2a-a878-49f7-ada8-d708d2766642",
+  "name": "Realm",
+  "from": "realme.com",
+  "to": "realmalliance.com"
+ },
+ {
+  "id": "1c6e7311-5fe5-434d-bb19-649e6419d7ec",
+  "name": "Hex Technologies",
+  "from": "hextechinc.com",
+  "to": "hex.tech"
+ },
+ {
+  "id": "1b96821d-4699-450c-9f98-729e6a4a29c4",
+  "name": "Prevail",
+  "from": "prevail.com",
+  "to": "prevail-partners.com"
+ },
+ {
+  "id": "1a446487-4d1b-4c21-8a6e-f8118d406cd3",
+  "name": "Accord",
+  "from": "inaccord.com",
+  "to": "accord.com"
+ },
+ {
+  "id": "1a22dfcd-46b9-466d-9f5e-2bbed4a6048f",
+  "name": "OceanComm",
+  "from": "oceancomms.com",
+  "to": "oceancomm.co"
+ },
+ {
+  "id": "1e46f67c-eaf4-4dd0-ac8b-2808019f9f82",
+  "name": "Inizio",
+  "from": "iniziodigital.co.uk",
+  "to": "inizio.com"
+ },
+ {
+  "id": "1e5802ea-e237-4c11-9da2-35fca2648755",
+  "name": "PAR Tech",
+  "from": "partechpartners.com",
+  "to": "partech.com"
+ },
+ {
+  "id": "1f3f42fc-71cd-4753-89e3-eea840b860b2",
+  "name": "Archy",
+  "from": "archyvai.lt",
+  "to": "archy.com"
+ },
+ {
+  "id": "1fb9fe5b-37b2-4add-90a7-0696c1d33970",
+  "name": "Logiqal",
+  "from": "logiqal.fr",
+  "to": "logiqal.com"
+ },
+ {
+  "id": "1f931bf1-6d3a-4d1f-8414-c94e6958bc80",
+  "name": "Infoways",
+  "from": "ways.com",
+  "to": "info-ways.com"
+ },
+ {
+  "id": "1f9475c6-fabc-4f16-8e12-8c055d6d92cf",
+  "name": "Trexon",
+  "from": "trexonglobal.com",
+  "to": "trexon.com"
+ },
+ {
+  "id": "2160f248-5521-425a-a607-d3213a37a175",
+  "name": "Reasonable AI",
+  "from": "nicjac.dev",
+  "to": "reasonable.io"
+ },
+ {
+  "id": "21071609-6b95-4d51-91be-f9a796de3247",
+  "name": "Nex",
+  "from": "nextdoor.com",
+  "to": "nex.inc"
+ },
+ {
+  "id": "21928c60-a6e3-4b65-a5af-af1c0590004f",
+  "name": "Dutch",
+  "from": "dutchie.com",
+  "to": "dutch.com"
+ },
+ {
+  "id": "219d589d-02ea-4a69-8934-24e7982e5a7b",
+  "name": "Sitreps",
+  "from": "sitrepsecurity.com",
+  "to": "sitreps.com"
+ },
+ {
+  "id": "21d682cc-dbdf-422f-869c-1eed0092b7c8",
+  "name": "Revel",
+  "from": "reveldigital.com",
+  "to": "revel.io"
+ },
+ {
+  "id": "2291ef28-afd3-4e93-9e7f-a80e5a749923",
+  "name": "Morph Labs",
+  "from": "morphlabs.com",
+  "to": "morphlabs.tech"
+ },
+ {
+  "id": "23cf143e-3da0-4f2f-a469-5b80e3561c8b",
+  "name": "onepot",
+  "from": "onepotato.com",
+  "to": "onepot.ai"
+ },
+ {
+  "id": "21e24905-8c13-4173-9a8b-b425023e4f32",
+  "name": "Focused",
+  "from": "focusedtechnology.com",
+  "to": "focused-energy.co"
+ },
+ {
+  "id": "2281f38f-96e2-47c1-be54-85ee14a911e7",
+  "name": "Vega Investment Technologies",
+  "from": "vegainvtech.com",
+  "to": "vega-alts.com"
+ },
+ {
+  "id": "22b9769b-72df-4a20-81da-c761bda40a3a",
+  "name": "Trajectory",
+  "from": "trajectorywebdesign.com",
+  "to": "trajectory.ai"
+ },
+ {
+  "id": "218b228a-20aa-4592-a8af-e4e590dd46d2",
+  "name": "Ditto",
+  "from": "ditto.com",
+  "to": "ditto.live"
+ },
+ {
+  "id": "22aacac9-65fa-46e2-bb28-c90141b2d55f",
+  "name": "Atominvest",
+  "from": "atominvest.ru",
+  "to": "atominvest.co"
+ },
+ {
+  "id": "263e29b3-c130-448f-94a6-a7e561f169e5",
+  "name": "Foundation Health",
+  "from": "fhwlubbock.com",
+  "to": "foundationhealth.com"
+ },
+ {
+  "id": "27c748c1-dd8b-4538-a08a-b0b0824db331",
+  "name": "Backbone Systems",
+  "from": "backbonesystems.io",
+  "to": "backbonesystems.ai"
+ },
+ {
+  "id": "23e081fc-17a0-4612-83bf-dbb04eb7b3cd",
+  "name": "Fortune Brands",
+  "from": "fbhs.com",
+  "to": "fbin.com"
+ },
+ {
+  "id": "294d8209-0f1c-41b9-ae0d-e39a7cc17426",
+  "name": "yeet",
+  "from": "yeet.cx",
+  "to": "yeet.com"
+ },
+ {
+  "id": "27e0cd78-4f7c-4440-a40b-e05a7a39b811",
+  "name": "Unlimited",
+  "from": "unlimitedvacationclub.com",
+  "to": "unlimitedindustries.com"
+ },
+ {
+  "id": "28fd0ad5-ba97-4426-aaf2-6c4fd5478443",
+  "name": "Momentum",
+  "from": "co.za",
+  "to": "momentum.com"
+ },
+ {
+  "id": "28c50124-476d-4174-8176-a6fa87706ac3",
+  "name": "Orbital",
+  "from": "orbital.chat",
+  "to": "orbital.tech"
+ },
+ {
+  "id": "283fa918-4308-44ad-ac7e-7f3cf5105cbf",
+  "name": "Takt",
+  "from": "taktical.co",
+  "to": "takt.io"
+ },
+ {
+  "id": "2970722c-d4c0-45ce-af33-b58cf3d65e1b",
+  "name": "Fluency",
+  "from": "gofluently.com",
+  "to": "fluency.inc"
+ },
+ {
+  "id": "29543e61-c852-40c1-812b-40b2f9903b66",
+  "name": "Versant",
+  "from": "alpinistes.com",
+  "to": "versantmedia.com"
+ },
+ {
+  "id": "2ff97077-b9e5-42f7-a4a2-0065ea14606f",
+  "name": "Extropic",
+  "from": "extropic.com.au",
+  "to": "extropic.ai"
+ },
+ {
+  "id": "304426bd-f119-4178-9b33-60a3cb106d46",
+  "name": "RoadRunner",
+  "from": "roadrunnerboston.com",
+  "to": "roadrunner.ai"
+ },
+ {
+  "id": "31f48861-dca5-4017-bbc7-ac886d965657",
+  "name": "Network Bio",
+  "from": "network-biosimilars.ch",
+  "to": "network.bio"
+ },
+ {
+  "id": "31f0138a-9800-4402-b559-2778aeb3605d",
+  "name": "Rothera",
+  "from": "rotheracycling.com",
+  "to": "rothera.io"
+ },
+ {
+  "id": "3200b2f1-925e-41fb-8637-722a4df7d12e",
+  "name": "Xcimer Energy",
+  "from": "xcimerenergy.net",
+  "to": "xcimer.energy"
+ },
+ {
+  "id": "3321032e-0b67-4bbf-8a99-b27a43036c3f",
+  "name": "Clockwork Systems",
+  "from": "clockworksystems.ca",
+  "to": "clockwork.io"
+ },
+ {
+  "id": "34ada4e4-54c5-4768-ba50-59fa7d490b69",
+  "name": "Sequence Holdings",
+  "from": "sequenceholdings.com",
+  "to": "seqholdings.com"
+ },
+ {
+  "id": "34d16e01-18da-425a-8f2d-71cda2c91e70",
+  "name": "E-Space",
+  "from": "espacenet.com",
+  "to": "e-space.com"
+ },
+ {
+  "id": "35e6c08c-64ef-47b6-93df-74bbc0af5129",
+  "name": "Dark Wolf Solutions",
+  "from": "darkwolfsolutions.com",
+  "to": "darkwolf.io"
+ },
+ {
+  "id": "35cce057-9e05-4b18-b35e-c03ce4c3015b",
+  "name": "Metamorphic",
+  "from": "metamorphic.ir",
+  "to": "metamorphic.com"
+ },
+ {
+  "id": "37b57a73-8dcd-44e4-a7e7-d5cf221ba880",
+  "name": "Grayce",
+  "from": "grayce.us",
+  "to": "grayce.co.uk"
+ },
+ {
+  "id": "38bdf760-6426-4895-9bd7-d983cfcd814e",
+  "name": "iSAM",
+  "from": "isams.com",
+  "to": "isam.com"
+ },
+ {
+  "id": "3a47867f-ee08-4d61-8b55-8e5e6820c5a4",
+  "name": "Hatch IT",
+  "from": "deallink.io",
+  "to": "hatchit.io"
+ },
+ {
+  "id": "3a4cd37a-ffb6-4484-aa95-9eed3265020f",
+  "name": "Solace Health",
+  "from": "solacehealth.com",
+  "to": "solace.health"
+ },
+ {
+  "id": "35642665-0d93-4396-a054-6b6550e19097",
+  "name": "Starr Insurance",
+  "from": "insurewithstarr.com",
+  "to": "starr.com"
+ },
+ {
+  "id": "3b5bf2cd-2daa-4b7c-8e3b-362ed9ff38eb",
+  "name": "Candescent",
+  "from": "wearecandescent.com",
+  "to": "candescent.com"
+ },
+ {
+  "id": "3b745202-3f71-4166-8426-36554e8dd11c",
+  "name": "Monogram",
+  "from": "monogramcompany.com",
+  "to": "monogram.com"
+ },
+ {
+  "id": "3b7d0667-d7dd-47e4-ac8e-d05e95f0b85f",
+  "name": "Traba",
+  "from": "trabajando.cl",
+  "to": "traba.work"
+ },
+ {
+  "id": "38fd9a6c-c28c-4531-a647-acab208ae265",
+  "name": "Metron",
+  "from": "mnps.org",
+  "to": "metsci.com"
+ },
+ {
+  "id": "3c2358b2-fdfc-4a62-966a-239904f5ef5f",
+  "name": "Attention Arc",
+  "from": "attentionarchitects.com",
+  "to": "attentionarc.com"
+ },
+ {
+  "id": "3cb0f710-a6ac-49c2-b304-1b3320d8c96c",
+  "name": "Sierra",
+  "from": "sierra.com",
+  "to": "sierra.ai"
+ },
+ {
+  "id": "3cd970b9-1b3a-4d53-8c8b-7821112ce526",
+  "name": "BGE",
+  "from": "bgeraser.com",
+  "to": "bgeinc.com"
+ },
+ {
+  "id": "3c1b1cad-bb7a-4b4e-aeca-eb46a9ff8b92",
+  "name": "AMCA",
+  "from": "amcaexams.com",
+  "to": "amca.com"
+ },
+ {
+  "id": "3d777178-e65a-45ab-9de8-44f434313a76",
+  "name": "Ando",
+  "from": "visitandorra.com",
+  "to": "ando.so"
+ },
+ {
+  "id": "3cdbc39c-f73b-49c2-b0df-173025dfad5d",
+  "name": "Clark",
+  "from": "clark.com",
+  "to": "getclark.com"
+ },
+ {
+  "id": "3d8b0a97-2e88-4999-a4b4-b605cbf92ae9",
+  "name": "Vytalize Health",
+  "from": "vytalhp.com",
+  "to": "vytalizehealth.com"
+ },
+ {
+  "id": "3f252344-5ee8-422e-a0ed-0f9517864db1",
+  "name": "Lifted Solutions",
+  "from": "liftedsolutions.com",
+  "to": "go-lifted.com"
+ },
+ {
+  "id": "3fc70e29-1d80-4cc2-978e-78becf907f43",
+  "name": "Rilla",
+  "from": "rillaparty.com",
+  "to": "rilla.com"
+ },
+ {
+  "id": "3f35abc6-487a-444b-823c-83c2d4c843fc",
+  "name": "Ema",
+  "from": "emag.ro",
+  "to": "ema.co"
+ },
+ {
+  "id": "41d8a15b-caa4-4934-a9b0-9bebf4ae065f",
+  "name": "Bottom Line",
+  "from": "bottomlineinc.com",
+  "to": "bottomline.com"
+ },
+ {
+  "id": "421996bc-98d1-4e69-8221-db32764600c9",
+  "name": "OH.io",
+  "from": "ohio.gov",
+  "to": "oh.io"
+ },
+ {
+  "id": "4187f1dc-eaa4-4194-b20b-8d371a6dd38f",
+  "name": "BlackEdge Capital",
+  "from": "blackedge.io",
+  "to": "blackedge.com"
+ },
+ {
+  "id": "434b2c72-a35b-41ea-ab14-573ba3543ae5",
+  "name": "Nash",
+  "from": "nashville.gov",
+  "to": "nash.ai"
+ },
+ {
+  "id": "43ff6b99-b990-4ac2-80f6-073dd244af03",
+  "name": "Integrated Biosciences",
+  "from": "integratebio.co",
+  "to": "integratedbio.com"
+ },
+ {
+  "id": "42f137ae-cb8b-4cd6-8f29-28bedc481f3c",
+  "name": "VAST",
+  "from": "vast.gg",
+  "to": "vastspace.com"
+ },
+ {
+  "id": "453dd376-0d94-475c-89a8-bf139332ec6a",
+  "name": "Nooks",
+  "from": "nooksisland.com",
+  "to": "nooks.ai"
+ },
+ {
+  "id": "44c6295b-c098-4513-813d-ddd563690440",
+  "name": "Spectral Labs",
+  "from": "spectrallabs.com",
+  "to": "spectrallabs.ai"
+ },
+ {
+  "id": "455814de-18ad-4479-9a89-8a4672852be3",
+  "name": "Lightfield",
+  "from": "lightfield.vu",
+  "to": "lightfield.app"
+ },
+ {
+  "id": "45fc3025-39b0-48f1-afed-2aaaa92c41ef",
+  "name": "Zuru",
+  "from": "zurufidget.com",
+  "to": "zuru.com"
+ },
+ {
+  "id": "45a5cba8-c151-499e-a3b4-0a34c714fa9a",
+  "name": "Genius AI",
+  "from": "aiwithgai.com",
+  "to": "genius.ai"
+ },
+ {
+  "id": "474de310-202c-473c-92b9-0dc7c10c30fc",
+  "name": "Personalis",
+  "from": "personalisedhoodiesuk.co.uk",
+  "to": "personalis.com"
+ },
+ {
+  "id": "48059eec-e8c7-4b6d-b1f2-9b02b871d65c",
+  "name": "Sim",
+  "from": "simplepractice.com",
+  "to": "sim.edu.sg"
+ },
+ {
+  "id": "473cf22f-d5b1-4f64-895d-bf3c54556305",
+  "name": "UnitX",
+  "from": "unitx.eu",
+  "to": "unitxlabs.com"
+ },
+ {
+  "id": "47e15344-11b9-41da-b9c6-e785221e459f",
+  "name": "Galaxy",
+  "from": "galaxycon.com",
+  "to": "galaxy.com"
+ },
+ {
+  "id": "48294786-6d1f-4c1a-8162-ccdebdfc3778",
+  "name": "MARGO",
+  "from": "studio-margo.pl",
+  "to": "margo.com"
+ },
+ {
+  "id": "49a80a4a-0571-4cf3-9ae3-17f0a693b45b",
+  "name": "d-Matrix",
+  "from": "dmatrixxsalonbyirene.com",
+  "to": "d-matrix.ai"
+ },
+ {
+  "id": "4d405e02-d0ba-45c7-b5a2-e2b4277ce532",
+  "name": "DEPT",
+  "from": "deptagency.com",
+  "to": "dept.global"
+ },
+ {
+  "id": "4fbc7ad9-93cd-426d-b5e1-0a6fad4f3785",
+  "name": "Laminar",
+  "from": "laminarsecurity.com",
+  "to": "runlaminar.com"
+ },
+ {
+  "id": "4fd585cd-e160-46a7-8af3-3760a2afb85b",
+  "name": "Etched",
+  "from": "etchedaloha.com",
+  "to": "etched.com"
+ },
+ {
+  "id": "4fb641f5-9e3f-4e04-a5bd-6cfc8c3473a5",
+  "name": "Color",
+  "from": "colorado.gov",
+  "to": "color.com"
+ },
+ {
+  "id": "4f47c253-a7dd-408a-8b23-6472656fa75a",
+  "name": "Subtotal",
+  "from": "subtotal.nu",
+  "to": "subtotal.com"
+ },
+ {
+  "id": "519f5542-a6e5-4ce2-98b2-e818a2676000",
+  "name": "Runna",
+  "from": "runnable.com",
+  "to": "runna.com"
+ },
+ {
+  "id": "534ffa5d-67b5-4911-b334-32979b415a00",
+  "name": "OneImaging",
+  "from": "oneimaginginc.com",
+  "to": "oneimaging.com"
+ },
+ {
+  "id": "50cc7b0d-fc50-491f-81f5-41ac3432f49a",
+  "name": "CLEAR",
+  "from": "clearcompany.com",
+  "to": "clearme.com"
+ },
+ {
+  "id": "51239160-1b6e-4ba4-9a14-760c9c66a879",
+  "name": "Herald",
+  "from": "heraldnet.com",
+  "to": "heraldai.com"
+ },
+ {
+  "id": "548858d8-4f00-46e0-bdbc-cd9b80cd389b",
+  "name": "kos.ai",
+  "from": "kosaidovn.com",
+  "to": "kos.ai"
+ },
+ {
+  "id": "541d9ec4-a696-4721-be13-0aa9228ed879",
+  "name": "Walrus",
+  "from": "the-walrus.fr",
+  "to": "walrusfi.com"
+ },
+ {
+  "id": "51e9d36b-94c4-465b-a9d4-2f8d9f461401",
+  "name": "Maxima",
+  "from": "maxima.org",
+  "to": "maxima.ai"
+ },
+ {
+  "id": "552271ff-17ff-4719-975f-476562f1bdf6",
+  "name": "Imbue",
+  "from": "imbuewellbeing.com",
+  "to": "imbue.com"
+ },
+ {
+  "id": "562ad056-086e-416c-961a-b422c47f2ada",
+  "name": "Abound",
+  "from": "withabound.com",
+  "to": "getabound.com"
+ },
+ {
+  "id": "582fff94-49f8-477f-ac6c-1f6e6c8e74d5",
+  "name": "Planet",
+  "from": "planetminecraft.com",
+  "to": "planet.com"
+ },
+ {
+  "id": "58866c00-181f-45f5-94b4-fa58cd8d08f1",
+  "name": "Armada",
+  "from": "armadacare.com",
+  "to": "armada.ai"
+ },
+ {
+  "id": "587b41cc-5a64-4728-b7bc-439d0c8b5601",
+  "name": "Mulligan Funding",
+  "from": "josephmulligan.com",
+  "to": "mulliganfunding.com"
+ },
+ {
+  "id": "599d375e-e44d-4baf-ae02-08d253573152",
+  "name": "Crosby",
+  "from": "thecrosbygroup.com",
+  "to": "crosby.ai"
+ },
+ {
+  "id": "58d9e958-913b-4f7f-b8a7-5ec003a50afe",
+  "name": "Nova Talent",
+  "from": "novatalentscout.com",
+  "to": "nova-talent.com"
+ },
+ {
+  "id": "5ad69952-d96c-4a65-bdac-2a497f573926",
+  "name": "Schreder",
+  "from": "schreders.ca",
+  "to": "schreder.com"
+ },
+ {
+  "id": "5b91c534-2d2c-4a4a-b064-791691984b9d",
+  "name": "Modal",
+  "from": "modalyst.co",
+  "to": "modal.com"
+ },
+ {
+  "id": "5ba9a559-79fe-478d-b279-ddc23f38b82c",
+  "name": "Prosync",
+  "from": "prosync.com.ph",
+  "to": "prosync.com"
+ },
+ {
+  "id": "5cb3506c-4550-4eac-b803-af80e5bdf759",
+  "name": "Binance",
+  "from": "binance.com",
+  "to": "binance.us"
+ },
+ {
+  "id": "5b3e8a33-353d-4390-aec4-47abd8eb445a",
+  "name": "PlusAI",
+  "from": "plusai.de",
+  "to": "plus.ai"
+ },
+ {
+  "id": "5c549a8f-da9d-4416-abea-e14658f88985",
+  "name": "InfiniteQuant",
+  "from": "infinitequant.com",
+  "to": "infquant.com"
+ },
+ {
+  "id": "5d02ceef-9f5a-4663-ab26-d32a4da4cfb3",
+  "name": "Wachter",
+  "from": "wachterhealth.com",
+  "to": "wachter.com"
+ },
+ {
+  "id": "5e06261f-5f37-4cef-889a-99ab5eed6b67",
+  "name": "Melotech",
+  "from": "melotech.co.uk",
+  "to": "melotech.ai"
+ },
+ {
+  "id": "5f7520c4-5f2b-4397-8a6d-6d2e517d6077",
+  "name": "LEAP Legal Software",
+  "from": "leap.us",
+  "to": "leaplegalsoftware.com"
+ },
+ {
+  "id": "5cf99fab-742f-4627-b9f5-04fddd14fbaa",
+  "name": "Tenon",
+  "from": "tenontenclothing.com",
+  "to": "tenonhq.com"
+ },
+ {
+  "id": "5e82ee17-5663-4034-a0ad-9f12d4d01dc9",
+  "name": "Valency",
+  "from": "valencyinc.com",
+  "to": "valency.io"
+ },
+ {
+  "id": "5fa4e675-670b-428c-bf98-acdb229b439e",
+  "name": "Promise",
+  "from": "promise-pay.com",
+  "to": "joinpromise.com"
+ },
+ {
+  "id": "601813a7-be98-42b2-9765-56c12c4e0d06",
+  "name": "Maxinsights",
+  "from": "max-insights.com",
+  "to": "maxinsights.ai"
+ },
+ {
+  "id": "60475fdd-89f2-44f4-ab74-923a989d4969",
+  "name": "Genesis AI",
+  "from": "genesisai.com",
+  "to": "genesis.ai"
+ },
+ {
+  "id": "61a98163-e684-4dde-864e-2348b30868b9",
+  "name": "Perry Ellis International",
+  "from": "perryellis.com",
+  "to": "pery.com"
+ },
+ {
+  "id": "6268abbd-80a6-411d-a01a-0a742361971d",
+  "name": "Parasail",
+  "from": "paraandsail.de",
+  "to": "parasail.io"
+ },
+ {
+  "id": "630249b1-d53c-4e1b-ad19-77285b3eb34d",
+  "name": "Loram",
+  "from": "loramacfarlane.com",
+  "to": "loram.com"
+ },
+ {
+  "id": "62df7b6f-58a9-4d27-8da6-04081626b106",
+  "name": "Fable",
+  "from": "fable.com",
+  "to": "fablesecurity.com"
+ },
+ {
+  "id": "604c0291-d66a-489b-b493-2aa6fed92672",
+  "name": "Cogent Security",
+  "from": "itpnm.com",
+  "to": "cogent.security"
+ },
+ {
+  "id": "638f08f9-3eda-4ecf-b8e9-5a2fd181e826",
+  "name": "PointOne",
+  "from": "pointoneusa.com",
+  "to": "pointone.ai"
+ },
+ {
+  "id": "63740153-b7cb-4435-a0c1-62da66b83df9",
+  "name": "Luminate",
+  "from": "luminatemed.com",
+  "to": "luminatedata.com"
+ },
+ {
+  "id": "6424c52a-9f95-4c6c-b7e1-e5996a6419ac",
+  "name": "Tessera Labs",
+  "from": "tessera-labs.com",
+  "to": "tesseralabs.ai"
+ },
+ {
+  "id": "65492fdb-0116-4bfc-95b0-6a7faa145346",
+  "name": "Relay",
+  "from": "relayfoods.com",
+  "to": "relaypro.com"
+ },
+ {
+  "id": "652c81e3-0284-44b7-8bb8-2e9638623136",
+  "name": "Tenet3",
+  "from": "tenet.com",
+  "to": "tenet3.com"
+ },
+ {
+  "id": "63e56f77-723d-4bf2-bd03-1cc32e79b5d1",
+  "name": "Sparksoft",
+  "from": "sparksoft.it",
+  "to": "sparksoftcorp.com"
+ },
+ {
+  "id": "6560869e-36b4-4a24-b2cb-8d77ddee1d32",
+  "name": "Limrun",
+  "from": "lim.run",
+  "to": "limrun.com"
+ },
+ {
+  "id": "65d220b9-cba6-44bf-a151-080f6820c7fe",
+  "name": "Achieve",
+  "from": "achieve3000.com",
+  "to": "achieve.com"
+ },
+ {
+  "id": "67b8dbed-9329-43ec-b863-ca2231b7a5f4",
+  "name": "Lumos",
+  "from": "wearelumos.org",
+  "to": "lumosfiber.com"
+ },
+ {
+  "id": "660fae89-9c00-4919-9570-0153e8137896",
+  "name": "Axle",
+  "from": "axlepayments.com",
+  "to": "axleinfo.com"
+ },
+ {
+  "id": "694bbe4d-f5fe-443b-a465-4fcb9123747e",
+  "name": "Keplar",
+  "from": "keplarllp.com",
+  "to": "keplar.io"
+ },
+ {
+  "id": "6829e115-fa2a-43f0-9963-b2f26a094919",
+  "name": "Scientific Systems",
+  "from": "scientificsystem.com",
+  "to": "ssci.com"
+ },
+ {
+  "id": "6a1a8bd6-704b-4061-b20a-4318c6b016ae",
+  "name": "Precision AQ",
+  "from": "precisionaquatics.net",
+  "to": "precisionaq.com"
+ },
+ {
+  "id": "68fed4dd-96cc-4a3f-9263-5aacd0ce2100",
+  "name": "ONE Finance",
+  "from": "onefinance.ie",
+  "to": "onepay.com"
+ },
+ {
+  "id": "6b002232-7ee1-4b55-9a30-5f652a36cb29",
+  "name": "Ridgeline",
+  "from": "ridgelineapps.com",
+  "to": "ridgeline.ai"
+ },
+ {
+  "id": "6b3fb4a0-cd47-4b11-9b8a-0ebf308edaed",
+  "name": "blp",
+  "from": "go.id",
+  "to": "blp-digital.com"
+ },
+ {
+  "id": "6b008a93-09df-4218-9250-4a92be1a974d",
+  "name": "Trace Labs",
+  "from": "tracelabs.org",
+  "to": "tracelabs.ai"
+ },
+ {
+  "id": "6d06efa0-5d63-442e-a158-cd50f0771775",
+  "name": "Instead",
+  "from": "insteadsoftware.com",
+  "to": "instead.com"
+ },
+ {
+  "id": "6ffa5f26-2018-4a25-9547-e6c5dbe868d5",
+  "name": "Latitude AI",
+  "from": "latitude2009.com",
+  "to": "lat.ai"
+ },
+ {
+  "id": "6ca23c5b-4d6a-4a73-ba6b-9ed4abc54ae9",
+  "name": "GRVTY",
+  "from": "grvty.co",
+  "to": "grvty.com"
+ },
+ {
+  "id": "6f1ed8c0-47e9-4501-9409-5e97070f361c",
+  "name": "STR",
+  "from": "stripchat.com",
+  "to": "str.us"
+ },
+ {
+  "id": "70cb821c-731e-410d-8cda-6e252019d7ab",
+  "name": "DRW",
+  "from": "drweb.ru",
+  "to": "drw.com"
+ },
+ {
+  "id": "714674ab-619d-4630-9538-4cfb14a726fa",
+  "name": "Raydar",
+  "from": "raydarmanagement.com",
+  "to": "raydar.xyz"
+ },
+ {
+  "id": "7178ed27-5868-4136-bb78-b2f7ce2a243b",
+  "name": "Engine",
+  "from": "engineersedge.com",
+  "to": "engine.com"
+ },
+ {
+  "id": "73081b4d-dd8a-4e61-bd36-2ddbb603b660",
+  "name": "Unify",
+  "from": "unify.com",
+  "to": "unifygtm.com"
+ },
+ {
+  "id": "74e6c803-5b66-4bf2-a1e0-8dad36092f2a",
+  "name": "Hyphenate",
+  "from": "hyphenate.life",
+  "to": "hyphenate.ai"
+ },
+ {
+  "id": "785572c6-557a-4783-8d26-b4a85dd83b6b",
+  "name": "Civica",
+  "from": "civicabogados.com",
+  "to": "civica.com"
+ },
+ {
+  "id": "78b87675-0465-4bb5-9899-50f693566742",
+  "name": "Liberis",
+  "from": "liberisudueruote.com",
+  "to": "liberis.com"
+ },
+ {
+  "id": "78a43add-d10f-49df-ab18-6ca829967029",
+  "name": "Phonely",
+  "from": "phonely.nl",
+  "to": "phonely.ai"
+ },
+ {
+  "id": "79bdb858-41c0-4d9c-9dea-3b12253e6f89",
+  "name": "Terranova",
+  "from": "terranovastyle.com",
+  "to": "terranova.inc"
+ },
+ {
+  "id": "7a343780-3615-4766-a2bf-f514cdaa15de",
+  "name": "Biohub",
+  "from": "biohub.pt",
+  "to": "biohub.org"
+ },
+ {
+  "id": "7b472312-9d06-4235-9999-e6671439ddb6",
+  "name": "GreenLite",
+  "from": "green-lite.se",
+  "to": "greenlite.com"
+ },
+ {
+  "id": "7a3a7584-c309-4461-9196-6df639fedcc4",
+  "name": "Quanta",
+  "from": "quantamagazine.org",
+  "to": "usequanta.com"
+ },
+ {
+  "id": "7a970644-ac1b-4cc5-a809-d8e84ebce7e5",
+  "name": "Lovey",
+  "from": "loveyourdog.com",
+  "to": "lovey.com"
+ },
+ {
+  "id": "7b192674-fc15-4993-9a2d-4ade9b554c16",
+  "name": "Alchemi",
+  "from": "alchemi.tech",
+  "to": "alchemi.bio"
+ },
+ {
+  "id": "7da9ec59-618a-4867-ac6a-179aafe9dce4",
+  "name": "Bluesight",
+  "from": "bluesight.co.uk",
+  "to": "bluesight.com"
+ },
+ {
+  "id": "7e55a251-2fc2-4c85-8301-7d95a3865eb8",
+  "name": "Linkup",
+  "from": "linkup.com",
+  "to": "linkup.so"
+ },
+ {
+  "id": "7e060a39-073c-444b-9abe-0616e22c8693",
+  "name": "Cohere",
+  "from": "coherentmarketinsights.com",
+  "to": "cohere.com"
+ },
+ {
+  "id": "7d9bb9da-54d7-41ba-9d7d-87e7f338147c",
+  "name": "MSR-FSR",
+  "from": "msr-fsr.eu",
+  "to": "msr-fsr.com"
+ },
+ {
+  "id": "7cd6e1ec-7d6e-4325-a93a-ab19a2434aa5",
+  "name": "Nexvel",
+  "from": "nexvel.co.jp",
+  "to": "nexvelsolutions.com"
+ },
+ {
+  "id": "7c46f8b7-4f42-43cf-9810-abe4b2f66a26",
+  "name": "AG Technologies",
+  "from": "ag-technologies.com",
+  "to": "agsoftco.com"
+ },
+ {
+  "id": "7ee34749-0c31-4c21-a0b4-cfe575f967aa",
+  "name": "GMO",
+  "from": "gmo-aozora.com",
+  "to": "gmo.com"
+ },
+ {
+  "id": "7e7b549e-1338-43a7-9d77-34febf229267",
+  "name": "Juno",
+  "from": "junocompanion.com",
+  "to": "joinjuno.com"
+ },
+ {
+  "id": "80ce6d51-7592-47d7-b0f3-493f35c55f79",
+  "name": "Hedra",
+  "from": "hedra.ws",
+  "to": "hedra.com"
+ },
+ {
+  "id": "83552aec-2c36-4f5d-b1d5-2eaaa05645e6",
+  "name": "k-ID",
+  "from": "kidadl.com",
+  "to": "k-id.com"
+ },
+ {
+  "id": "845b088c-7ea1-4aaf-9a0c-524b79b93f25",
+  "name": "Serval",
+  "from": "serval66.com",
+  "to": "serval.com"
+ },
+ {
+  "id": "84c2d108-17e3-423e-bfbe-2fd72f7d9e59",
+  "name": "STRATOS Technologies",
+  "from": "stratos-automotive.com",
+  "to": "stratos.ai"
+ },
+ {
+  "id": "827a85c2-d69a-4180-ae62-2c0c82caaffd",
+  "name": "Protagonist",
+  "from": "com.co",
+  "to": "protagonist.io"
+ },
+ {
+  "id": "84ee7744-17db-4f27-89e0-75d55edbc3fb",
+  "name": "Adaptive Security",
+  "from": "adaptivesecurity.co.uk",
+  "to": "adaptivesecurity.com"
+ },
+ {
+  "id": "850f6fb0-7d20-4919-94de-ecd4102454a3",
+  "name": "Quince",
+  "from": "quinceanera-boutique.com",
+  "to": "quince.com"
+ },
+ {
+  "id": "857f21cc-5661-43ea-beeb-452080a63657",
+  "name": "SOMFY Group",
+  "from": "somfy-group.com",
+  "to": "somfy.com"
+ },
+ {
+  "id": "85888eaf-7839-48e0-967c-d3b0870e9dc4",
+  "name": "Lunon",
+  "from": "lunon-sleep.com",
+  "to": "lunon.com"
+ },
+ {
+  "id": "87264da1-ebd3-44ca-8040-f7b3a8cf6b9c",
+  "name": "Human Made",
+  "from": "hmn.md",
+  "to": "humanmade.com"
+ },
+ {
+  "id": "87872397-5ac0-49cd-b1be-549cf51f7264",
+  "name": "Avante",
+  "from": "avante.com.br",
+  "to": "avante.ai"
+ },
+ {
+  "id": "897e5685-d6c7-4f08-a543-094c66dc1c93",
+  "name": "Moab",
+  "from": "moab.io",
+  "to": "moab.com"
+ },
+ {
+  "id": "8ab3649c-897f-436d-8a5c-2b6023aa4679",
+  "name": "StackAV",
+  "from": "stack-avenue.com",
+  "to": "stackav.com"
+ },
+ {
+  "id": "8b0ef206-cca9-493d-8830-fc6d205c41e7",
+  "name": "RESPEC",
+  "from": "respect-shoes.ru",
+  "to": "respec.com"
+ },
+ {
+  "id": "89f7a81c-9509-4f26-945c-6b797809dda8",
+  "name": "Eliza",
+  "from": "etownschools.org",
+  "to": "eliza.com"
+ },
+ {
+  "id": "8c35cc25-a935-4df4-944a-2d7c8fd65153",
+  "name": "ERPA",
+  "from": "erpag.com",
+  "to": "erpa.com"
+ },
+ {
+  "id": "8c68b8e3-01ea-4675-80db-86674695b27a",
+  "name": "Rho",
+  "from": "rhodeskin.com",
+  "to": "rho.co"
+ },
+ {
+  "id": "8de686dc-9501-4015-8c8d-7eddc20a1336",
+  "name": "Strada",
+  "from": "stradaworld.com",
+  "to": "stradaglobal.com"
+ },
+ {
+  "id": "8d0df543-8037-493d-a822-b23707ce0e69",
+  "name": "Isembard",
+  "from": "isembardswheel.com",
+  "to": "isembard.com"
+ },
+ {
+  "id": "8d4c3d8e-596f-4562-a8db-441e85395785",
+  "name": "Eragon",
+  "from": "eragonitalia.it",
+  "to": "eragon.ai"
+ },
+ {
+  "id": "8e1a3498-24a2-4b79-b983-37084cf5cb6d",
+  "name": "Light",
+  "from": "light.gg",
+  "to": "light.inc"
+ },
+ {
+  "id": "8e2b2d65-09b2-4851-91d6-7f9c3b9c90dd",
+  "name": "Harvey",
+  "from": "harveynorman.com.au",
+  "to": "harvey.ai"
+ },
+ {
+  "id": "8d7086c4-38b2-4b66-8c37-aaeea9e6cb27",
+  "name": "McAdams",
+  "from": "mcadamspetfoods.com",
+  "to": "mcadamsco.com"
+ },
+ {
+  "id": "8fcee0a8-49c6-409a-93be-68f0ec04d8cb",
+  "name": "NextToken",
+  "from": "nexttoken.com",
+  "to": "nexttoken.co"
+ },
+ {
+  "id": "920ebcbe-d31b-453e-bcbc-b8030080280c",
+  "name": "Yotta Labs",
+  "from": "yottatoken.io",
+  "to": "yottalabs.ai"
+ },
+ {
+  "id": "90ccdd36-b46f-4a6b-8715-ed27a94e6137",
+  "name": "Fractile",
+  "from": "fractile.in",
+  "to": "fractile.ai"
+ },
+ {
+  "id": "90a4a53b-0596-4589-911a-b3268c559579",
+  "name": "Prima",
+  "from": "primaryarms.com",
+  "to": "prima.co"
+ },
+ {
+  "id": "920d43f4-c43f-46e8-b2a8-10aaadf2f8e9",
+  "name": "Live Nation Entertainment",
+  "from": "livenationentertainment.com",
+  "to": "livenation.com"
+ },
+ {
+  "id": "92ea7ba2-41cf-4eb6-880a-1a5d00ebe37e",
+  "name": "Goodfire",
+  "from": "goodfiredesign.com",
+  "to": "goodfire.ai"
+ },
+ {
+  "id": "9253a852-f028-4be5-81ca-0060943fe3fd",
+  "name": "Didero",
+  "from": "didero.com",
+  "to": "didero.ai"
+ },
+ {
+  "id": "934b5a3d-68b6-45f8-95aa-8517206c4cc9",
+  "name": "Mercor",
+  "from": "mercor.finance",
+  "to": "mercor.com"
+ },
+ {
+  "id": "93d73cac-a6cb-485c-806f-55562fe5dfea",
+  "name": "Newton Research",
+  "from": "newtonresearch.eu",
+  "to": "newtonresearch.ai"
+ },
+ {
+  "id": "9580e911-a49a-4251-9d94-a77fb4da9589",
+  "name": "Horizon Industries",
+  "from": "horizonind.com",
+  "to": "hil.us"
+ },
+ {
+  "id": "97db8bda-1c6c-4b21-89a7-8b42af35e6e7",
+  "name": "SIFT",
+  "from": "sifted.eu",
+  "to": "siftstack.com"
+ },
+ {
+  "id": "9641a6c7-e133-4a88-8305-9c91fe83dbff",
+  "name": "Frontier Health",
+  "from": "frontierhealth.org",
+  "to": "frontierhealth.ai"
+ },
+ {
+  "id": "970b312e-af9d-40f3-8d20-b473df590775",
+  "name": "Sieve",
+  "from": "sievedata.com",
+  "to": "sieve.ai"
+ },
+ {
+  "id": "985ec3a9-7e86-4379-8edb-99ea722e7b19",
+  "name": "Icon",
+  "from": "icontact.com",
+  "to": "iconplc.com"
+ },
+ {
+  "id": "9b10bfad-0faa-4e8e-b8ee-38233468cbc6",
+  "name": "Eudia",
+  "from": "eudia.nl",
+  "to": "eudia.com"
+ },
+ {
+  "id": "9af9fa90-967b-4f89-9a4c-f1e465edfeff",
+  "name": "Meow",
+  "from": "meowwolf.com",
+  "to": "meow.com"
+ },
+ {
+  "id": "9bc5cf2e-97fc-42f4-a729-2f62ba658ce4",
+  "name": "Capco",
+  "from": "capcomfcu.org",
+  "to": "capco.com"
+ },
+ {
+  "id": "9da995ca-907b-4348-8d37-fcb5b8805366",
+  "name": "Clera",
+  "from": "clerad.com",
+  "to": "getclera.com"
+ },
+ {
+  "id": "9f29bde2-ab76-47d8-ab9e-91ec56d9a5cc",
+  "name": "Lance",
+  "from": "lance.com.br",
+  "to": "lance.com"
+ },
+ {
+  "id": "9e77c93d-137c-4e77-83ba-b29a351e8614",
+  "name": "Persona AI",
+  "from": "persona-ai.com",
+  "to": "persona.ai"
+ },
+ {
+  "id": "a05dbb57-067a-4655-bec5-39c3eb4128cd",
+  "name": "EnergyHub",
+  "from": "energy-hub.cz",
+  "to": "energyhub.com"
+ },
+ {
+  "id": "a32d3008-2790-4191-94b0-3a721102e3f0",
+  "name": "Argmax",
+  "from": "argmax.ml",
+  "to": "argmaxinc.com"
+ },
+ {
+  "id": "a499aaf9-d69e-4656-97c2-5b441f507a37",
+  "name": "Upscale AI",
+  "from": "upscale.ai",
+  "to": "upscale.com"
+ },
+ {
+  "id": "a62bf4e5-5f4b-4119-9503-67f970c509b6",
+  "name": "Clasp",
+  "from": "clasp.org",
+  "to": "clasp.com"
+ },
+ {
+  "id": "a5d59821-3b33-4ad5-8f89-8a2c8dc25510",
+  "name": "WebAI",
+  "from": "webaim.org",
+  "to": "webai.com"
+ },
+ {
+  "id": "a7393849-daf2-4f39-9ff9-e61183a709d3",
+  "name": "Bask Health",
+  "from": "bask.global",
+  "to": "bask.health"
+ },
+ {
+  "id": "a8baa20d-9ac7-4947-a138-188daa3a6201",
+  "name": "Ande",
+  "from": "andersenwindows.com",
+  "to": "ande.ai"
+ },
+ {
+  "id": "a8724416-41be-4c06-8102-298a5b649718",
+  "name": "Lucid",
+  "from": "lucidchart.com",
+  "to": "lucid.co"
+ },
+ {
+  "id": "a885a1f9-d670-4c85-aaef-66a85dd0bb64",
+  "name": "MintMCP",
+  "from": "mintmcp.com",
+  "to": "mintive.com"
+ },
+ {
+  "id": "a899aa1b-818b-4cd4-843e-0b3c487fdc4f",
+  "name": "Nomagic",
+  "from": "nomagic.nl",
+  "to": "nomagic.ai"
+ },
+ {
+  "id": "a8797048-fc66-4242-888d-d1c4105d5960",
+  "name": "GrowthLoop",
+  "from": "growthloop.fi",
+  "to": "growthloop.com"
+ },
+ {
+  "id": "a96b0ad8-1196-4983-807c-4469be93cd6d",
+  "name": "Datacor",
+  "from": "datacore.com",
+  "to": "datacor.com"
+ },
+ {
+  "id": "ab36db86-676f-4368-9e46-fd48f394f479",
+  "name": "Pika",
+  "from": "pikabu.ru",
+  "to": "pika.art"
+ },
+ {
+  "id": "acce2332-3bba-4431-a347-5baca0f17c3b",
+  "name": "Blend",
+  "from": "blender.org",
+  "to": "blend.com"
+ },
+ {
+  "id": "aad0b301-174f-4bb0-862d-f9887e60fce8",
+  "name": "Cleo",
+  "from": "meetcleo.com",
+  "to": "cleo.com"
+ },
+ {
+  "id": "ae16aa51-5ff0-4afd-aff5-dedc6229ecc9",
+  "name": "Emerald AI",
+  "from": "krydus.com",
+  "to": "emeraldai.co"
+ },
+ {
+  "id": "aed60423-dab3-43c2-9012-f422723c8a44",
+  "name": "Teya",
+  "from": "teyasilk.com",
+  "to": "teya.com"
+ },
+ {
+  "id": "b1fec833-fff8-4492-bfbc-ff69449c6a23",
+  "name": "Astera",
+  "from": "astera.com",
+  "to": "astera.org"
+ },
+ {
+  "id": "b4718241-44ae-474a-b902-8d9a3798c143",
+  "name": "Obvio",
+  "from": "obv.io",
+  "to": "obvio.ai"
+ },
+ {
+  "id": "b4d03515-95d1-42e1-b7f9-8505130cbc83",
+  "name": "Apiphany",
+  "from": "apiphany.com",
+  "to": "apiphany.ai"
+ },
+ {
+  "id": "b4a3d7ec-5bc8-4e41-8016-51f720796862",
+  "name": "Allegiant Air",
+  "from": "allegiantair.jobs",
+  "to": "allegiantair.com"
+ },
+ {
+  "id": "b068f0ba-e273-4b23-bea9-b15b76fccbf9",
+  "name": "Bags",
+  "from": "bagsinbulk.com",
+  "to": "maketraveleasier.com"
+ },
+ {
+  "id": "b4257403-a496-402c-bc34-f23106b5cb45",
+  "name": "Scout AI",
+  "from": "scout.ai",
+  "to": "scoutco.ai"
+ },
+ {
+  "id": "b5661efa-9d56-4918-85f9-a6c21b7219b9",
+  "name": "Archer",
+  "from": "archerreview.com",
+  "to": "archer.com"
+ },
+ {
+  "id": "b4f8b617-be4a-4f1f-8a7e-73ef208a49dc",
+  "name": "Relay Technologies",
+  "from": "myrelaytech.com",
+  "to": "relaytech.co"
+ },
+ {
+  "id": "b748f0fd-b783-41f4-8471-ae24cfc73e74",
+  "name": "Generalist",
+  "from": "thegeneralist.company",
+  "to": "generalistai.com"
+ },
+ {
+  "id": "b8f83c9c-28d3-4456-a0a6-5fd0e34b2211",
+  "name": "SOSi",
+  "from": "sosinventory.com",
+  "to": "sosi.com"
+ },
+ {
+  "id": "b877fb12-59c6-47ac-bcba-232105520a00",
+  "name": "Validus Risk Management",
+  "from": "validusrm.com.au",
+  "to": "validusrm.com"
+ },
+ {
+  "id": "ba524987-093e-4783-ad41-5fe575cf7f81",
+  "name": "VML",
+  "from": "vmlogin.us",
+  "to": "vml.com"
+ },
+ {
+  "id": "bc8ddd07-016c-41f5-9a22-352816aca997",
+  "name": "Keenfinity",
+  "from": "keenfinity.com",
+  "to": "keenfinity-group.com"
+ },
+ {
+  "id": "ba76f681-dd50-4197-b29d-5682ad46e48b",
+  "name": "Hiverge",
+  "from": "hivergent.com",
+  "to": "hiverge.ai"
+ },
+ {
+  "id": "bca7dced-b4f8-4c74-9b0f-beea43dd3006",
+  "name": "Aries Global",
+  "from": "ariesglobalcargo.com",
+  "to": "aries.global"
+ },
+ {
+  "id": "bdada88e-5a14-4a64-b921-29ca800c8d66",
+  "name": "AMI Labs",
+  "from": "amilabs.com",
+  "to": "amilabs.xyz"
+ },
+ {
+  "id": "bcf2e2f7-3dc0-4612-b699-d1511374f1ff",
+  "name": "Fuku",
+  "from": "fukuokabank.co.jp",
+  "to": "momofuku.com"
+ },
+ {
+  "id": "be786ef5-fc36-4fec-b993-6f15a621e2ec",
+  "name": "Artera",
+  "from": "arteradio.com",
+  "to": "artera.io"
+ },
+ {
+  "id": "bffb6006-2f70-4540-b0a8-2229cca190d3",
+  "name": "Check",
+  "from": "checkpeople.com",
+  "to": "checkhq.com"
+ },
+ {
+  "id": "c18f7d66-2a0d-408e-892a-64fe6e0f0db1",
+  "name": "Tonic",
+  "from": "tonic.com",
+  "to": "tonic.ai"
+ },
+ {
+  "id": "c2c49af4-2c30-4c2b-9fb2-00ea46f3fb52",
+  "name": "Parabola",
+  "from": "parabola.io",
+  "to": "prowork.ai"
+ },
+ {
+  "id": "c2860bb7-c506-4fbd-b8c8-3ab30b2aa96a",
+  "name": "Exowatt",
+  "from": "exowatts.com",
+  "to": "exowatt.com"
+ },
+ {
+  "id": "c1c40312-3cb3-45bb-98b1-a6b587d1be91",
+  "name": "AlphaHire",
+  "from": "alphahire.com",
+  "to": "alpha-hire.com"
+ },
+ {
+  "id": "c28a7902-c649-4715-a60f-4152380c30d8",
+  "name": "Voxel",
+  "from": "voxel8.co",
+  "to": "voxelai.com"
+ },
+ {
+  "id": "c24e1086-602f-4fd4-a3a9-916b0376b9c0",
+  "name": "Sycamore",
+  "from": "sycamoreservices.com",
+  "to": "sycamore.so"
+ },
+ {
+  "id": "c449a751-228c-4f53-b0bd-7503270cd5aa",
+  "name": "Zone 5 Technologies",
+  "from": "zone5tech.com",
+  "to": "zone5technologies.com"
+ },
+ {
+  "id": "c156adbd-39a2-47ba-a39d-56e77af8a757",
+  "name": "Quantum",
+  "from": "quantummetric.com",
+  "to": "quantum.media"
+ },
+ {
+  "id": "c54e70e9-bb08-452d-b711-a3147b9dd30d",
+  "name": "Nuance Labs",
+  "from": "nuancelabs.com",
+  "to": "nuancelabs.ai"
+ },
+ {
+  "id": "c3881858-d2a0-4a17-a884-f5beb811cdbc",
+  "name": "Epic Kids",
+  "from": "epickids.xyz",
+  "to": "getepic.com"
+ },
+ {
+  "id": "c5e1d466-4af8-4cb7-9f72-53e83dce64a3",
+  "name": "TTP",
+  "from": "ttpoa.org",
+  "to": "ttp.com"
+ },
+ {
+  "id": "c770017a-6d68-41b8-950e-3a62c7d2b88c",
+  "name": "Enova",
+  "from": "enovativepiano.com",
+  "to": "enova.com"
+ },
+ {
+  "id": "c6ab236e-dbcf-426f-a43f-8d78bd7de7ff",
+  "name": "Valinor",
+  "from": "valinor.com.br",
+  "to": "valinor.co"
+ },
+ {
+  "id": "c8062fe3-4465-4ef2-a79a-1107ca56150b",
+  "name": "Sunday Robotics",
+  "from": "sundayrobotics.com",
+  "to": "sunday.ai"
+ },
+ {
+  "id": "c803b316-8712-4c82-9344-2f0a5349d660",
+  "name": "Cloudscaler",
+  "from": "cloudscaler.eu",
+  "to": "cloudscaler.co.uk"
+ },
+ {
+  "id": "c98ba8b8-f0c2-47bf-b2a2-9111303f8120",
+  "name": "Blitzy",
+  "from": "blitzyourbody.com",
+  "to": "blitzy.com"
+ },
+ {
+  "id": "ca81122b-1542-46a5-a6c8-57d514dce7d7",
+  "name": "Interplay",
+  "from": "letsremark.com",
+  "to": "interplay.vc"
+ },
+ {
+  "id": "c9774bfa-be8e-42f0-93ca-823333127e3f",
+  "name": "Crusoe",
+  "from": "crusoeworld.com",
+  "to": "crusoeenergy.com"
+ },
+ {
+  "id": "cb929470-d40a-41a2-848d-48d84a17322f",
+  "name": "Cerebras",
+  "from": "cerebra.sa",
+  "to": "cerebras.ai"
+ },
+ {
+  "id": "cc9c9f56-e1a3-4491-be6f-01f2d256ba85",
+  "name": "Pico",
+  "from": "trypico.com",
+  "to": "pico.net"
+ },
+ {
+  "id": "cc8011bd-fa2f-451a-adfc-b79eb505d27d",
+  "name": "Probook",
+  "from": "getprobooking.com",
+  "to": "probook.ai"
+ },
+ {
+  "id": "ce22359d-4deb-4e06-ac02-0a9b9707c181",
+  "name": "Trunk Tools",
+  "from": "trunktools.jp",
+  "to": "trunktools.com"
+ },
+ {
+  "id": "ce4ad79e-afc6-407d-9228-8c58f99a34b7",
+  "name": "Peregrine",
+  "from": "peregrine.com.au",
+  "to": "peregrine.io"
+ },
+ {
+  "id": "d0f8585e-1224-42a8-be74-dacc468d4c90",
+  "name": "Lodestar",
+  "from": "lodestarss.com",
+  "to": "lodestar.space"
+ },
+ {
+  "id": "d09bc5cb-e172-41f5-81fc-e338ef399528",
+  "name": "Harbor",
+  "from": "harborfreight.com",
+  "to": "harborglobal.com"
+ },
+ {
+  "id": "cf694625-446d-4ecb-8252-a2952dda5e1c",
+  "name": "Ditto AI",
+  "from": "ditto.ai",
+  "to": "tryditto.com"
+ },
+ {
+  "id": "d366430f-b01f-4242-ae7f-9283f7f5bc58",
+  "name": "Fab2",
+  "from": "fab.com",
+  "to": "fab2.com"
+ },
+ {
+  "id": "d3472139-779e-4857-9411-6d82454da4d6",
+  "name": "Composio",
+  "from": "composio.co",
+  "to": "composio.dev"
+ },
+ {
+  "id": "d50985c5-7cb8-4b8a-914f-bec906c79d1b",
+  "name": "Contoro",
+  "from": "contor.org",
+  "to": "contoro.com"
+ },
+ {
+  "id": "d51dc2d0-df82-4a6c-be10-4db2ec8ceae3",
+  "name": "Hubs.is",
+  "from": "hubsistemas.com.br",
+  "to": "hubs.is"
+ },
+ {
+  "id": "d5d8e5be-4f60-41e8-bfbd-bccd244a5570",
+  "name": "SuperApp",
+  "from": "mysuper.in",
+  "to": "superapp.chat"
+ },
+ {
+  "id": "d77696de-8378-4fd4-83c4-0e5085d0fffa",
+  "name": "Pure",
+  "from": "purewow.com",
+  "to": "pure.app"
+ },
+ {
+  "id": "d8c570e6-ac04-41d3-88ec-b799a73778a3",
+  "name": "Rainmaker",
+  "from": "rainmba.com",
+  "to": "rainmaker.com"
+ },
+ {
+  "id": "d91b4988-dce8-4b97-b702-565dc701d347",
+  "name": "Pacific Fusion",
+  "from": "fusionfashion.co.nz",
+  "to": "pacificfusion.com"
+ },
+ {
+  "id": "d9253c31-ce41-4141-bac9-732b65d996aa",
+  "name": "Medra",
+  "from": "medraestudio.com",
+  "to": "medra.ai"
+ },
+ {
+  "id": "daf51c59-03e3-4883-a0fa-ff51fe9815d8",
+  "name": "Sentra",
+  "from": "sentral.com.au",
+  "to": "sentra.io"
+ },
+ {
+  "id": "d9ec97f6-e91d-49a3-8d6d-c2c5814b19ad",
+  "name": "Star Catcher",
+  "from": "starcatcher.ch",
+  "to": "star-catcher.com"
+ },
+ {
+  "id": "d91d1204-e024-4138-8639-ecc18b898bc5",
+  "name": "Found Energy",
+  "from": "found.energy",
+  "to": "found-industries.com"
+ },
+ {
+  "id": "dafe22c7-478f-4727-936d-6d67bc00da54",
+  "name": "Remote",
+  "from": "remote.com",
+  "to": "digible.com"
+ },
+ {
+  "id": "db3470b1-286c-407e-9079-1dc5c5a44a68",
+  "name": "Anysphere",
+  "from": "anysphere-messaging.com",
+  "to": "anysphere.inc"
+ },
+ {
+  "id": "db53742c-a390-432e-8c65-0345e3699281",
+  "name": "Atoms",
+  "from": "atoms.com",
+  "to": "atoms.co"
+ },
+ {
+  "id": "da96f9b0-7868-4d55-ac5e-0369d3459ef7",
+  "name": "Cogna",
+  "from": "cognativex.com",
+  "to": "cogna.co"
+ },
+ {
+  "id": "dd4700cc-4be0-4437-987d-52c8906cc61b",
+  "name": "CWILL",
+  "from": "cwillbc.org",
+  "to": "cwill.com"
+ },
+ {
+  "id": "e02c6353-334a-4aec-a7ba-a107e0aa6630",
+  "name": "Bellese",
+  "from": "belleandsebastian.com",
+  "to": "bellese.io"
+ },
+ {
+  "id": "e108695e-e707-4d8e-b35f-47618c14a1db",
+  "name": "Theodo",
+  "from": "theodorealexander.com",
+  "to": "theodo.com"
+ },
+ {
+  "id": "e0cf90c3-a5f6-4032-9cbe-b55188117714",
+  "name": "Plug Technologies",
+  "from": "plugtechinc.com",
+  "to": "plugmotors.com"
+ },
+ {
+  "id": "e1d7839f-f057-416e-be89-8d075bf0491a",
+  "name": "EQL Tech",
+  "from": "eqltech.com",
+  "to": "eqltech.ai"
+ },
+ {
+  "id": "df271273-73d9-421b-845c-fba3f00a01b5",
+  "name": "Subsense",
+  "from": "subsense.io",
+  "to": "subsense-bci.com"
+ },
+ {
+  "id": "e355fcec-92a9-4c8c-b63b-28a23d31d718",
+  "name": "Kinetic Systems",
+  "from": "kineticsystems.com",
+  "to": "kineticsystems.ai"
+ },
+ {
+  "id": "e40c4816-89b6-4513-a0a4-cf2f1db2256f",
+  "name": "Blackbird Labs",
+  "from": "blackbirdlabs.io",
+  "to": "blackbird.xyz"
+ },
+ {
+  "id": "e59486a1-6761-4617-acd7-e925ce55ce81",
+  "name": "Relay Financial",
+  "from": "relay-fi.xyz",
+  "to": "relayfi.com"
+ },
+ {
+  "id": "e733ca82-ac92-4e2c-ac53-0fd97a3db7ff",
+  "name": "Avride",
+  "from": "av-ride.com",
+  "to": "avride.ai"
+ },
+ {
+  "id": "e82e0a76-c539-4e37-a37a-38aeacf477e1",
+  "name": "Relling",
+  "from": "rellinger-turnverein.de",
+  "to": "rellingsystems.com"
+ },
+ {
+  "id": "e972fcc8-461f-4cf7-acbf-44af8bfacb1b",
+  "name": "Clarity Innovations",
+  "from": "clarity-innovations.com",
+  "to": "clarityinnovates.com"
+ },
+ {
+  "id": "e8a7e59e-fd22-4d35-a56d-55713799a705",
+  "name": "Arcana",
+  "from": "arcana-music.com",
+  "to": "arcana.io"
+ },
+ {
+  "id": "e708328f-4676-49d4-96a8-648b0011e02f",
+  "name": "Collaborative Robotics",
+  "from": "cobottrends.com",
+  "to": "co.bot"
+ },
+ {
+  "id": "ea54cea3-3ad8-4c54-9944-947ee197d0f1",
+  "name": "IEM",
+  "from": "iemoji.com",
+  "to": "iemfg.com"
+ },
+ {
+  "id": "ea314746-5fcf-451a-aa27-cbfeb4c493ea",
+  "name": "Bot Auto",
+  "from": "botautomations.com",
+  "to": "bot.auto"
+ },
+ {
+  "id": "e840029c-656a-4460-a164-bc1ff7175ca7",
+  "name": "Powertown",
+  "from": "powertown.net",
+  "to": "powertownusa.com"
+ },
+ {
+  "id": "eaff06f8-f3d9-4e29-89cd-76070cb19c83",
+  "name": "Perplexity AI",
+  "from": "perplexiity.site",
+  "to": "perplexity.ai"
+ },
+ {
+  "id": "eaeb33ca-0de1-4f66-b842-d15e0eaa9230",
+  "name": "Cartesian",
+  "from": "cartesian.com",
+  "to": "cartesian.systems"
+ },
+ {
+  "id": "eb0a4834-b3af-4229-8c33-149ed974b334",
+  "name": "Specter",
+  "from": "specter.se",
+  "to": "specter.co"
+ },
+ {
+  "id": "eaf6b3d9-0c97-4d34-9de7-7584012791c9",
+  "name": "UBDS Group",
+  "from": "ubdsgroup.com",
+  "to": "ubdsdigital.com"
+ },
+ {
+  "id": "eba47261-4dab-4111-9456-1bc2f8e2e46d",
+  "name": "Firemon",
+  "from": "firemon.ch",
+  "to": "firemon.com"
+ },
+ {
+  "id": "ebe6cfc3-ff1d-4766-a90f-0719096030d5",
+  "name": "Navi AI",
+  "from": "naviaichi.com",
+  "to": "flynavi.com"
+ },
+ {
+  "id": "ec5df22d-c5a1-4400-aff4-8c6df6800711",
+  "name": "Cheiron",
+  "from": "cheironenergy.com",
+  "to": "cheiron.bio"
+ },
+ {
+  "id": "ec880d1b-0b46-4446-af2d-912510f20b95",
+  "name": "Trace3",
+  "from": "traceup.com",
+  "to": "trace3.com"
+ },
+ {
+  "id": "ed779f3b-5780-4c2f-a508-600b105d50e7",
+  "name": "MakerMaker",
+  "from": "makermakers.com",
+  "to": "makermaker.ai"
+ },
+ {
+  "id": "edb9fd6d-ed7d-4dc1-abd6-044aaa4bb1fc",
+  "name": "Mirage",
+  "from": "mirage.it",
+  "to": "mirage.app"
+ },
+ {
+  "id": "f0bf00b1-2aed-45e5-9396-e2398cb1dd84",
+  "name": "Clipboard",
+  "from": "clipboardworks.com",
+  "to": "clipboard.com"
+ },
+ {
+  "id": "f1aab9c1-f76c-4922-8843-ffe9b0831ed1",
+  "name": "Viam",
+  "from": "viamichelin.fr",
+  "to": "viam.com"
+ },
+ {
+  "id": "f24a3a36-e6ef-4987-ae18-c09bfbbad375",
+  "name": "Rollout",
+  "from": "rolloutvs.com",
+  "to": "rollout.com"
+ },
+ {
+  "id": "f5c4219c-f9e8-471a-8fbf-98e530161b42",
+  "name": "Quick Release",
+  "from": "quickreleaseinc.com",
+  "to": "quickrelease.co.uk"
+ },
+ {
+  "id": "f34c97f1-58a8-4a1e-be59-3ce271df8be9",
+  "name": "ZeroMark",
+  "from": "thezeromarket.com",
+  "to": "zeromark.com"
+ },
+ {
+  "id": "f58e8a13-c81d-4207-8d96-babb3540ba2f",
+  "name": "Evolver",
+  "from": "evolve-rdc.com",
+  "to": "evolver.ai"
+ },
+ {
+  "id": "f62b93b8-c68f-4a3f-8a21-db12873e1388",
+  "name": "Liquid AI",
+  "from": "liquidai.net",
+  "to": "liquid.ai"
+ },
+ {
+  "id": "f6ad31f8-3a2e-4b12-b934-cbef6cab2500",
+  "name": "Osmo",
+  "from": "osmosis.org",
+  "to": "osmo.ai"
+ },
+ {
+  "id": "f8b9cccf-ee7f-4107-b8c0-1f02abed1bcf",
+  "name": "RoboForce",
+  "from": "roboforce.co",
+  "to": "roboforce.ai"
+ },
+ {
+  "id": "f7c01a91-2f51-43a1-9dcf-448d51b28a2d",
+  "name": "SEP",
+  "from": "sephora.com",
+  "to": "sep.com"
+ },
+ {
+  "id": "f83fe025-7156-46ef-be43-511bed7ec00f",
+  "name": "Odyssey",
+  "from": "theodysseyonline.com",
+  "to": "odyssey.systems"
+ },
+ {
+  "id": "f6637290-2069-43d5-8477-d795a0b24095",
+  "name": "Tecsa",
+  "from": "tecsamx.com",
+  "to": "thetecsagroup.com"
+ },
+ {
+  "id": "fb35b906-313d-4579-a48c-9e8bd8f30fe2",
+  "name": "Myriad360",
+  "from": "myriadpro.com",
+  "to": "myriad360.com"
+ },
+ {
+  "id": "fb30d08e-591c-4aec-bf46-193b805bfbb0",
+  "name": "Voltus",
+  "from": "voltus.de",
+  "to": "voltus.co"
+ },
+ {
+  "id": "fbc21b3c-b0a9-41b3-83f4-55db3aca43fc",
+  "name": "Hadrian",
+  "from": "hadrian-inc.com",
+  "to": "hadrian.co"
+ },
+ {
+  "id": "faf5b73b-af52-4a3e-90a5-a70a07f9bce4",
+  "name": "Highbeam",
+  "from": "highbeamuk.com",
+  "to": "highbeam.io"
+ },
+ {
+  "id": "fbdf6ae9-9259-44f2-92fb-24eade7dfc03",
+  "name": "Efficient Computer",
+  "from": "efficientcomputersystems.com",
+  "to": "efficient.computer"
+ },
+ {
+  "id": "fcf2f3f9-a18e-45cb-89dd-a3c93fc5d359",
+  "name": "QualityAI",
+  "from": "qualityac.com.au",
+  "to": "quality-ai.com"
+ },
+ {
+  "id": "fcd32b46-a1e9-42e4-ad8a-59395b9a5a06",
+  "name": "Bellwether",
+  "from": "bellwetherit.com",
+  "to": "bellwetherco.com"
+ },
+ {
+  "id": "fdf7385e-c85d-4637-85c6-365d8717d8c4",
+  "name": "Eventual",
+  "from": "daft.ai",
+  "to": "eventual.ai"
+ },
+ {
+  "id": "fd893e7d-fe81-4d21-8d71-cad3e37be383",
+  "name": "Self Financial",
+  "from": "selffinancialgroup.com",
+  "to": "self.inc"
+ },
+ {
+  "id": "13e0bd91-a1f5-4617-ad5e-0d90d52a9ce4",
+  "name": "Ontic",
+  "from": "ontic.co",
+  "to": "ontic.ai"
+ },
+ {
+  "id": "262328eb-a4dd-4259-a509-8650648bcc53",
+  "name": "Rubie",
+  "from": "rubies.com",
+  "to": "rubiehq.com"
+ },
+ {
+  "id": "2541d89c-d3cf-46ca-b501-d9f7294a6c83",
+  "name": "Quantiq",
+  "from": "quantiq.nc",
+  "to": "quantiqpartners.com"
+ },
+ {
+  "id": "29071aa6-0fdb-4d36-9e2d-75ad4c2be49c",
+  "name": "AVK",
+  "from": "avk.nz",
+  "to": "avk-seg.com"
+ },
+ {
+  "id": "28d6c296-b623-4a44-b88c-989c9ded628d",
+  "name": "Technergetics",
+  "from": "technergetics.com",
+  "to": "techngs.com"
+ },
+ {
+  "id": "30a87945-bf9b-473a-a862-7d393be061e7",
+  "name": "SESCO",
+  "from": "sescoops.com",
+  "to": "sescollc.com"
+ },
+ {
+  "id": "31345d00-c099-4877-94c8-d649456fd2e5",
+  "name": "AmNet Services",
+  "from": "amnetservices.com",
+  "to": "americanetworks.com"
+ },
+ {
+  "id": "3b74baac-bb7f-4779-a1d9-f37780d96067",
+  "name": "Persona",
+  "from": "personalcapital.com",
+  "to": "withpersona.com"
+ },
+ {
+  "id": "3fe954a5-e9c3-4ac4-bdf0-b01d61b2eaac",
+  "name": "Zilch",
+  "from": "payzilch.com",
+  "to": "zilch.com"
+ },
+ {
+  "id": "44d176e1-94db-45b3-8e1c-70c4e8e0dd55",
+  "name": "Quadrillion",
+  "from": "quadrillion.co",
+  "to": "quadrillion.ai"
+ },
+ {
+  "id": "407eaa14-fd3a-4a8b-9a68-8d8f15dbeb96",
+  "name": "Goaly",
+  "from": "goalyapps.com",
+  "to": "goaly.ai"
+ },
+ {
+  "id": "47e0a628-efe8-4d8c-9d3b-5f4b0a84ef7b",
+  "name": "Pebl",
+  "from": "thepebl.com",
+  "to": "hellopebl.com"
+ },
+ {
+  "id": "4a859122-e919-4ddc-acea-884e0968e93e",
+  "name": "Elveo",
+  "from": "elveor.com",
+  "to": "elveo.com"
+ },
+ {
+  "id": "4f9be1af-9140-4fc5-901e-7e395ea1cd47",
+  "name": "Penn Interactive",
+  "from": "penninteractivepowerthejourney.com",
+  "to": "pennentertainment.com"
+ },
+ {
+  "id": "5c205998-3a9d-4b26-94e5-a21ff0ae1103",
+  "name": "Globalization Partners",
+  "from": "g-p.com",
+  "to": "globalization-partners.com"
+ },
+ {
+  "id": "60395297-49de-4e1d-bd96-f34147b61d50",
+  "name": "Fin",
+  "from": "finviz.com",
+  "to": "fin.ai"
+ },
+ {
+  "id": "7326a91a-f672-4b53-9cd7-0a0fe88c5ff6",
+  "name": "Ember",
+  "from": "embercopilot.ai",
+  "to": "ember.new"
+ },
+ {
+  "id": "69988ce7-4ec0-4fc5-a4bf-65530860ae18",
+  "name": "Christie",
+  "from": "christies.com",
+  "to": "christielites.com"
+ },
+ {
+  "id": "7bc03fc2-4e89-4169-98a2-28553a69b8cb",
+  "name": "Simple AI",
+  "from": "simpleai.com.au",
+  "to": "simplyai.com.au"
+ },
+ {
+  "id": "7fafde7a-086c-428f-a81b-93044225f6b6",
+  "name": "Simile",
+  "from": "simile.ai",
+  "to": "simile.com"
+ },
+ {
+  "id": "84dc5661-916d-4574-84be-a757962f3ec9",
+  "name": "Avalore",
+  "from": "avalore.it",
+  "to": "avalore.ai"
+ },
+ {
+  "id": "873a67aa-6e86-4c24-be16-7bb59c4d03dd",
+  "name": "Build AI",
+  "from": "buildai.construction",
+  "to": "build.ai"
+ },
+ {
+  "id": "82731872-4ed1-4214-b54b-5192d160fea6",
+  "name": "Atria Group",
+  "from": "atria.rs",
+  "to": "atriait.com"
+ },
+ {
+  "id": "8f699beb-0a00-445f-a73d-c7f0a269fb57",
+  "name": "Falcomm",
+  "from": "myfalcomm.com",
+  "to": "falcomm.com"
+ },
+ {
+  "id": "9bbe98cb-29dc-4ca2-87ac-c45b712e4004",
+  "name": "Divergent Technologies",
+  "from": "divergenttechbd.com",
+  "to": "divergent.us"
+ },
+ {
+  "id": "a1438cd5-849e-40e4-8064-de665f1e604c",
+  "name": "Aurora Innovation",
+  "from": "aurorainnovation.com",
+  "to": "aurora.tech"
+ },
+ {
+  "id": "a1d891aa-6235-4c79-8374-5c852f080dd0",
+  "name": "Hubble Network",
+  "from": "hubble.com",
+  "to": "hubblenetwork.com"
+ },
+ {
+  "id": "acf3092c-c9b9-433b-bfb3-c0e6da0c327e",
+  "name": "Casca",
+  "from": "cascading.ai",
+  "to": "casca.co"
+ },
+ {
+  "id": "b6981381-95c0-4099-9b60-69df989d1fef",
+  "name": "Columbia Sportswear Company",
+  "from": "columbiasportswearcompany.com",
+  "to": "columbia.com"
+ },
+ {
+  "id": "b04a45ec-09df-4a3c-9dcc-95d0e6adec16",
+  "name": "Best Friend Finance",
+  "from": "bestfriendfinance.com.au",
+  "to": "bestfriend.finance"
+ },
+ {
+  "id": "be4ea4c9-d3db-448f-ad65-d381edc39a03",
+  "name": "Da Vinci",
+  "from": "davincivirtual.com",
+  "to": "davincitrading.com"
+ },
+ {
+  "id": "ccf7e0a4-3f5b-455b-a09c-ebd31eba9e9d",
+  "name": "Parallel Systems",
+  "from": "moveparallel.com",
+  "to": "live-parallel.com"
+ },
+ {
+  "id": "dac3bfa8-dd64-4378-919e-41a11df0ba1b",
+  "name": "Tacit",
+  "from": "tacit.co.in",
+  "to": "tacit.ai"
+ },
+ {
+  "id": "e287c403-b291-42aa-bdc5-da1ea9ce99a3",
+  "name": "Sieve",
+  "from": "sieve.jp",
+  "to": "usesieve.com"
+ },
+ {
+  "id": "e7a6d9d5-d981-4f3b-9312-de6048ffa7ba",
+  "name": "Abby Care",
+  "from": "abbycarehomes.com",
+  "to": "abbycare.org"
+ },
+ {
+  "id": "0eae0ce0-3b3c-4301-983b-b69bb84f093d",
+  "name": "Take Two",
+  "from": "taketwojournal.com",
+  "to": "take2games.com"
+ },
+ {
+  "id": "0ef36fb5-57d7-4de9-9a82-62619a9d1da8",
+  "name": "Relation Therapeutics",
+  "from": "relationrx.com",
+  "to": "relationtherapeutics.com"
+ },
+ {
+  "id": "23d52338-92c3-49dc-a7cd-d72527abe712",
+  "name": "Within",
+  "from": "within.co",
+  "to": "with.in"
+ },
+ {
+  "id": "2f6b77fe-2bf0-4b00-a836-99778fe0c6f8",
+  "name": "FUTO",
+  "from": "futo.org",
+  "to": "futo.tech"
+ },
+ {
+  "id": "3f11691f-bb1b-4aab-84d8-8c0289f39449",
+  "name": "Samsung",
+  "from": "samsung.net",
+  "to": "samsung.com"
+ },
+ {
+  "id": "3ffab59f-92e3-43ff-9dfb-0a61552290b9",
+  "name": "Valstad",
+  "from": "valstaddental.com",
+  "to": "valstad.com"
+ },
+ {
+  "id": "55975c83-54e8-4056-abbd-f9d4b8cef8cc",
+  "name": "Flow Engineering",
+  "from": "flow-engineering.com",
+  "to": "flowengineering.com"
+ },
+ {
+  "id": "6a969861-4552-4dcd-9ab6-cecca2edd521",
+  "name": "Mindex",
+  "from": "mindexmusic.com",
+  "to": "mindex.com"
+ },
+ {
+  "id": "724cf4a7-999d-4067-8060-0382b3e093dd",
+  "name": "Output Biosciences",
+  "from": "outputbiosciences.com",
+  "to": "outputlabs.ai"
+ },
+ {
+  "id": "66a089cc-1a49-4bde-a935-20b6ee752ba8",
+  "name": "Node.Digital",
+  "from": "node.digital",
+  "to": "nodeitx.com"
+ },
+ {
+  "id": "06224004-0888-4aac-9673-2433c0965e81",
+  "name": "The Walt Disney Company",
+  "from": "disneycareers.com",
+  "to": "disney.com"
+ }
+]

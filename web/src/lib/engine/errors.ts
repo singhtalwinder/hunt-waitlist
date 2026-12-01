@@ -17,12 +17,19 @@ const RETRYABLE: ReadonlySet<ErrorClass> = new Set(['network', 'http_5xx'])
 export class ScrapeError extends Error {
   readonly errorClass: ErrorClass
   readonly status?: number
+  /** How long the site asked us to wait (Retry-After), when it said. */
+  readonly retryAfterMs?: number
 
-  constructor(errorClass: ErrorClass, message: string, options?: { status?: number; cause?: unknown }) {
+  constructor(
+    errorClass: ErrorClass,
+    message: string,
+    options?: { status?: number; cause?: unknown; retryAfterMs?: number },
+  ) {
     super(message, { cause: options?.cause })
     this.name = 'ScrapeError'
     this.errorClass = errorClass
     this.status = options?.status
+    this.retryAfterMs = options?.retryAfterMs
   }
 
   get retryable(): boolean {
@@ -34,9 +41,21 @@ export function isRetryableClass(errorClass: ErrorClass): boolean {
   return RETRYABLE.has(errorClass)
 }
 
+/** Bot-wall wording from Cloudflare, Akamai and Workday's own WAF ("Your request has been blocked"). */
+const BLOCK_PAGE = /cloudflare|captcha|access denied|attention required|bot|request has been blocked|support id/i
+
+/** Parses a Retry-After header (seconds or an HTTP date) into milliseconds. */
+export function parseRetryAfter(value: string | null | undefined, now = Date.now()): number | undefined {
+  if (!value) return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  const at = Date.parse(value)
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now)
+}
+
 export function errorClassForStatus(status: number, body = ''): ErrorClass {
   if (status === 429) return 'blocked'
-  if (status === 403 && /cloudflare|captcha|access denied|attention required|bot/i.test(body)) return 'blocked'
+  if (status === 403 && BLOCK_PAGE.test(body)) return 'blocked'
   if (status >= 500) return 'http_5xx'
   return 'http_4xx'
 }

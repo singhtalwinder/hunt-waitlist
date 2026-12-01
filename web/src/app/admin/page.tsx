@@ -8,7 +8,7 @@ import { queueDueScrapes } from './actions'
 
 export const dynamic = 'force-dynamic'
 
-const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '—')
+const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '-')
 const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
 
 export default async function AdminOverview() {
@@ -97,8 +97,8 @@ export default async function AdminOverview() {
           hint={`${okRuns} of ${totalRuns} real runs${dryRuns ? ` · ${dryRuns} dry` : ''}`}
           href="/admin/runs"
         />
-        <Stat label="Active jobs" value={jobsActive.toLocaleString()} hint="Open listings on file" />
-        <Stat label="Jobs today" value={`+${jobsNew.toLocaleString()}`} hint="Newly written in the last 24 hours" />
+        <Stat label="Active jobs" value={jobsActive.toLocaleString()} hint="Open listings on file" href="/admin/jobs" />
+        <Stat label="Jobs today" value={`+${jobsNew.toLocaleString()}`} hint="Newly written in the last 24 hours" href="/admin/jobs?new=1" />
         <Stat label="Healthy" value={health.healthy ?? 0} href="/admin/companies?health=healthy" />
         <Stat label="Degraded" value={health.degraded ?? 0} href="/admin/companies?health=degraded" />
         <Stat label="Broken" value={health.broken ?? 0} hint="Re-detection runs automatically" href="/admin/companies?health=broken" />
@@ -141,7 +141,7 @@ export default async function AdminOverview() {
                     {company.name}
                   </Link>
                 ) : (
-                  '—'
+                  '-'
                 )}
               </Td>
               <Td>{r.method}</Td>

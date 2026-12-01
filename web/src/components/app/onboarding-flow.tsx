@@ -9,6 +9,7 @@ import {
   applyCareerChange,
   applyTrack,
   AVOID,
+  candidateCurrency,
   CAREER_CHANGE,
   COMPANY_TYPES,
   COUNTRIES,
@@ -30,7 +31,8 @@ import {
 } from '@/lib/candidate/profile'
 import { countryFromName } from '@/lib/candidate/countries'
 import { ROLE_FAMILIES } from '@/lib/engine/classify'
-import { countriesFromText, regionForCountry } from '@/lib/engine/location'
+import { CURRENCIES } from '@/lib/currency'
+import { countriesFromText } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
 import { ChipGroup, OptionList } from './chips'
 import { CountryPicker } from './country-picker'
@@ -72,9 +74,6 @@ type Question =
   | (Common & { kind: 'salary'; key: 'minSalary' })
 
 const FAMILY_OPTIONS: Option[] = ROLE_FAMILIES.filter((f) => f !== 'other').map((id) => ({ id, label: ROLE_FAMILY_LABELS[id] }))
-const CURRENCIES = ['USD', 'GBP', 'EUR'].map((id) => ({ id, label: id }))
-/** Currency people in a country most likely think in; they can change it. */
-const currencyFor = (country: string | null): Preferences['salaryCurrency'] => (country === 'GB' ? 'GBP' : country && regionForCountry(country) === 'eu' ? 'EUR' : 'USD')
 
 /**
  * One per screen, in the order a recruiter would ask: where you're headed, what kind of organisation, where
@@ -476,7 +475,9 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         sponsorship: 'Skip',
         workCountries: 'Anywhere',
       } as Record<string, string>)[q.key] ?? 'Continue'
-  const currency = answers.salaryCurrency ?? currencyFor(resolved.homeCountry)
+  // Their market's currency unless they pick another. Job salaries in other currencies are converted to it.
+  const currency = candidateCurrency({ salaryCurrency: answers.salaryCurrency, homeCountry: resolved.homeCountry, workCountries: answers.workCountries }) ?? 'USD'
+  const currencyChips = [...new Set([currency, 'USD', 'GBP', 'EUR'])].map((id) => ({ id, label: id }))
 
   return (
     <>
@@ -554,7 +555,21 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               />
               <span className="text-sm text-gray-500">a year, before tax</span>
             </div>
-            <ChipGroup options={CURRENCIES} value={[currency ?? 'USD']} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] as Preferences['salaryCurrency'] }))} />
+            <ChipGroup options={currencyChips} value={[currency]} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] }))} />
+            <select
+              aria-label="Another currency"
+              className="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-600"
+              value=""
+              onChange={(e) => e.target.value && setAnswers((a) => ({ ...a, salaryCurrency: e.target.value }))}
+            >
+              <option value="">Another currency…</option>
+              {CURRENCIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-500">Jobs that list pay in another currency are converted to {currency} for you.</p>
           </div>
         ) : q.chips ? (
           <ChipGroup options={q.options} value={selected} onChange={set} max={q.max} />

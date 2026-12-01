@@ -1,4 +1,5 @@
 import { LiveProof } from '@/components/marketing/live-proof'
+import { RoleFamilies } from '@/components/marketing/role-families'
 import { getLiveOverview } from '@/lib/live/overview'
 import { HomeClient } from './home-client'
 
@@ -15,7 +16,12 @@ export default async function Home() {
   }
   return (
     <HomeClient
-      liveProof={overview ? <LiveProof overview={overview} /> : null}
+      liveProof={
+        <>
+          {overview ? <LiveProof overview={overview} /> : null}
+          <RoleFamilies />
+        </>
+      }
       liveStats={
         overview
           ? { totalRoles: overview.totalRoles, postedToday: overview.postedToday, newestAt: overview.newestAt }

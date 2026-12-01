@@ -1,0 +1,50 @@
+{
+ "data": [
+  {
+   "id": "531871",
+   "benefits": "<div><!--block-->We offer a competitive salary and a comprehensive benefits package that includes health and dental coverage, pension contributions, and generous paid time off. You will have access to professional development opportunities, including DEI-focused training programs and leadership workshops. We value work-life balance and offer flexible working arrangements to support your personal a",
+   "benefits_header": "Benefits",
+   "compensation": "Competitive",
+   "compensation_minimum": null,
+   "compensation_maximum": null,
+   "compensation_currency": null,
+   "compensation_frequency": null,
+   "compensation_visible": true,
+   "deadline_at": null,
+   "description": "<div><!--block-->We are seeking a passionate and strategic Head of Diversity, Equity, and Inclusion (DEI) to lead our UK DEI efforts. In this role, you will be responsible for developing and driving DEI initiatives that promote a diverse and inclusive workplace. You will work closely with leadership to ensure DEI goals align with business objectives, fostering an environment where all employees fe",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<div><!--block-->In this role, you will drive DEI strategies across the UK, working closely with leadership to ensure initiatives are aligned with the company\u2019s mission. You will lead the development and implementation of DEI programs, focusing on recruitment, retention, and inclusion efforts. Regularly measuring and reporting on DEI progress, you will foster an environment that promotes belonging",
+   "key_responsibilities_header": "Key Responsibilities",
+   "reporting_to": null,
+   "skills_knowledge_expertise": "<div><!--block-->We are looking for an experienced and passionate Head of Diversity, Equity, and Inclusion (DEI) to lead our DEI initiatives across the UK. In this role, you will drive the development and implementation of DEI strategies, fostering a diverse and inclusive workplace. You will work closely with leadership to ensure DEI is integrated into the company's culture and business objectives",
+   "skills_knowledge_expertise_header": "Skills, Knowledge and Experience",
+   "title": "Head of DEI - UK",
+   "url": "https://cazoo.pinpointhq.com/en/postings/c7053376-73b1-4f2b-bcea-992792f09acb",
+   "path": "/en/postings/c7053376-73b1-4f2b-bcea-992792f09acb",
+   "workplace_type": "onsite",
+   "workplace_type_text": "Onsite",
+   "job": {
+    "id": "536860",
+    "requisition_id": "0003",
+    "department": {
+     "id": "78606",
+     "name": "Product"
+    },
+    "division": {
+     "id": "17372",
+     "name": "ACME"
+    },
+    "structure_custom_group_one": null
+   },
+   "location": {
+    "id": "88967",
+    "city": null,
+    "name": "London",
+    "postal_code": null,
+    "province": null,
+    "street_address": null
+   }
+  }
+ ]
+}

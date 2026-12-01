@@ -1,6 +1,8 @@
+import { COUNTRIES } from '../candidate/countries'
 import type { Workplace } from './types'
 
-export type MarketRegion = 'us' | 'uk' | 'eu'
+/** 'other' is everywhere outside the US, UK and Europe (Canada, India, Australia, Brazil, the UAE and so on). */
+export type MarketRegion = 'us' | 'uk' | 'eu' | 'other'
 export type RemoteScope = 'us' | 'uk' | 'eu' | 'global' | 'other'
 
 /** EU member states plus the EEA and Switzerland: European employers hire across all of them. */
@@ -9,11 +11,15 @@ const EU_CODES = new Set([
   'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'NO', 'IS', 'LI', 'CH',
 ])
 
+const COUNTRY_CODES = new Set(COUNTRIES.map((c) => c.id))
+
+/** Any real country belongs to a region; only codes that aren't countries at all return null. */
 export function regionForCountry(code: string): MarketRegion | null {
   const c = code.toUpperCase()
   if (c === 'US') return 'us'
   if (c === 'GB' || c === 'UK') return 'uk'
-  return EU_CODES.has(c) ? 'eu' : null
+  if (EU_CODES.has(c)) return 'eu'
+  return COUNTRY_CODES.has(c) ? 'other' : null
 }
 
 const COUNTRY_NAMES: [RegExp, string][] = [
@@ -28,7 +34,7 @@ const COUNTRY_NAMES: [RegExp, string][] = [
   [/\bcroatia\b/i, 'HR'], [/\bestonia\b/i, 'EE'], [/\blatvia\b/i, 'LV'], [/\blithuania\b/i, 'LT'],
   [/\bslovakia\b/i, 'SK'], [/\bslovenia\b/i, 'SI'], [/\bcyprus\b/i, 'CY'], [/\bmalta\b/i, 'MT'], [/\biceland\b/i, 'IS'],
   [/\bcanada\b/i, 'CA'], [/\bindia\b/i, 'IN'], [/\bsingapore\b/i, 'SG'], [/\baustralia\b/i, 'AU'], [/\bjapan\b/i, 'JP'],
-  [/\bbrazil|brasil\b/i, 'BR'], [/\bmexico|méxico\b/i, 'MX'], [/\bisrael\b/i, 'IL'], [/\bchina\b/i, 'CN'],
+  [/\bbrazil|brasil\b/i, 'BR'], [/\b(?<!new )(mexico|méxico)\b/i, 'MX'], [/\bisrael\b/i, 'IL'], [/\bchina\b/i, 'CN'],
   [/\bphilippines\b/i, 'PH'], [/\bargentina\b/i, 'AR'], [/\bcolombia\b/i, 'CO'], [/\bsouth africa\b/i, 'ZA'],
   [/\bunited arab emirates|uae|dubai\b/i, 'AE'], [/\bturkey|türkiye\b/i, 'TR'], [/\bukraine\b/i, 'UA'],
   [/\bserbia\b/i, 'RS'], [/\bkorea\b/i, 'KR'], [/\bnew zealand\b/i, 'NZ'], [/\bhong kong\b/i, 'HK'],
@@ -67,14 +73,48 @@ const CITIES: [RegExp, string][] = [
   [/\b(ljubljana)\b/i, 'SI'],
   [/\b(bratislava)\b/i, 'SK'],
   [/\b(reykjavik)\b/i, 'IS'],
-  // Common non-market hubs, so they aren't mistaken for unknowns.
-  [/\b(toronto|vancouver|montreal|montréal|ottawa|calgary|waterloo)\b/i, 'CA'],
-  [/\b(bangalore|bengaluru|hyderabad|pune|mumbai|delhi|gurgaon|gurugram|noida|chennai)\b/i, 'IN'],
-  [/\b(sydney|melbourne|brisbane)\b/i, 'AU'],
-  [/\b(tel aviv|herzliya)\b/i, 'IL'],
-  [/\b(são paulo|sao paulo)\b/i, 'BR'],
-  [/\b(tokyo)\b/i, 'JP'],
+  // Hubs outside the US, UK and Europe, for postings that name a city and nothing else.
+  [/\b(toronto|vancouver|montreal|montréal|ottawa|calgary|edmonton|waterloo|winnipeg|halifax|mississauga)\b/i, 'CA'],
+  [/\b(bangalore|bengaluru|hyderabad|pune|mumbai|new delhi|delhi|gurgaon|gurugram|noida|chennai|kolkata|ahmedabad)\b/i, 'IN'],
+  [/\b(sydney|melbourne|brisbane|perth|canberra|adelaide)\b/i, 'AU'],
+  [/\b(auckland|wellington|christchurch)\b/i, 'NZ'],
+  [/\b(tel aviv|herzliya|jerusalem|haifa)\b/i, 'IL'],
+  [/\b(são paulo|sao paulo|rio de janeiro|belo horizonte|curitiba)\b/i, 'BR'],
+  [/\b(mexico city|ciudad de méxico|guadalajara|monterrey)\b/i, 'MX'],
+  [/\b(buenos aires)\b/i, 'AR'],
+  [/\b(bogot[aá]|medell[ií]n)\b/i, 'CO'],
+  [/\b(santiago de chile)\b/i, 'CL'],
+  [/\b(lima)\b(?=,? (peru|pe)\b)/i, 'PE'],
+  [/\b(tokyo|osaka|yokohama)\b/i, 'JP'],
+  [/\b(seoul|busan)\b/i, 'KR'],
+  [/\b(shanghai|beijing|shenzhen|guangzhou|hangzhou)\b/i, 'CN'],
+  [/\b(dubai|abu dhabi)\b/i, 'AE'],
+  [/\b(riyadh|jeddah)\b/i, 'SA'],
+  [/\b(lagos|abuja)\b/i, 'NG'],
+  [/\b(nairobi)\b/i, 'KE'],
+  [/\b(cairo)\b/i, 'EG'],
+  [/\b(cape town|johannesburg|pretoria|durban)\b/i, 'ZA'],
+  [/\b(manila|makati|cebu)\b/i, 'PH'],
+  [/\b(kuala lumpur)\b/i, 'MY'],
+  [/\b(jakarta)\b/i, 'ID'],
+  [/\b(bangkok)\b/i, 'TH'],
+  [/\b(ho chi minh|hanoi)\b/i, 'VN'],
+  [/\b(karachi|lahore|islamabad)\b/i, 'PK'],
+  [/\b(dhaka)\b/i, 'BD'],
+  [/\b(istanbul|ankara)\b/i, 'TR'],
+  [/\b(kyiv|kiev|lviv)\b/i, 'UA'],
+  [/\b(belgrade)\b/i, 'RS'],
 ]
+
+/**
+ * Every other country by its English name, so a posting from Nigeria or Vietnam is read as one. Names that are
+ * also US states, common words or parts of longer names are skipped; they are caught by the lists above instead.
+ */
+const SKIPPED_NAMES = new Set(['Georgia', 'Chad', 'Jersey', 'Guinea', 'Niger', 'Jordan', 'Turkey', 'Mexico'])
+const ALL_COUNTRY_NAMES: [RegExp, string][] = COUNTRIES.filter((c) => c.label.length > 3 && !c.label.includes(',') && !SKIPPED_NAMES.has(c.label)).map((c) => [
+  new RegExp(`\\b${c.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'),
+  c.id,
+])
 
 const US_STATES = new Set([
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
@@ -104,6 +144,7 @@ export function countriesFromText(text: string): string[] {
   const found = new Set<string>()
   for (const [re, code] of COUNTRY_NAMES) if (re.test(text)) found.add(code)
   for (const [re, code] of CITIES) if (re.test(text)) found.add(code)
+  for (const [re, code] of ALL_COUNTRY_NAMES) if (re.test(text)) found.add(code)
   if (US_STATE_NAMES.test(text)) found.add('US')
   // "Austin, TX" / "Remote - CA, US" style state codes, only after a comma or dash to avoid words like "IN".
   for (const m of text.matchAll(/[,\-–(]\s*([A-Z]{2})\b(?!\s*[a-z])/g)) {

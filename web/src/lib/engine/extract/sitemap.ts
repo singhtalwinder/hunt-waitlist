@@ -1,21 +1,9 @@
-import * as cheerio from 'cheerio'
-import { fetchHtml, httpFetch, mapLimit } from '../http'
+import { crawlSitemaps } from '../discovery/sitemaps'
+import { fetchHtml, mapLimit } from '../http'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
 import { extractJsonLdJobs } from './jsonld'
 
-const JOB_URL = /\/(jobs?|careers?|positions?|openings?|vacanc(y|ies))\/[^/]+/i
-const MAX_SITEMAPS = 5
 const MAX_JOB_PAGES = 150
-
-async function readSitemap(url: string): Promise<{ urls: string[]; children: string[] }> {
-  const res = await httpFetch(url, { allowHttpErrors: true, retries: 1, timeoutMs: 20_000 })
-  if (res.status !== 200 || !/<(urlset|sitemapindex)/i.test(res.body)) return { urls: [], children: [] }
-  const $ = cheerio.load(res.body, { xml: true })
-  return {
-    urls: $('url > loc').map((_, el) => $(el).text().trim()).get(),
-    children: $('sitemap > loc').map((_, el) => $(el).text().trim()).get(),
-  }
-}
 
 /** "/jobs/senior-backend-engineer-4821" -> "Senior Backend Engineer" */
 export function titleFromSlug(url: string): string | null {
@@ -28,27 +16,38 @@ export function titleFromSlug(url: string): string | null {
   return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
 }
 
-/** Finds job detail URLs in the site's sitemaps. */
-export async function findSitemapJobUrls(origin: string, pathHint?: string): Promise<string[]> {
-  const queue = [`${origin}/sitemap.xml`]
-  const visited = new Set<string>()
-  const jobs = new Set<string>()
-  while (queue.length && visited.size < MAX_SITEMAPS) {
-    const next = queue.shift()!
-    if (visited.has(next)) continue
-    visited.add(next)
-    const { urls, children } = await readSitemap(next)
-    for (const u of urls) {
-      if (JOB_URL.test(u) && (!pathHint || u.includes(pathHint))) jobs.add(u)
-    }
-    queue.push(...children.filter((c) => /job|career|position|sitemap/i.test(c)))
+export interface SitemapConfig {
+  /** Only keep job URLs whose path contains this, e.g. "/careers/positions". */
+  pathHint?: string
+  /** Sitemaps found at detection time (robots.txt or conventional locations). Skips rediscovery. */
+  sitemapUrls?: string[]
+}
+
+export function sitemapConfigFrom(config: Record<string, unknown>): SitemapConfig {
+  return {
+    pathHint: typeof config.pathHint === 'string' && config.pathHint ? config.pathHint : undefined,
+    sitemapUrls: Array.isArray(config.sitemapUrls) ? config.sitemapUrls.filter((u): u is string => typeof u === 'string') : undefined,
   }
-  return [...jobs]
+}
+
+function matchesHint(url: string, pathHint?: string): boolean {
+  if (!pathHint) return true
+  try {
+    return new URL(url).pathname.includes(pathHint)
+  } catch {
+    return false
+  }
+}
+
+/** Finds job detail URLs in the site's sitemaps. */
+export async function findSitemapJobUrls(origin: string, config: SitemapConfig = {}): Promise<{ urls: string[]; truncated: boolean }> {
+  const crawl = await crawlSitemaps(origin, { sitemapUrls: config.sitemapUrls })
+  return { urls: crawl.jobUrls.filter((u) => matchesHint(u, config.pathHint)), truncated: crawl.truncated }
 }
 
 /** Visits job pages found in the sitemap and reads their JobPosting JSON-LD. */
-export async function fetchSitemapJobs(origin: string, pathHint?: string): Promise<ExtractResult> {
-  const urls = await findSitemapJobUrls(origin, pathHint)
+export async function fetchSitemapJobs(origin: string, config: SitemapConfig = {}): Promise<ExtractResult> {
+  const { urls, truncated } = await findSitemapJobUrls(origin, config)
   const capped = urls.slice(0, MAX_JOB_PAGES)
   const settled = await mapLimit(capped, 4, async (url) => {
     const page = await fetchHtml(url, { retries: 1, timeoutMs: 20_000 })
@@ -65,6 +64,6 @@ export async function fetchSitemapJobs(origin: string, pathHint?: string): Promi
     jobs: jobs.length ? jobs : capped.map((url) => emptyJob({ url, title: titleFromSlug(url) })),
     snapshot: capped.join('\n'),
     snapshotType: 'html',
-    complete: urls.length <= MAX_JOB_PAGES && failures === 0,
+    complete: urls.length <= MAX_JOB_PAGES && failures === 0 && !truncated,
   }
 }

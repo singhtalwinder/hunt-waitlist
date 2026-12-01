@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
+import { currencyForCountry } from '@/lib/currency'
 import { regionForCountry } from '@/lib/engine/location'
 
-export const REGIONS = ['us', 'uk', 'eu'] as const
-export const REGION_LABELS: Record<(typeof REGIONS)[number], string> = { us: 'United States', uk: 'United Kingdom', eu: 'Europe' }
+export const REGIONS = ['us', 'uk', 'eu', 'other'] as const
+export const REGION_LABELS: Record<(typeof REGIONS)[number], string> = { us: 'United States', uk: 'United Kingdom', eu: 'Europe', other: 'Rest of world' }
 export const WORKPLACE_PREFS = ['remote', 'hybrid', 'onsite'] as const
 
 export const ROLE_FAMILY_LABELS: Record<(typeof ROLE_FAMILIES)[number], string> = {
@@ -21,6 +22,15 @@ export const ROLE_FAMILY_LABELS: Record<(typeof ROLE_FAMILIES)[number], string> 
   people: 'People & recruiting',
   finance: 'Finance',
   legal: 'Legal',
+  hardware: 'Hardware & physical engineering',
+  science: 'Science & research',
+  healthcare: 'Healthcare & clinical',
+  social_services: 'Social & community services',
+  education: 'Education & training',
+  logistics: 'Logistics, driving & warehouse',
+  skilled_trades: 'Skilled trades & maintenance',
+  retail_hospitality: 'Retail, hospitality & food',
+  media: 'Media, writing & creative',
   other: 'Other',
 }
 
@@ -142,7 +152,8 @@ export const preferencesSchema = z.object({
   seniorities: z.array(z.enum(SENIORITIES)),
   roleFamilies: z.array(z.enum(ROLE_FAMILIES)),
   minSalary: z.number().int().positive().nullable(),
-  salaryCurrency: z.enum(['USD', 'GBP', 'EUR']).nullable(),
+  /** ISO 4217 code of the currency `minSalary` is in. Job salaries in other currencies are converted to it. */
+  salaryCurrency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).nullable(),
   direction: z.enum(ids(DIRECTIONS)).nullable(),
   strictness: z.enum(ids(STRICTNESS)),
   strengths: z.array(z.enum(ids(STRENGTHS))).max(2),
@@ -183,7 +194,7 @@ export function emptyProfile(): ResumeProfile {
 
 export function defaultPreferences(profile?: ResumeProfile | null): Preferences {
   return {
-    regions: ['us', 'uk', 'eu'],
+    regions: [...REGIONS],
     workplaces: ['remote', 'hybrid', 'onsite'],
     seniorities: profile ? adjacentSeniorities(profile.seniority) : [],
     roleFamilies: profile?.roleFamilies ?? [],
@@ -268,8 +279,8 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
     merged.workCountries = (merged.relocation === 'no' || merged.relocation === 'country') && home && home !== 'OTHER' ? [home] : []
   }
   if (Array.isArray(merged.workCountries)) merged.workCountries = [...new Set(merged.workCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
-  // Markets are where we collect jobs, not a setting. They follow from the countries wanted; a country we don't cover
-  // adds none, and with none covered we still search them all (the country filter then keeps out on-site jobs elsewhere).
+  // Markets are where we collect jobs, not a setting. They follow from the countries wanted; with none picked we
+  // search them all (the country filter then keeps out on-site jobs elsewhere).
   const markets = [...new Set((merged.workCountries ?? []).map(regionForCountry).filter((r): r is (typeof REGIONS)[number] => !!r))]
   merged.regions = markets.length ? markets : [...REGIONS]
   const parsed = preferencesSchema.safeParse(merged)
@@ -293,4 +304,15 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+/**
+ * The currency to show a candidate's salaries in: the one they chose, else the one used in the country they want to
+ * work in (when it's just one), else where they live.
+ */
+export function candidateCurrency(prefs: Pick<Preferences, 'salaryCurrency' | 'homeCountry' | 'workCountries'>): string | null {
+  if (prefs.salaryCurrency) return prefs.salaryCurrency
+  const home = prefs.homeCountry && prefs.homeCountry !== 'OTHER' ? prefs.homeCountry : null
+  const country = prefs.workCountries.length === 1 ? prefs.workCountries[0] : home
+  return country ? currencyForCountry(country) : null
 }

@@ -1,20 +1,27 @@
 import * as cheerio from 'cheerio'
-import { htmlToText } from '../text'
+import { htmlToText, normalizeUrl } from '../text'
 import { describeSmartRecruiters, fetchSmartRecruiters } from '../ats/smartrecruiters'
 import { fetchAshby } from '../ats/ashby'
+import { describeBamboo, fetchBamboo } from '../ats/bamboohr'
+import { fetchBreezy } from '../ats/breezy'
 import { fetchGreenhouse } from '../ats/greenhouse'
+import { fetchIcims } from '../ats/icims'
 import { fetchLever } from '../ats/lever'
+import { describeOracle, fetchOracle, oracleConfigFrom } from '../ats/oracle'
+import { fetchPersonio } from '../ats/personio'
+import { fetchPinpoint } from '../ats/pinpoint'
 import { fetchRecruitee } from '../ats/recruitee'
+import { fetchTeamtailor } from '../ats/teamtailor'
 import { fetchWorkable } from '../ats/workable'
 import { describeWorkday, fetchWorkday, workdayConfigFrom } from '../ats/workday'
 import { renderPage } from '../browser'
 import { ScrapeError } from '../errors'
-import { fetchHtml } from '../http'
+import { fetchHtml, mapLimit } from '../http'
 import type { ExtractResult, Recipe } from '../types'
 import { extractHtmlJobs } from './html'
 import { extractJsonLdJobs } from './jsonld'
 import { extractJobsWithLlm } from './llm'
-import { fetchSitemapJobs } from './sitemap'
+import { fetchSitemapJobs, sitemapConfigFrom } from './sitemap'
 
 function requireSlug(recipe: Recipe): string {
   if (!recipe.atsSlug) throw new ScrapeError('config', `${recipe.method} recipe is missing an ATS slug`)
@@ -28,6 +35,36 @@ function requireUrl(recipe: Recipe): string {
 
 function fromPage(html: string, url: string, jobs: ExtractResult['jobs'], complete = true): ExtractResult {
   return { jobs, snapshot: html, snapshotType: 'html', complete, finalUrl: url }
+}
+
+/**
+ * Extra job-list pages found at detection time (one per team, office, or "view all" page).
+ * A page that fails to load makes the result incomplete, so a flaky page never delists jobs.
+ */
+async function fetchExtraListings(value: unknown, primaryUrl: string): Promise<{ jobs: ExtractResult['jobs']; complete: boolean }> {
+  const urls = (Array.isArray(value) ? value : [])
+    .filter((u): u is string => typeof u === 'string' && u !== primaryUrl)
+    .slice(0, 5)
+  if (!urls.length) return { jobs: [], complete: true }
+  const settled = await mapLimit(urls, 3, async (url) => {
+    const page = await fetchHtml(url, { retries: 1 })
+    const jsonLd = extractJsonLdJobs(page.body, page.url)
+    return jsonLd.length ? jsonLd : extractHtmlJobs(page.body, page.url)
+  })
+  return {
+    jobs: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),
+    complete: settled.every((s) => s.status === 'fulfilled'),
+  }
+}
+
+function dedupeByUrl(jobs: ExtractResult['jobs']): ExtractResult['jobs'] {
+  const seen = new Set<string>()
+  return jobs.filter((j) => {
+    const key = normalizeUrl(String(j.url ?? ''))
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 /** Runs the recipe's extractor. Throws ScrapeError on failure; never returns invalid shapes. */
@@ -48,6 +85,20 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
       return fetchRecruitee(requireSlug(recipe))
     case 'workday':
       return fetchWorkday(workdayConfigFrom(config, recipe.url))
+    case 'oracle':
+      return fetchOracle(oracleConfigFrom(config, recipe.url))
+    case 'icims':
+      return fetchIcims(requireSlug(recipe))
+    case 'personio':
+      return fetchPersonio(requireSlug(recipe))
+    case 'teamtailor':
+      return fetchTeamtailor(requireSlug(recipe))
+    case 'breezy':
+      return fetchBreezy(requireSlug(recipe))
+    case 'pinpoint':
+      return fetchPinpoint(requireSlug(recipe))
+    case 'bamboohr':
+      return fetchBamboo(requireSlug(recipe))
     case 'jsonld': {
       const page = await fetchHtml(requireUrl(recipe))
       return fromPage(page.body, page.url, extractJsonLdJobs(page.body, page.url))
@@ -55,11 +106,13 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
     case 'html': {
       const page = await fetchHtml(requireUrl(recipe))
       const jobs = extractJsonLdJobs(page.body, page.url)
-      return fromPage(page.body, page.url, jobs.length ? jobs : extractHtmlJobs(page.body, page.url))
+      const primary = jobs.length ? jobs : extractHtmlJobs(page.body, page.url)
+      const extra = await fetchExtraListings(config.listingUrls, page.url)
+      return fromPage(page.body, page.url, dedupeByUrl([...primary, ...extra.jobs]), extra.complete)
     }
     case 'sitemap': {
       const url = new URL(requireUrl(recipe))
-      return fetchSitemapJobs(url.origin, typeof config.pathHint === 'string' ? config.pathHint : undefined)
+      return fetchSitemapJobs(url.origin, sitemapConfigFrom(config))
     }
     case 'browser': {
       const page = await renderPage(requireUrl(recipe))
@@ -89,11 +142,20 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       return job.external_id ? { description: await describeSmartRecruiters(requireSlug(recipe), job.external_id) } : null
     case 'workday':
       return describeWorkday(workdayConfigFrom(recipe.config ?? {}, recipe.url), job.url)
+    case 'oracle':
+      return describeOracle(oracleConfigFrom(recipe.config ?? {}, recipe.url), job.url)
+    case 'bamboohr':
+      return job.external_id ? describeBamboo(requireSlug(recipe), job.external_id) : null
+    // These list jobs without descriptions, but every job page carries a JobPosting block.
+    case 'icims':
+    case 'breezy':
     case 'html':
     case 'sitemap':
     case 'browser':
     case 'llm': {
-      const page = await fetchHtml(job.url, { retries: 1 })
+      // iCIMS wraps the posting in an iframe unless asked for the framed version directly.
+      const target = recipe.method === 'icims' ? `${job.url}${job.url.includes('?') ? '&' : '?'}in_iframe=1` : job.url
+      const page = await fetchHtml(target, { retries: 1 })
       const [posting] = extractJsonLdJobs(page.body, page.url)
       if (posting?.description) return { description: String(posting.description) }
       const $ = cheerio.load(page.body)

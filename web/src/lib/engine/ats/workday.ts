@@ -5,7 +5,6 @@ import { emptyJob, type ExtractResult, type RawJob } from '../types'
 import { asArray, asRecord, str, workplaceFrom } from './shared'
 
 const PAGE = 20
-const MAX_PAGES = 60
 /** Workday blocks client IPs that page too quickly. */
 const PAGE_DELAY_MS = 400
 
@@ -67,31 +66,98 @@ export function parseWorkdayPage(cfg: WorkdayConfig, data: unknown): RawJob[] {
   })
 }
 
+type Applied = Record<string, string[]>
+
+interface FacetGroup {
+  param: string
+  values: { id: string; count: number }[]
+}
+
+/** Flattens Workday's (sometimes nested) facet tree into filterable groups. */
+export function facetGroups(facets: unknown): FacetGroup[] {
+  const groups: FacetGroup[] = []
+  const walk = (list: unknown) => {
+    for (const item of asArray(list)) {
+      const f = asRecord(item)
+      const param = str(f.facetParameter)
+      const values = asArray(f.values).map(asRecord)
+      if (values.some((v) => Array.isArray(v.values))) {
+        walk(values)
+        continue
+      }
+      if (!param) continue
+      const leaf = values
+        .map((v) => ({ id: str(v.id), count: Number(v.count ?? 0) }))
+        .filter((v): v is { id: string; count: number } => !!v.id)
+      if (leaf.length) groups.push({ param, values: leaf })
+    }
+  }
+  walk(facets)
+  return groups
+}
+
+/** Workday refuses to page past ~2000 results for one query, so big boards are split by facet. */
+const WINDOW = 2000
+const MAX_SPLIT_DEPTH = 3
+
 export async function fetchWorkday(cfg: WorkdayConfig): Promise<ExtractResult> {
   const endpoint = `https://${cfg.host}/wday/cxs/${cfg.tenant}/${cfg.site}/jobs`
-  const jobs: RawJob[] = []
   const raws: string[] = []
-  let total = Infinity
-  let page = 0
-  while (page < MAX_PAGES && page * PAGE < total) {
-    if (page > 0) await new Promise((r) => setTimeout(r, PAGE_DELAY_MS))
+  const seen = new Map<string, RawJob>()
+  let requests = 0
+
+  const request = async (applied: Applied, offset: number) => {
+    if (requests++ > 0) await new Promise((r) => setTimeout(r, PAGE_DELAY_MS))
     const { data, raw } = await fetchJson(endpoint, {
-      body: { appliedFacets: {}, limit: PAGE, offset: page * PAGE, searchText: '' },
+      body: { appliedFacets: applied, limit: PAGE, offset, searchText: '' },
     })
     raws.push(raw)
-    const body = asRecord(data)
-    if (page === 0) total = Number(body.total ?? 0)
-    const pageJobs = parseWorkdayPage(cfg, data)
-    jobs.push(...pageJobs)
-    if (pageJobs.length < PAGE) break
-    page += 1
+    return data
   }
+
+  /** Returns true when this slice (and everything beneath it) was read in full. */
+  const crawl = async (applied: Applied, depth: number): Promise<{ complete: boolean; total: number }> => {
+    let total = Infinity
+    let fetched = 0
+    let facets: unknown = null
+    for (let offset = 0; offset < total; offset += PAGE) {
+      const data = await request(applied, offset)
+      const body = asRecord(data)
+      if (offset === 0) {
+        total = Number(body.total ?? 0)
+        facets = body.facets
+      }
+      const page = parseWorkdayPage(cfg, data)
+      for (const job of page) seen.set(String(job.externalId ?? job.url ?? seen.size), job)
+      fetched += page.length
+      if (page.length < PAGE) break
+    }
+    const exhausted = fetched >= total && total < WINDOW
+    if (exhausted) return { complete: true, total }
+
+    const used = new Set(Object.keys(applied))
+    const group = facetGroups(facets)
+      .filter((g) => !used.has(g.param) && g.values.length > 1)
+      .sort((a, b) => b.values.length - a.values.length)[0]
+    if (!group || depth >= MAX_SPLIT_DEPTH) return { complete: false, total }
+
+    let complete = true
+    let covered = 0
+    for (const value of group.values) {
+      const child = await crawl({ ...applied, [group.param]: [value.id] }, depth + 1)
+      complete &&= child.complete
+      covered += child.total
+    }
+    // If the slices do not add up to the whole, some jobs sit outside every facet value.
+    return { complete: complete && covered >= total, total }
+  }
+
+  const { complete } = await crawl({}, 0)
   return {
-    jobs,
-    snapshot: raws.join('\n'),
+    jobs: [...seen.values()],
+    snapshot: raws.join('\n').slice(0, 2_000_000),
     snapshotType: 'json',
-    // Workday caps reported totals at 2000, so a full page run to the cap is never "complete".
-    complete: page < MAX_PAGES && jobs.length < 2000,
+    complete,
   }
 }
 

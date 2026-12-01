@@ -1,0 +1,56 @@
+import {
+  BrainIcon,
+  ChartIcon,
+  ClapperboardIcon,
+  CodeIcon,
+  CpuIcon,
+  DeliveryIcon,
+  DollarMinimalisticIcon,
+  FlaskIcon,
+  GraphUpIcon,
+  HandHeartIcon,
+  HeadphonesRoundIcon,
+  JusticeScaleIcon,
+  LayersIcon,
+  MegaphoneIcon,
+  PaletteIcon,
+  RestartIcon,
+  ServerMinimalisticIcon,
+  ShieldCheckIcon,
+  ShopIcon,
+  SquareAcademicCapIcon,
+  StethoscopeIcon,
+  UsersGroupRoundedIcon,
+  WrenchIcon,
+} from '@solar-icons/react/bold-duotone'
+import type { Icon } from '@solar-icons/react/lib/types'
+import type { RoleFamily } from '@/lib/engine/classify'
+
+type NamedFamily = Exclude<RoleFamily, 'other'>
+
+/** Solar Bold Duotone — Hunt black + orange as the second color. */
+export const ROLE_FAMILY_ICONS = {
+  engineering: CodeIcon,
+  data: ChartIcon,
+  ml_ai: BrainIcon,
+  infrastructure: ServerMinimalisticIcon,
+  security: ShieldCheckIcon,
+  product: LayersIcon,
+  design: PaletteIcon,
+  sales: GraphUpIcon,
+  marketing: MegaphoneIcon,
+  customer: HeadphonesRoundIcon,
+  operations: RestartIcon,
+  people: UsersGroupRoundedIcon,
+  finance: DollarMinimalisticIcon,
+  legal: JusticeScaleIcon,
+  hardware: CpuIcon,
+  science: FlaskIcon,
+  healthcare: StethoscopeIcon,
+  social_services: HandHeartIcon,
+  education: SquareAcademicCapIcon,
+  logistics: DeliveryIcon,
+  skilled_trades: WrenchIcon,
+  retail_hospitality: ShopIcon,
+  media: ClapperboardIcon,
+} satisfies Record<NamedFamily, Icon>

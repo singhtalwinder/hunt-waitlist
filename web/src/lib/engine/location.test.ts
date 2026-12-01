@@ -13,12 +13,18 @@ describe('parseLocation', () => {
     ['Remote, Europe', { remoteScope: 'eu' }],
     ['Remote', { remoteScope: 'global', inRegion: true }],
     ['Anywhere in the world', { remoteScope: 'global' }],
-    ['Bengaluru, India', { countries: ['IN'], regions: [], inRegion: false }],
-    ['Toronto, ON, Canada', { countries: ['CA'], inRegion: false }],
-    ['Remote - Canada', { remoteScope: 'other', inRegion: false }],
+    ['Bengaluru, India', { countries: ['IN'], regions: ['other'], inRegion: true }],
+    ['Toronto, ON, Canada', { countries: ['CA'], regions: ['other'], inRegion: true }],
+    ['Remote - Canada', { remoteScope: 'other', regions: ['other'], inRegion: true }],
+    ['Lagos, Nigeria', { countries: ['NG'], regions: ['other'], inRegion: true }],
+    ['Ho Chi Minh City, Vietnam', { countries: ['VN'], regions: ['other'] }],
+    ['Albuquerque, New Mexico', { countries: ['US'], regions: ['us'] }],
+    ['Mexico City', { countries: ['MX'], regions: ['other'] }],
+    ['Dubai · Hybrid', { countries: ['AE'], workplace: 'hybrid', regions: ['other'] }],
     ['New York, NY; London, UK', { regions: ['us', 'uk'] }],
     ['Amsterdam or Remote (Netherlands)', { regions: ['eu'], remoteScope: 'eu' }],
-    ['Vancouver, BC', { countries: ['CA'], inRegion: false }],
+    ['Vancouver, BC', { countries: ['CA'], inRegion: true }],
+    ['London, UK; Singapore', { countries: ['GB', 'SG'], regions: ['uk', 'other'] }],
   ]
   for (const [input, expected] of cases) {
     it(input, () => {
@@ -33,6 +39,8 @@ describe('parseLocation', () => {
 
   it('trusts ATS country codes and gives no verdict without any location', () => {
     expect(parseLocation(null, { countryCodes: ['de'] }).regions).toEqual(['eu'])
+    expect(parseLocation(null, { countryCodes: ['in'] }).regions).toEqual(['other'])
+    expect(parseLocation(null, { countryCodes: ['ZZ'] }).inRegion).toBe(false)
     expect(parseLocation(null).inRegion).toBeNull()
     expect(parseLocation('Remote', { workplace: 'remote', countryCodes: ['US'] }).remoteScope).toBe('us')
   })

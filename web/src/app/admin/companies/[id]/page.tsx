@@ -36,12 +36,13 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
     .range(from, from + JOB_PAGE_SIZE)
   if (q) jobsQuery = jobsQuery.ilike('title', `%${q}%`)
 
-  const [{ data: company }, { data: source }, { data: runs }, jobsResult, { count: openQuarantine }] = await Promise.all([
+  const [{ data: company }, { data: source }, { data: runs }, jobsResult, { count: openQuarantine }, { data: careersPages }] = await Promise.all([
     db.from('companies').select('*').eq('id', id).maybeSingle(),
     db.from('company_sources').select('*').eq('company_id', id).maybeSingle(),
     db.from('scrape_runs').select('*').eq('company_id', id).order('started_at', { ascending: false }).limit(25),
     jobsQuery,
     db.from('quarantine').select('id', { count: 'exact', head: true }).eq('company_id', id).is('resolved_at', null),
+    db.from('company_pages').select('url, kind, source, job_count, last_seen_at').eq('company_id', id).order('job_count', { ascending: false, nullsFirst: false }),
   ])
   if (!company) notFound()
 
@@ -96,6 +97,8 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
             <dd>{ago(company.last_success_at)}</dd>
             <dt className="text-slate-500">Next scrape</dt>
             <dd>{ago(company.next_scrape_at)}</dd>
+            <dt className="text-slate-500">Industry</dt>
+            <dd>{company.industry ?? '—'}</dd>
             <dt className="text-slate-500">Jobs</dt>
             <dd className="tabular-nums">{company.active_job_count.toLocaleString()} open</dd>
             <dt className="text-slate-500">Quarantined</dt>
@@ -175,6 +178,29 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
         </section>
       </div>
 
+      {!!careersPages?.length && (
+        <>
+          <h2 className="mt-8 mb-3 text-sm font-semibold text-slate-700">Careers pages found</h2>
+          <Table head={['Page', 'Kind', 'Found via', 'Jobs', 'Seen']}>
+            {careersPages.map((p) => (
+              <tr key={p.url}>
+                <Td className="max-w-md truncate">
+                  <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline">
+                    {p.url}
+                  </a>
+                </Td>
+                <Td>
+                  <Pill value={p.kind} />
+                </Td>
+                <Td className="text-slate-500">{p.source}</Td>
+                <Td className="tabular-nums">{p.job_count ?? ''}</Td>
+                <Td className="whitespace-nowrap text-slate-500">{ago(p.last_seen_at)}</Td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
+
       <h2 className="mt-8 mb-3 text-sm font-semibold text-slate-700">Recent runs</h2>
       <Table head={['When', 'Status', 'Method', 'Found', 'New', 'Updated', 'Missing', 'Quarantined', 'Took', 'Detail']} empty="Never scraped.">
         {(runs ?? []).map((r) => (
@@ -207,6 +233,9 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
         <h2 className="text-sm font-semibold text-slate-700">
           Open jobs
           <span className="ml-2 font-normal text-slate-500">{jobTotalLabel}</span>
+          <Link href={`/admin/jobs?company=${id}`} className="ml-3 font-normal text-slate-400 hover:text-slate-700">
+            All jobs →
+          </Link>
         </h2>
         <form className="flex gap-2" action={`/admin/companies/${id}`}>
           <Input name="q" defaultValue={search.q} placeholder="Search title" className="h-8 w-56" />
@@ -223,14 +252,17 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
         {(jobs ?? []).map((j) => (
           <tr key={j.id}>
             <Td>
-              <a href={j.url} target="_blank" rel="noreferrer" className="hover:underline">
+              <Link href={`/admin/jobs/${j.id}`} className="hover:underline">
                 {j.title}
+              </Link>
+              <a href={j.url} target="_blank" rel="noreferrer" className="ml-1.5 text-xs text-slate-400 hover:text-slate-700">
+                ↗
               </a>
             </Td>
             <Td className="text-slate-500">{j.location_raw}</Td>
             <Td className="whitespace-nowrap text-slate-500">{ago(j.posted_at ?? j.first_seen_at)}</Td>
             <Td>{j.seniority}</Td>
-            <Td>{j.in_region === null ? '—' : j.in_region ? 'yes' : 'no'}</Td>
+            <Td>{j.in_region === null ? '-' : j.in_region ? 'yes' : 'no'}</Td>
             <Td>
               <Pill value={j.status} />
             </Td>

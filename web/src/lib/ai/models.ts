@@ -5,7 +5,11 @@ export const EMBEDDING_DIMENSIONS = 768
 
 /** Cheap model for extraction, normalisation and resume parsing. */
 export function fastModel() {
-  return google(process.env.AI_MODEL_FAST ?? 'gemini-3.5-flash-lite')
+  return google(fastModelId())
+}
+
+export function fastModelId(): string {
+  return process.env.AI_MODEL_FAST ?? 'gemini-3.5-flash-lite'
 }
 
 /** Stronger model for match judgements and explanations. */

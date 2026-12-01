@@ -8,12 +8,17 @@
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
  *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones where the site has one
  *   npm run ops -- cities              (re)compute the normalized `cities` of every non-closed job from its location text
+ *   npm run ops -- industries [limit]  classify active companies that have no industry yet (from their job titles)
+ *   npm run ops -- families            re-run role_family from title for every active job (picks up new families)
+ *   npm run ops -- regions             re-derive countries/regions/in_region for every job marked out of region (run after widening the markets)
  */
 import { closeBrowser } from '../src/lib/engine/browser'
+import { roleFamilyFromTitle } from '../src/lib/engine/classify'
 import { mapLimit } from '../src/lib/engine/http'
+import { classifyIndustry } from '../src/lib/engine/industry'
 import { scrapeCompany } from '../src/lib/engine/scrape'
 import { needsBrowser } from '../src/lib/engine/types'
-import { embedPending, enrichPending } from '../src/lib/engine/enrich'
+import { deriveFields, embedPending, enrichPending } from '../src/lib/engine/enrich'
 import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
 import { selectAll, chunk } from '../src/lib/db/paginate'
@@ -29,7 +34,7 @@ if (command === 'enrich') {
   const started = Date.now()
   for (;;) {
     const stats = await enrichPending(db, batch)
-    const embedded = await embedPending(db, batch)
+    const embedded = await embedPending(db, batch, { onError: console.warn })
     console.log(`enriched ${stats.enriched} · described ${stats.described} · failed ${stats.failed} · embedded ${embedded}`)
     if (stats.enriched + stats.failed === 0 && embedded === 0) break
     if (maxMs && Date.now() - started >= maxMs) {
@@ -101,7 +106,101 @@ if (command === 'enrich') {
     if (error) throw error
   }
   console.log(`checked ${jobs.length} jobs: added ${toInsert.length} city links, removed ${stale.length}`)
+} else if (command === 'industries') {
+  const limit = arg ? Number(arg) : 2000
+  const { data: companies, error } = await db
+    .from('companies')
+    .select('id, name, domain')
+    .eq('status', 'active')
+    .is('industry', null)
+    .order('active_job_count', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  let labeled = 0
+  let skipped = 0
+  await mapLimit(companies ?? [], 8, async (c) => {
+    const { data: jobs } = await db.from('jobs').select('title, department').eq('company_id', c.id).eq('status', 'active').limit(80)
+    const titles = (jobs ?? []).map((j) => j.title)
+    const departments = (jobs ?? []).flatMap((j) => (j.department ? [j.department] : []))
+    const industry = await classifyIndustry({ name: c.name, domain: c.domain, titles, departments }, { useLlm: titles.length < 5 })
+    if (!industry) {
+      skipped += 1
+      return
+    }
+    const { error: updateError } = await db.from('companies').update({ industry }).eq('id', c.id)
+    if (updateError) throw updateError
+    labeled += 1
+  })
+  console.log(`labeled ${labeled} companies · skipped ${skipped} (no clear signal) · of ${companies?.length ?? 0} missing an industry`)
+} else if (command === 'families') {
+  const jobs = await selectAll<{ id: string; title: string; role_family: string | null }>((from, to) =>
+    db.from('jobs').select('id, title, role_family').eq('status', 'active').order('id').range(from, to),
+  )
+  let changed = 0
+  for (const part of chunk(jobs, 500)) {
+    const updates = part.flatMap((j) => {
+      const family = roleFamilyFromTitle(j.title)
+      return family !== j.role_family ? [{ id: j.id, role_family: family }] : []
+    })
+    await mapLimit(updates, 10, async (u) => {
+      const { error: updateError } = await db.from('jobs').update({ role_family: u.role_family }).eq('id', u.id)
+      if (updateError) throw updateError
+      changed += 1
+    })
+  }
+  console.log(`checked ${jobs.length} active jobs · updated role_family on ${changed}`)
+} else if (command === 'regions') {
+  // Jobs set aside as out of region when only the US, UK and EU counted. Re-reading their locations with the current
+  // rules brings the rest of the world in; embedding then follows from `enrich` (matchable jobs with no vector).
+  // Pages by primary key and filters here: there is no index on in_region = false, so asking the database to find
+  // them times out on a busy instance. Each call retries, since this runs alongside scrapes.
+  const retry = async <T,>(what: string, fn: () => PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> => {
+    for (let attempt = 1; ; attempt += 1) {
+      const { data, error } = await fn()
+      if (!error) return data as T
+      if (attempt >= 6) throw new Error(`${what}: ${error.message}`)
+      console.warn(`${what} failed (${error.message}); retry ${attempt}`)
+      await new Promise((r) => setTimeout(r, 5000 * attempt))
+    }
+  }
+  const companies: { id: string; region: string }[] = []
+  for (let from = 0; ; from += 1000) {
+    const page = await retry('companies', () => db.from('companies').select('id, region').order('id').range(from, from + 999))
+    companies.push(...page)
+    if (page.length < 1000) break
+  }
+  const regionByCompany = new Map(companies.map((c) => [c.id, c.region]))
+  console.log(`loaded ${companies.length} companies`)
+  let last = '00000000-0000-0000-0000-000000000000'
+  let scanned = 0
+  let checked = 0
+  let moved = 0
+  for (;;) {
+    const page = await retry('jobs', () =>
+      db
+        .from('jobs')
+        .select('id, company_id, url, external_id, title, location_raw, countries, workplace, employment_type, in_region, status')
+        .gt('id', last)
+        .order('id')
+        .limit(300),
+    )
+    if (!page.length) break
+    last = page[page.length - 1].id
+    scanned += page.length
+    const outside = page.filter((j) => j.in_region === false && j.status !== 'closed')
+    await mapLimit(outside, 10, async (j) => {
+      const f = deriveFields({ ...j, description: null, salary_min: null, salary_max: null, salary_currency: null, countries: j.countries ?? [] }, regionByCompany.get(j.company_id) ?? null)
+      checked += 1
+      if (!f.in_region) return
+      await retry('update', () =>
+        db.from('jobs').update({ countries: f.countries, regions: f.regions, workplace: f.workplace, remote_scope: f.remote_scope, in_region: true }).eq('id', j.id).select('id'),
+      )
+      moved += 1
+    })
+    console.log(`scanned ${scanned} · out of region ${checked} · now in region ${moved}`)
+  }
+  console.log(`done: ${moved} of ${checked} out-of-region jobs are now in region`)
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions')
   process.exit(1)
 }

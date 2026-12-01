@@ -1,4 +1,5 @@
-import type { AtsMethod } from '../types'
+import type { AtsMethod, Recipe } from '../types'
+import { parseOracleUrl } from './oracle'
 import { parseWorkdayUrl } from './workday'
 
 export interface AtsFingerprint {
@@ -23,9 +24,26 @@ const PATTERNS: { method: AtsMethod; re: RegExp; config?: (m: RegExpMatchArray) 
   { method: 'workable', re: /https?:\/\/([a-z0-9-]+)\.workable\.com/i },
   { method: 'smartrecruiters', re: /https?:\/\/(?:careers|jobs)\.smartrecruiters\.com\/([a-z0-9_-]+)/i },
   { method: 'recruitee', re: /https?:\/\/([a-z0-9-]+)\.recruitee\.com/i },
+  { method: 'icims', re: /https?:\/\/([a-z0-9-]+)\.icims\.com/i },
+  { method: 'personio', re: /https?:\/\/([a-z0-9-]+)\.jobs\.personio\.(?:de|com)/i },
+  { method: 'teamtailor', re: /https?:\/\/([a-z0-9-]+)\.teamtailor\.com/i },
+  { method: 'breezy', re: /https?:\/\/([a-z0-9-]+)\.breezy\.hr/i },
+  { method: 'pinpoint', re: /https?:\/\/([a-z0-9-]+)\.pinpointhq\.com/i },
+  { method: 'bamboohr', re: /https?:\/\/([a-z0-9-]+)\.bamboohr\.com/i },
 ]
 
+/** Vendor subdomains that are the vendor's own site, assets or tooling, never a customer's board. */
+const VENDOR_SUBDOMAINS: Partial<Record<AtsMethod, Set<string>>> = {
+  icims: new Set(['www', 'cdn01', 'cdn02', 'cdn03', 'images', 'content', 'login', 'app', 'status', 'community', 'help', 'static', 'attachments', 'api']),
+  teamtailor: new Set(['www', 'app', 'api', 'support', 'docs', 'career', 'status']),
+  breezy: new Set(['www', 'app', 'api', 'support', 'status']),
+  pinpoint: new Set(['www', 'app', 'api', 'support', 'status', 'help']),
+  bamboohr: new Set(['www', 'app', 'api', 'documentation', 'status', 'support', 'help', 'marketplace']),
+  personio: new Set(['www', 'app', 'api']),
+}
+
 const WORKDAY_RE = /https?:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[^\s"'<>]+/gi
+const ORACLE_RE = /https?:\/\/[a-z0-9.-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/[a-zA-Z-]+\/sites\/[A-Za-z0-9_]+/gi
 
 /** Finds every ATS reference in a blob of HTML or a URL list. Most specific match first. */
 export function findAtsFingerprints(text: string): AtsFingerprint[] {
@@ -36,6 +54,7 @@ export function findAtsFingerprints(text: string): AtsFingerprint[] {
       const slug = decodeURIComponent(m[1] ?? '').replace(/[.]$/, '')
       if (!slug || IGNORED_SLUGS.has(slug.toLowerCase()) || slug.toLowerCase() === 'www') continue
       if (method === 'workable' && ['apply', 'www', 'resources', 'help'].includes(slug.toLowerCase())) continue
+      if (VENDOR_SUBDOMAINS[method]?.has(slug.toLowerCase())) continue
       const key = `${method}:${slug.toLowerCase()}`
       if (!found.has(key)) found.set(key, { method, slug, url: m[0], config: config?.(m) })
     }
@@ -48,5 +67,18 @@ export function findAtsFingerprints(text: string): AtsFingerprint[] {
       found.set(key, { method: 'workday', slug: cfg.tenant, url: m[0], config: { ...cfg } })
     }
   }
+  for (const m of text.matchAll(ORACLE_RE)) {
+    const cfg = parseOracleUrl(m[0])
+    if (!cfg) continue
+    const key = `oracle:${cfg.host}/${cfg.site}`
+    if (!found.has(key)) found.set(key, { method: 'oracle', slug: cfg.site, url: m[0], config: { ...cfg } })
+  }
   return [...found.values()]
+}
+
+/** The recipe that scrapes the board a fingerprint points at. */
+export function recipeFromFingerprint(fp: AtsFingerprint): Recipe {
+  return fp.method === 'workday' || fp.method === 'oracle'
+    ? { method: fp.method, atsSlug: fp.slug, url: fp.url, config: fp.config ?? {} }
+    : { method: fp.method, atsSlug: fp.slug, config: fp.config ?? {} }
 }

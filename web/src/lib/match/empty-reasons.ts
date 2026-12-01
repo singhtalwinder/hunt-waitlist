@@ -15,13 +15,13 @@ export interface EmptyReason {
  */
 export function emptyReasons(prefs: Pick<Preferences, 'workplaces' | 'workCountries'>): EmptyReason[] {
   const reasons: EmptyReason[] = []
-  // Jobs only come from the markets we cover, so a country outside them has no on-site or hybrid jobs yet.
+  // Every real country is covered; this only catches codes that aren't countries.
   const uncovered = prefs.workCountries.filter((c) => !regionForCountry(c))
   if (prefs.workCountries.length && uncovered.length === prefs.workCountries.length) {
     const names = uncovered.map((c) => countryLabel(c) ?? c)
     reasons.push({
       problem: `No jobs in ${names.length > 2 ? 'those countries' : names.join(' or ')} yet`,
-      fix: 'Add a country we cover, like the US, UK or a European one.',
+      fix: 'Pick a country from the list, or leave it empty to search everywhere.',
     })
   }
   if (!prefs.workplaces.includes('remote')) {

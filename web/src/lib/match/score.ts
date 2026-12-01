@@ -1,3 +1,4 @@
+import { convertAmount, type Rates } from '@/lib/currency'
 import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { Seniority } from '@/lib/engine/classify'
 import { regionForCountry } from '@/lib/engine/location'
@@ -55,7 +56,7 @@ export function inWantedCountries(job: Pick<MatchableJob, 'workplace' | 'countri
 }
 
 /** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
-export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolean {
+export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?: Rates): boolean {
   if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
   // Titles only say "manager" for people managers (never "Product Manager"), so this is safe to filter on.
   if (prefs.track === 'ic' && isManagementLevel(job.seniority)) return false
@@ -68,8 +69,10 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences): boolea
     if (!prefs.employmentTypes.includes(type as never)) return false
   }
   if (prefs.avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
-  if (prefs.minSalary && job.salary_currency === prefs.salaryCurrency) {
-    const top = job.salary_max ?? job.salary_min
+  if (prefs.minSalary && prefs.salaryCurrency && job.salary_currency) {
+    // Compare in their currency; a job in a currency we have no rate for is left alone.
+    const listed = job.salary_max ?? job.salary_min
+    const top = listed ? convertAmount(listed, job.salary_currency, prefs.salaryCurrency, rates) : null
     if (top && top < prefs.minSalary * 0.9) return false
   }
   return true

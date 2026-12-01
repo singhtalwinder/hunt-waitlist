@@ -18,6 +18,7 @@ const SYNCED_ENV = [
   'TWEET_RESEND_API_KEY',
   'SENTRY_DSN',
   'DRY_RUN',
+  'WORKDAY_PROXY_URL',
 ]
 
 export default defineConfig({

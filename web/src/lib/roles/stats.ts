@@ -1,4 +1,5 @@
 import 'server-only'
+import { convertAmount, getRates } from '@/lib/currency'
 import { selectAll } from '@/lib/db/paginate'
 import { POPULAR_DOMAINS, logoFor } from '@/lib/live/brands'
 import type { RoleFamily } from '@/lib/engine/classify'
@@ -155,6 +156,7 @@ export async function computeStats(family: RoleFamily | null, loc: Location | nu
   )
   if (!rows.length) return null
 
+  const rates = await getRates()
   const now = Date.now()
   const perCompany = new Map<string, number>()
   const skillCounts = new Map<string, number>()
@@ -176,8 +178,11 @@ export async function computeStats(family: RoleFamily | null, loc: Location | nu
     for (const s of r.skills) skillCounts.set(s, (skillCounts.get(s) ?? 0) + 1)
     if (r.countries[0]) countries.push(r.countries[0])
     if (r.seniority) seniorities.push(r.seniority)
-    if (r.salary_currency === 'USD' && r.salary_min && r.salary_max && r.salary_min >= 20_000 && r.salary_max <= 1_500_000) {
-      usd.push({ min: r.salary_min, max: r.salary_max })
+    // Pay in any currency counts, converted to USD so the median means something across countries.
+    if (r.salary_currency && r.salary_min && r.salary_max) {
+      const min = convertAmount(r.salary_min, r.salary_currency, 'USD', rates)
+      const max = convertAmount(r.salary_max, r.salary_currency, 'USD', rates)
+      if (min && max && min >= 20_000 && max <= 1_500_000) usd.push({ min: Math.round(min), max: Math.round(max) })
     }
   }
 

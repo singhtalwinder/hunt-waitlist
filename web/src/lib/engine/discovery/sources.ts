@@ -1,0 +1,349 @@
+/**
+ * Places to find companies we don't track yet. Every adapter returns plain candidates; nothing
+ * here touches the database, and nothing is trusted until `evaluateCandidate` proves a job source.
+ */
+import * as cheerio from 'cheerio'
+import { findAtsFingerprints, recipeFromFingerprint } from '../ats/fingerprint'
+import type { WorkdayConfig } from '../ats/workday'
+import { NOISE_DOMAINS } from '../extract/html'
+import { fetchJson, httpFetch, mapLimit } from '../http'
+import { industryFromLabel, type Industry } from '../industry'
+import { parseLocation, type MarketRegion } from '../location'
+import { cleanText, rootDomain } from '../text'
+import type { Recipe } from '../types'
+import { industrySeeds } from './industry-seeds'
+import { listingScore } from './urls'
+
+export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata'
+export type CandidateRegion = MarketRegion | 'unknown'
+
+export interface SourceCandidate {
+  /** Known when the source says what the company does; otherwise classified during evaluation. */
+  industry?: Industry
+  name: string
+  /** Known when the source links the company's own site; otherwise resolved from the name. */
+  domain: string | null
+  website?: string
+  careersUrl?: string
+  /** An ATS board the source already points at; proven during evaluation. */
+  hint?: Recipe
+  region: CandidateRegion
+  from: CandidateSource
+}
+
+/** One key per ATS board, so the same board is never added twice under different names. */
+export function boardKey(recipe: Pick<Recipe, 'method' | 'atsSlug' | 'config'>): string {
+  if (recipe.method === 'workday' || recipe.method === 'oracle') {
+    const c = recipe.config as unknown as WorkdayConfig
+    return `${recipe.method}:${c.host}/${c.site}`.toLowerCase()
+  }
+  return `${recipe.method}:${recipe.atsSlug}`.toLowerCase()
+}
+
+export function recipeFromUrl(url: string): Recipe | null {
+  const [fp] = findAtsFingerprints(url)
+  return fp ? recipeFromFingerprint(fp) : null
+}
+
+const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** Exact-name lookup only: prefix matches pick unrelated companies ("Indeed Flex" -> ineedamortgage.net). */
+export async function resolveDomain(name: string): Promise<string | null> {
+  try {
+    const { data } = await fetchJson<{ name: string; domain: string }[]>(
+      `https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(name)}`,
+      { retries: 1, timeoutMs: 10_000 },
+    )
+    const match = data.find((d) => normalizeName(d.name) === normalizeName(name))
+    return match?.domain ? rootDomain(match.domain) : null
+  } catch {
+    return null
+  }
+}
+
+/** Where a YC company says it is based (its `regions` list). The first match wins, so the US, UK and Europe come before the rest. */
+export function ycRegion(regions: string[] | null | undefined): MarketRegion | null {
+  const text = (regions ?? []).join('|')
+  if (/United Kingdom/.test(text)) return 'uk'
+  if (/Europe/.test(text)) return 'eu'
+  if (/United States/.test(text)) return 'us'
+  return /Canada|Asia|Africa|Latin America|South America|Oceania|Middle East|Australia|New Zealand|Israel|India|Singapore|Brazil|Mexico/.test(text) ? 'other' : null
+}
+
+function marketRegion(text: string): CandidateRegion {
+  const [region] = parseLocation(text).regions
+  return region ?? 'unknown'
+}
+
+// ---------------------------------------------------------------------------
+// Hacker News "Who is hiring?"
+// ---------------------------------------------------------------------------
+
+const HN_EXTRA_NOISE = /(^|\.)(ycombinator|wellfound|angel|lnkd|goo\.gl|docs\.google|notion|airtable|forms\.gle|archive|substack|twitch|bsky|mastodon|linktr)\./i
+
+/**
+ * Parses one top-level "Who is hiring?" comment. The convention is a header line
+ * "Company | Role | Location | REMOTE | link" followed by free text.
+ */
+export function parseHnPost(html: string): SourceCandidate | null {
+  const header = html.split(/<p>/i)[0]
+  const headerText = cleanText(cheerio.load(`<div>${header}</div>`)('div').text(), 400) ?? ''
+  const parts = headerText.split('|').map((p) => p.trim())
+  if (parts.length < 3) return null
+
+  const name = cleanText(parts[0].replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/\bis hiring\b.*$/i, ''), 60)
+  if (!name || name.length < 2 || /^https?:/i.test(name) || name.split(/\s+/).length > 6) return null
+
+  const hrefs = (fragment: string) => {
+    const $ = cheerio.load(`<div>${fragment}</div>`)
+    return $('a[href]').map((_, el) => $(el).attr('href') ?? '').get()
+  }
+  const headerLinks = hrefs(header)
+  const bodyLinks = hrefs(html)
+
+  const region = marketRegion(parts.slice(1).join(' '))
+  const base = { name, region, from: 'hn_hiring' as const }
+
+  const own = (url: string) => {
+    if (!/^https?:\/\//i.test(url)) return false
+    const d = rootDomain(url)
+    return !!d && !NOISE_DOMAINS.test(d) && !HN_EXTRA_NOISE.test(`${d}.`) && /\.[a-z]{2,}$/i.test(d) && !findAtsFingerprints(url).length
+  }
+  // A link in the header is the company's own; a link buried in the body must at least resemble the name.
+  const nameKey = normalizeName(name)
+  const site =
+    headerLinks.find(own) ??
+    bodyLinks.find((u) => {
+      if (!own(u)) return false
+      const label = normalizeName((rootDomain(u) ?? '').split('.')[0])
+      return label.length >= 3 && (nameKey.includes(label) || label.includes(nameKey))
+    })
+  if (site) {
+    const domain = rootDomain(site)!
+    // Posts often deep-link one role with tracking params. Keep only a link to the list of jobs; discovery finds the rest.
+    const careers = listingScore(site) > 0 ? site.replace(/[?#].*$/, '') : undefined
+    return { ...base, domain, website: `https://${domain}`, careersUrl: careers }
+  }
+
+  const ats = [...headerLinks, ...bodyLinks].map(recipeFromUrl).find((r): r is Recipe => !!r)
+  return ats ? { ...base, domain: null, hint: ats } : null
+}
+
+interface HnItem {
+  children?: { text?: string | null; children?: unknown[] }[]
+}
+
+/** Companies from the most recent "Ask HN: Who is hiring?" threads. */
+export async function fetchHnHiring(threads = 3): Promise<SourceCandidate[]> {
+  const { data: search } = await fetchJson<{ hits: { objectID: string; title: string }[] }>(
+    'https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=12',
+    { retries: 1 },
+  )
+  const ids = search.hits.filter((h) => /who is hiring/i.test(h.title)).slice(0, threads).map((h) => h.objectID)
+  const out = new Map<string, SourceCandidate>()
+  const settled = await mapLimit(ids, 2, async (id) => (await fetchJson<HnItem>(`https://hn.algolia.com/api/v1/items/${id}`, { retries: 1, timeoutMs: 60_000 })).data)
+  for (const s of settled) {
+    if (s.status !== 'fulfilled') continue
+    for (const comment of s.value.children ?? []) {
+      const candidate = comment.text ? parseHnPost(comment.text) : null
+      if (!candidate) continue
+      const key = candidate.domain ?? (candidate.hint ? boardKey(candidate.hint) : normalizeName(candidate.name))
+      if (!out.has(key)) out.set(key, candidate)
+    }
+  }
+  return [...out.values()]
+}
+
+// ---------------------------------------------------------------------------
+// Simplify job listings (new grad + internships): every listing links its ATS
+// ---------------------------------------------------------------------------
+
+export interface SimplifyListing {
+  company_name?: string
+  url?: string
+  active?: boolean
+  is_visible?: boolean
+  locations?: string[]
+}
+
+/** One candidate per ATS board with an active listing anywhere. Boards already tracked are skipped. */
+export function simplifyCandidates(listings: SimplifyListing[], knownBoards: ReadonlySet<string>): SourceCandidate[] {
+  const out = new Map<string, SourceCandidate>()
+  for (const l of listings) {
+    if (!l.company_name || !l.url || l.active === false || l.is_visible === false) continue
+    const recipe = recipeFromUrl(l.url)
+    if (!recipe) continue
+    const key = boardKey(recipe)
+    if (knownBoards.has(key) || out.has(key)) continue
+    const region = marketRegion((l.locations ?? []).join('; '))
+    if (region === 'unknown') continue
+    out.set(key, { name: l.company_name, domain: null, hint: recipe, region, from: 'simplify' })
+  }
+  return [...out.values()]
+}
+
+const SIMPLIFY_FEEDS = [
+  'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
+  'https://raw.githubusercontent.com/SimplifyJobs/Summer2026-Internships/dev/.github/scripts/listings.json',
+]
+
+export async function fetchSimplify(knownBoards: ReadonlySet<string>): Promise<SourceCandidate[]> {
+  const listings: SimplifyListing[] = []
+  for (const url of SIMPLIFY_FEEDS) {
+    try {
+      listings.push(...(await fetchJson<SimplifyListing[]>(url, { retries: 1, timeoutMs: 60_000 })).data)
+    } catch {
+      // One feed being renamed or down should not lose the other.
+    }
+  }
+  return simplifyCandidates(listings, knownBoards)
+}
+
+// ---------------------------------------------------------------------------
+// Remote In Tech: a community directory that lists each company's careers page
+// ---------------------------------------------------------------------------
+
+export function parseRemoteInTech(markdown: string): SourceCandidate | null {
+  const front = markdown.match(/^---\n([\s\S]*?)\n---/)?.[1]
+  if (!front) return null
+  const field = (key: string) => front.match(new RegExp(`^${key}:\\s*"?([^"\\n]+?)"?\\s*$`, 'm'))?.[1]?.trim() ?? null
+  const name = field('title')
+  const website = field('website')
+  const domain = website ? rootDomain(website) : null
+  if (!name || !domain) return null
+  const careers = field('careers_url')
+  return { name, domain, website: `https://${domain}`, careersUrl: careers && /^https?:\/\//.test(careers) ? careers : undefined, region: 'unknown', from: 'remote_in_tech' }
+}
+
+export async function fetchRemoteInTech(): Promise<SourceCandidate[]> {
+  const { data: tree } = await fetchJson<{ tree: { path: string }[] }>(
+    'https://api.github.com/repos/remoteintech/remote-jobs/git/trees/main?recursive=1',
+    { retries: 1, timeoutMs: 30_000, headers: { Accept: 'application/vnd.github+json' } },
+  )
+  const files = tree.tree.map((t) => t.path).filter((p) => /^src\/companies\/[^/]+\.md$/.test(p))
+  const settled = await mapLimit(files, 8, async (path) => {
+    const res = await httpFetch(`https://raw.githubusercontent.com/remoteintech/remote-jobs/main/${path}`, { retries: 1, timeoutMs: 15_000 })
+    return parseRemoteInTech(res.body)
+  })
+  return settled.flatMap((s) => (s.status === 'fulfilled' && s.value ? [s.value] : []))
+}
+
+// ---------------------------------------------------------------------------
+// Curated employers outside software
+// ---------------------------------------------------------------------------
+
+/** Major banks, hospitals, retailers, manufacturers, universities and so on, tagged by industry. */
+export function fetchIndustrySeeds(): SourceCandidate[] {
+  return industrySeeds().flatMap((s) => {
+    const domain = rootDomain(s.domain)
+    return domain ? [{ name: s.name, domain, website: `https://${s.domain}`, region: s.region, industry: s.industry, from: 'industry_seeds' as const }] : []
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Wikidata: large employers in every industry, with their own website
+// ---------------------------------------------------------------------------
+
+/**
+ * Wikidata country ids, in groups small enough that one query finishes before the public endpoint's timeout and
+ * stays under its row limit (the biggest single-country groups are on their own). The rest of the world is split by
+ * area; between them they cover about 100 countries, and employers elsewhere arrive through the other sources.
+ */
+const WIKIDATA_GROUPS: { region: MarketRegion; name: string; countries: string[] }[] = [
+  { region: 'us', name: 'US', countries: ['Q30'] },
+  { region: 'uk', name: 'UK', countries: ['Q145'] },
+  // DE FR NL ES IT SE DK FI NO IE BE AT CH PL PT CZ GR HU RO LU
+  { region: 'eu', name: 'Europe', countries: ['Q183', 'Q142', 'Q55', 'Q29', 'Q38', 'Q34', 'Q35', 'Q33', 'Q20', 'Q27', 'Q31', 'Q40', 'Q39', 'Q36', 'Q45', 'Q213', 'Q41', 'Q28', 'Q218', 'Q32'] },
+  // CA MX BR AR CO CL PE UY CR PA DO EC GT VE BO PY JM TT
+  { region: 'other', name: 'Americas', countries: ['Q16', 'Q96', 'Q155', 'Q414', 'Q739', 'Q298', 'Q419', 'Q77', 'Q800', 'Q804', 'Q786', 'Q736', 'Q774', 'Q717', 'Q750', 'Q733', 'Q766', 'Q754'] },
+  // JP KR TW HK AU NZ
+  { region: 'other', name: 'East Asia and Oceania', countries: ['Q17', 'Q884', 'Q865', 'Q8646', 'Q408', 'Q664'] },
+  { region: 'other', name: 'China', countries: ['Q148'] },
+  { region: 'other', name: 'India', countries: ['Q668'] },
+  // SG PH MY ID TH VN PK BD LK NP KH MM MN BN
+  { region: 'other', name: 'South and Southeast Asia', countries: ['Q334', 'Q928', 'Q833', 'Q252', 'Q869', 'Q881', 'Q843', 'Q902', 'Q854', 'Q837', 'Q424', 'Q836', 'Q711', 'Q921'] },
+  // AE IL SA TR QA KW BH OM JO IQ LB EG MA TN DZ
+  { region: 'other', name: 'Middle East and North Africa', countries: ['Q878', 'Q801', 'Q851', 'Q43', 'Q846', 'Q817', 'Q398', 'Q842', 'Q810', 'Q796', 'Q822', 'Q79', 'Q1028', 'Q948', 'Q262'] },
+  // ZA NG KE GH ET TZ UG RW SN CI CM ZM BW NA MU AO MZ ZW
+  { region: 'other', name: 'Sub-Saharan Africa', countries: ['Q258', 'Q1033', 'Q114', 'Q117', 'Q115', 'Q924', 'Q1036', 'Q1037', 'Q1041', 'Q1008', 'Q1009', 'Q953', 'Q963', 'Q1030', 'Q1027', 'Q916', 'Q1029', 'Q954'] },
+  // UA RS GE AM KZ BA MK AL MD AZ UZ
+  { region: 'other', name: 'Eastern Europe and Central Asia', countries: ['Q212', 'Q403', 'Q230', 'Q399', 'Q232', 'Q225', 'Q221', 'Q222', 'Q217', 'Q227', 'Q265'] },
+]
+
+/** Employee-count bands keep each query small enough for the public endpoint, which times out on wide ones. */
+const WIKIDATA_BANDS: [number, number | null][] = [
+  [50_000, null],
+  [20_000, 50_000],
+  [10_000, 20_000],
+  [5_000, 10_000],
+  [2_500, 5_000],
+  [1_000, 2_500],
+]
+
+export function wikidataQuery(countries: string[], min: number, max: number | null, limit = 3000): string {
+  return `SELECT ?name ?website ?industryLabel WHERE {
+  ?item wdt:P1128 ?employees . FILTER(?employees >= ${min}${max ? ` && ?employees < ${max}` : ''})
+  VALUES ?country { ${countries.map((c) => `wd:${c}`).join(' ')} }
+  ?item wdt:P17 ?country .
+  ?item wdt:P856 ?website .
+  ?item rdfs:label ?name . FILTER(lang(?name) = "en")
+  FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
+  OPTIONAL { ?item wdt:P452 ?industry . ?industry rdfs:label ?industryLabel . FILTER(lang(?industryLabel) = "en") }
+} LIMIT ${limit}`
+}
+
+interface WikidataRow {
+  name?: { value: string }
+  website?: { value: string }
+  industryLabel?: { value: string }
+}
+
+/** One candidate per website; a company listed under several industries keeps all of them for classification. */
+export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion): SourceCandidate[] {
+  const byDomain = new Map<string, { name: string; labels: string[] }>()
+  for (const row of rows) {
+    const name = cleanText(row.name?.value, 80)
+    const domain = row.website?.value ? rootDomain(row.website.value) : null
+    if (!name || !domain || NOISE_DOMAINS.test(domain)) continue
+    const entry = byDomain.get(domain) ?? { name, labels: [] }
+    if (row.industryLabel?.value) entry.labels.push(row.industryLabel.value)
+    byDomain.set(domain, entry)
+  }
+  return [...byDomain].map(([domain, { name, labels }]) => ({
+    name,
+    domain,
+    website: `https://${domain}`,
+    region,
+    industry: industryFromLabel(labels.join(' ; ')) ?? undefined,
+    from: 'wikidata' as const,
+  }))
+}
+
+/**
+ * Large employers (1,000+ people) in the US, UK, Europe and the rest of the world. Every industry is represented, which is the
+ * point: the other sources lean heavily towards software. Bands that time out are skipped; the
+ * source only fails when nothing at all came back.
+ */
+export async function fetchWikidata(log: (message: string) => void = () => undefined): Promise<SourceCandidate[]> {
+  const jobs = WIKIDATA_GROUPS.flatMap((group) => WIKIDATA_BANDS.map(([min, max]) => ({ ...group, min, max })))
+  const out = new Map<string, SourceCandidate>()
+  let failed = 0
+  // The public endpoint asks for low concurrency.
+  const settled = await mapLimit(jobs, 2, async ({ region, countries, min, max }) => {
+    const { data } = await fetchJson<{ results: { bindings: WikidataRow[] } }>(
+      `https://query.wikidata.org/sparql?query=${encodeURIComponent(wikidataQuery(countries, min, max))}`,
+      { retries: 1, timeoutMs: 90_000, headers: { Accept: 'application/sparql-results+json' } },
+    )
+    return wikidataCandidates(data.results.bindings, region)
+  })
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') {
+      for (const c of s.value) if (!out.has(c.domain!)) out.set(c.domain!, c)
+    } else {
+      failed += 1
+      log(`wikidata ${jobs[i].name} ${jobs[i].min}+: ${String(s.reason).slice(0, 100)}`)
+    }
+  })
+  if (!out.size && failed) throw new Error(`Wikidata returned nothing (${failed} queries failed)`)
+  return [...out.values()]
+}

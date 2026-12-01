@@ -5,7 +5,6 @@ import { asArray, asRecord, joinNonEmpty, str, uniqueCodes } from './shared'
 
 const API = 'https://api.smartrecruiters.com/v1/companies'
 const PAGE = 100
-const MAX_PAGES = 30
 
 export function parseSmartRecruitersPage(slug: string, data: unknown): RawJob[] {
   return asArray(asRecord(data).content).map((item) => {
@@ -31,7 +30,7 @@ export async function fetchSmartRecruiters(slug: string): Promise<ExtractResult>
   const raws: string[] = []
   let total = Infinity
   let page = 0
-  while (page < MAX_PAGES && page * PAGE < total) {
+  while (page * PAGE < total) {
     const { data, raw } = await fetchJson(
       `${API}/${encodeURIComponent(slug)}/postings?limit=${PAGE}&offset=${page * PAGE}`,
     )
@@ -47,7 +46,7 @@ export async function fetchSmartRecruiters(slug: string): Promise<ExtractResult>
     jobs,
     snapshot: raws.join('\n'),
     snapshotType: 'json',
-    complete: jobs.length >= total || page < MAX_PAGES,
+    complete: true,
   }
 }
 

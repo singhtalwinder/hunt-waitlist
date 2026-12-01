@@ -38,7 +38,7 @@ export function deriveFields(job: JobForEnrich, companyRegion: string | null): U
   let inRegion = loc.inRegion
   // No location at all: assume the company's home market rather than dropping the job.
   if (inRegion === null) {
-    const home = companyRegion && ['us', 'uk', 'eu'].includes(companyRegion) ? (companyRegion as MarketRegion) : null
+    const home = companyRegion && ['us', 'uk', 'eu', 'other'].includes(companyRegion) ? (companyRegion as MarketRegion) : null
     regions = home ? [home] : []
     inRegion = !!home
   }
@@ -156,8 +156,36 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
   return stats
 }
 
-/** Embeds enriched, matchable jobs that don't have a vector yet. */
-export async function embedPending(db: ServiceClient, limit = 1000): Promise<number> {
+type JobToEmbed = { id: string; title: string; description: string | null; location_raw: string | null; skills: string[]; seniority: string | null; role_family: string | null; companies: unknown }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Embeds one batch. Transient failures (rate limits, timeouts) retry with backoff; a batch that keeps
+ * failing is split so a single bad row can't block the others, and a row that still fails is skipped.
+ */
+async function embedBatch(db: ServiceClient, batch: JobToEmbed[], onError?: (message: string) => void): Promise<number> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const vectors = await embedTexts(batch.map((j) => embeddingText(j, (j.companies as { name: string } | null)?.name ?? '')))
+      let embedded = 0
+      await mapLimit(batch, 10, async (job, i) => {
+        const { error } = await db.from('jobs').update({ embedding: toPgVector(vectors[i]) }).eq('id', job.id)
+        if (!error) embedded += 1
+      })
+      return embedded
+    } catch (err) {
+      if (attempt < 2) await sleep(2000 * 3 ** attempt)
+      else onError?.(`embed batch of ${batch.length} failed: ${String((err as Error).message ?? err).slice(0, 200)}`)
+    }
+  }
+  if (batch.length === 1) return 0
+  const mid = Math.ceil(batch.length / 2)
+  return (await embedBatch(db, batch.slice(0, mid), onError)) + (await embedBatch(db, batch.slice(mid), onError))
+}
+
+/** Embeds enriched, matchable jobs that don't have a vector yet. Never throws on a provider failure. */
+export async function embedPending(db: ServiceClient, limit = 1000, options: { concurrency?: number; onError?: (message: string) => void } = {}): Promise<number> {
   if (!aiConfigured()) return 0
   const { data, error } = await db
     .from('jobs')
@@ -169,13 +197,6 @@ export async function embedPending(db: ServiceClient, limit = 1000): Promise<num
     .order('first_seen_at', { ascending: false })
     .limit(limit)
   if (error) throw error
-  let embedded = 0
-  for (const batch of chunk(data ?? [], EMBED_BATCH)) {
-    const vectors = await embedTexts(batch.map((j) => embeddingText(j, (j.companies as { name: string } | null)?.name ?? '')))
-    await mapLimit(batch, 10, async (job, i) => {
-      const { error: updateError } = await db.from('jobs').update({ embedding: toPgVector(vectors[i]) }).eq('id', job.id)
-      if (!updateError) embedded += 1
-    })
-  }
-  return embedded
+  const results = await mapLimit(chunk((data ?? []) as JobToEmbed[], EMBED_BATCH), options.concurrency ?? 3, (batch) => embedBatch(db, batch, options.onError))
+  return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0)
 }

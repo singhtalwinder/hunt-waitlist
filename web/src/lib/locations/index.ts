@@ -1,3 +1,4 @@
+import { COUNTRIES as ISO_COUNTRIES } from '../candidate/countries'
 import { CITIES, CITY_BY_SLUG } from './cities'
 
 /** Where a page is scoped: one city, one country, or remote roles anywhere. */
@@ -12,7 +13,7 @@ export interface Location {
   country?: string
 }
 
-const COUNTRIES: { code: string; slug: string; name: string; the?: boolean }[] = [
+const FEATURED_COUNTRIES: { code: string; slug: string; name: string; the?: boolean }[] = [
   { code: 'US', slug: 'united-states', name: 'United States', the: true },
   { code: 'GB', slug: 'united-kingdom', name: 'United Kingdom', the: true },
   { code: 'CA', slug: 'canada', name: 'Canada' },
@@ -39,6 +40,24 @@ const COUNTRIES: { code: string; slug: string; name: string; the?: boolean }[] =
   { code: 'MX', slug: 'mexico', name: 'Mexico' },
   { code: 'IL', slug: 'israel', name: 'Israel' },
   { code: 'AE', slug: 'united-arab-emirates', name: 'United Arab Emirates', the: true },
+]
+
+/** Names that read "in the ...". */
+const TAKES_THE = /^(united|.*republic|.*islands|philippines|bahamas|gambia|maldives|seychelles|comoros|netherlands|congo|vatican)/i
+
+/**
+ * Every other country gets a page too. A page only exists once it has enough open roles (see counts.ts), so
+ * listing them all costs nothing and a country appears as soon as its jobs do.
+ */
+const COUNTRIES = [
+  ...FEATURED_COUNTRIES,
+  ...ISO_COUNTRIES.filter((c) => !c.label.includes(',') && !FEATURED_COUNTRIES.some((f) => f.code === c.id)).map((c) => ({
+    code: c.id,
+    slug: c.label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    name: c.label,
+    the: TAKES_THE.test(c.label),
+    // City-states (Singapore, Monaco) are already a city page.
+  })).filter((c) => !CITY_BY_SLUG.has(c.slug)),
 ]
 
 export const REMOTE: Location = { kind: 'remote', slug: 'remote', name: 'Remote', phrase: 'remote' }

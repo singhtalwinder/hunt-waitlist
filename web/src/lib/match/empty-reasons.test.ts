@@ -9,18 +9,21 @@ describe('emptyReasons', () => {
     expect(emptyReasons({ ...base, workCountries: ['US', 'GB'] })).toEqual([])
   })
 
-  it('flags wanting to work only where we have no jobs', () => {
-    const reasons = emptyReasons({ ...base, workCountries: ['HK'] })
-    expect(reasons).toHaveLength(1)
-    expect(reasons[0].problem).toContain('Hong Kong')
+  it('treats countries outside the US, UK and Europe as covered', () => {
+    expect(emptyReasons({ ...base, workCountries: ['HK', 'IN'] })).toEqual([])
   })
 
-  it('does not flag a list that includes a country we cover', () => {
-    expect(emptyReasons({ ...base, workCountries: ['HK', 'GB'] })).toEqual([])
+  it('flags a country code that is not a country', () => {
+    const reasons = emptyReasons({ ...base, workCountries: ['ZZ'] })
+    expect(reasons).toHaveLength(1)
+  })
+
+  it('does not flag a list that includes a real country', () => {
+    expect(emptyReasons({ ...base, workCountries: ['ZZ', 'GB'] })).toEqual([])
   })
 
   it('flags remote being off', () => {
-    const reasons = emptyReasons({ ...base, workplaces: ['onsite'], workCountries: ['HK'] })
+    const reasons = emptyReasons({ ...base, workplaces: ['onsite'], workCountries: ['ZZ'] })
     expect(reasons).toHaveLength(2)
     expect(reasons[1].problem).toMatch(/remote/i)
   })

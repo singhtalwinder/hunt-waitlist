@@ -1,3 +1,5 @@
+import { convertAmount, FALLBACK_RATES } from '../currency'
+
 export const SENIORITIES = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal', 'manager', 'director', 'executive'] as const
 export type Seniority = (typeof SENIORITIES)[number]
 
@@ -23,6 +25,10 @@ export function seniorityFromTitle(title: string): Seniority | null {
   return null
 }
 
+/**
+ * Every kind of job we match, not just software. The first seven are the technical families; the
+ * rest cover the departments and industries that make up most of the labour market.
+ */
 export const ROLE_FAMILIES = [
   'engineering',
   'data',
@@ -38,27 +44,53 @@ export const ROLE_FAMILIES = [
   'people',
   'finance',
   'legal',
+  'hardware',
+  'science',
+  'healthcare',
+  'social_services',
+  'education',
+  'logistics',
+  'skilled_trades',
+  'retail_hospitality',
+  'media',
   'other',
 ] as const
 export type RoleFamily = (typeof ROLE_FAMILIES)[number]
 
+/**
+ * First match wins, so order matters. The domain families (hardware through media) sit before
+ * "engineering" so a "Mechanical Engineer" or "Nurse Practitioner" isn't read as software, but each
+ * pattern avoids words that also appear in software titles ("driver", "server", "retail", "host").
+ */
 const FAMILY_RULES: [RegExp, RoleFamily][] = [
   [/\b(security|appsec|infosec|penetration|soc analyst|threat|detection and response|offensive)\b/i, 'security'],
   [/\b(machine learning|ml|ai|artificial intelligence|deep learning|llm|nlp|computer vision|research scientist|applied scientist|ml ops|mlops)\b/i, 'ml_ai'],
-  [/\b(data (engineer|scientist|analyst|architect|platform)|analytics|business intelligence|bi (developer|analyst)|statistician|quantitative|data science)\b/i, 'data'],
-  [/\b(devops|sre|site reliability|infrastructure|platform engineer|cloud engineer|systems engineer|network engineer|kubernetes|reliability)\b/i, 'infrastructure'],
+  [/\b(data (engineer|scientist|analyst|architect|platform)|analytics|business intelligence|bi (developer|analyst)|statistician|quantitative|data science|database administrator|dba)\b/i, 'data'],
+  [/\b(devops|sre|site reliability|infrastructure|platform engineer|cloud engineer|systems engineer|network engineer|kubernetes|reliability|sysadmin|systems? administrator|it (support|technician|administrator|specialist|analyst)|help ?desk|service desk|desktop support)\b/i, 'infrastructure'],
   [/\b(solutions? (engineer|architect|consultant)|sales engineer|pre-?sales|forward deployed)\b/i, 'sales'],
-  [/\b(support engineer|technical support|customer (success|support|experience)|client services|implementation (manager|specialist|consultant))\b/i, 'customer'],
+  [/\b(support engineer|technical support|customer (success|support|experience|service)|call cent(er|re)|contact cent(er|re)|client services|implementation (manager|specialist|consultant))\b/i, 'customer'],
   // Before engineering: "Product Manager, Mobile" and "Program Manager, Backend" are product roles.
   [/\b(product manager|product owner|product lead|head of product|product management|technical program manager|program manager|tpm)\b/i, 'product'],
+  [
+    /\b(mechanical|electrical|electronics?|civil|structural|chemical|process|manufacturing|industrial|hvac|aerospace|automotive|materials|biomedical|mechatronics?|optical|propulsion|nuclear|thermal|geotechnical|petroleum|environmental|controls?|facilities|power|avionics|field service)\s+(design\s+|systems\s+|quality\s+)?(engineer(ing)?|designer|drafter|technologist|architect)\b|\b(hardware|asic|vlsi|pcb|analog|rf)\b/i,
+    'hardware',
+  ],
+  [/\b(scientist|research (associate|assistant|fellow|technician)|laborator(y|ies)|lab (technician|analyst|manager|assistant)|chemist|biologist|microbiolog\w*|geneticist|clinical (research|trials?)|bioinformatic\w*|biostatistic\w*|regulatory affairs|r&d|physicist|postdoc\w*|toxicolog\w*|pharmacolog\w*|geolog\w*|geoscien\w*|meteorolog\w*)\b/i, 'science'],
+  [/\b(social worker|case ?(worker|manager)|counsel(l)?or|youth worker|community (health )?(worker|organi[sz]er|outreach)|support worker|care worker|probation|child(ren)?('s)? services|family (support|services)|housing (officer|advisor|specialist))\b/i, 'social_services'],
+  [/\b(nurse|nursing|rn|lpn|cna|physician|doctor|surgeon|clinician|clinical (nurse|specialist|coordinator|care|supervisor)|therapist|pharmacist|pharmacy|dentist|dental|hygienist|medical (assistant|technologist|director|coder|biller|receptionist|laboratory)|phlebotomist|radiolog\w*|sonographer|paramedic|emt|caregiver|care assistant|health ?care (assistant|aide|worker)|patient (care|access|services)|physician assistant|psychiatr\w*|psycholog\w*|optometrist|veterinar\w*|vet tech|surgical tech\w*|respiratory|hospice|midwife|dietitian|nutritionist|anesthes\w*|oncolog\w*|cardiolog\w*)\b/i, 'healthcare'],
+  [/\b(teacher|teaching|instructor|professor|lecturer|tutor|educator|faculty|school|curriculum|academic|adjunct|paraprofessional|early years|nursery|childcare|librarian|admissions|registrar|student (services|success|affairs|advis\w*)|instructional design\w*)\b/i, 'education'],
+  [/\b(truck|delivery|bus|van|forklift|cdl|courier|route|tanker|coach|taxi|ambulance|linehaul|regional|owner[- ]operator)\s+drivers?\b|^drivers?\b(?!\s+(assist|develop|software|engineer))|\bchauffeur\b|\b(warehouse|forklift|picker|packer|order selector|material handler|dispatcher|fleet (manager|coordinator|technician)|freight|shipping|receiving|loader|courier|last mile|stocker|distribution (associate|center))\b/i, 'logistics'],
+  [/\b(technician|mechanic|electrician|plumber|welder|machinist|assembler|assembly|fitter|millwright|carpenter|painter|mason|bricklayer|roofer|cnc|machine operator|production (worker|associate|lead|supervisor|operator)|maintenance|installer|lineman|boilermaker|pipefitter|tradesperson|foreman|superintendent|estimator|plant (operator|manager)|groundskeeper|janitor|custodian|cleaner|handyman|laborer|labourer|inspector|diesel|sheet metal|tool and die|press operator|glazier|surveyor|upholster\w*|tailor|butcher)\b/i, 'skilled_trades'],
+  [/\b(cashier|barista|bartender|waiter|waitress|food server|restaurant server|hostess|restaurant host|busser|dishwasher|line cook|cook|chef|sous chef|kitchen|restaurant|store (manager|associate|clerk|team|leader|supervisor|operations)|retail (associate|sales|assistant|advisor|consultant|manager|supervisor|banker|specialist|team)|sales associate|sales assistant|shop assistant|stock (associate|clerk|room)|merchandis\w*|shift (lead|supervisor|manager)|team member|crew member|front desk|guest (service|experience|relations)|concierge|hotel|housekeep\w*|room attendant|bellhop|valet|lifeguard|fitness (instructor|trainer)|personal trainer|stylist|esthetician|cosmetolog\w*|barber|baker|pastry|food (service|runner|prep)|catering|flight attendant|gate agent|ticket agent|cabin crew|tour guide|casino dealer|checkout|grocery|deli)\b/i, 'retail_hospitality'],
+  [/\b(journalist|reporter|editor|editorial|producer|videographer|photographer|film|cinematograph\w*|screenwriter|writer|broadcast\w*|presenter|podcast|audio engineer|sound (engineer|designer)|animator|illustrator|motion (designer|graphics)|art director|creative director|publisher|curator|translator|interpreter|vfx|game (designer|artist|writer)|narrative designer)\b/i, 'media'],
   [/\b(software|engineer|engineering manager|developer|programmer|frontend|front-end|backend|back-end|full[- ]?stack|mobile|ios|android|qa|test automation|sdet|firmware|embedded)\b/i, 'engineering'],
   [/\b(product designer|ux|ui|user experience|user interface|visual designer|interaction designer|design(er)?|researcher, ux|brand designer)\b/i, 'design'],
-  [/\b(account executive|sales|business development|bdr|sdr|account manager|partnerships)\b/i, 'sales'],
+  [/\b(account executive|sales|business development|bdr|sdr|account manager|partnerships|realtor|real estate agent|leasing (agent|consultant)|insurance agent)\b/i, 'sales'],
   [/\b(marketing|growth|seo|content|brand|communications|pr|social media|demand generation|copywriter)\b/i, 'marketing'],
-  [/\b(recruit(er|ing)|talent|people|hr|human resources|people partner)\b/i, 'people'],
-  [/\b(finance|accountant|accounting|controller|fp&a|treasury|tax|payroll|audit)\b/i, 'finance'],
+  [/\b(recruit(er|ing)|talent|people|hr|human resources|people partner|learning (and|&) development|l&d|training (manager|specialist|coordinator))\b/i, 'people'],
+  [/\b(financ\w*|accountant|accounting|controller|fp&a|treasury|tax|payroll|audit|banker|underwriter|actuar\w*|loan|lending|mortgage|claims|investment|portfolio|broker|teller|credit (analyst|manager|officer)|collections|bookkeeper|billing|accounts (payable|receivable)|wealth|trader)\b/i, 'finance'],
   [/\b(legal|counsel|attorney|lawyer|paralegal|compliance)\b/i, 'legal'],
-  [/\b(operations|ops|logistics|supply chain|procurement|office manager|executive assistant|chief of staff|strategy)\b/i, 'operations'],
+  [/\b(operations|ops|logistics|supply chain|procurement|office manager|executive assistant|chief of staff|strategy|administrat\w*|receptionist|clerk|data entry|personal assistant|secretary|coordinator|property manager|facilities)\b/i, 'operations'],
 ]
 
 export function roleFamilyFromTitle(title: string): RoleFamily {
@@ -106,11 +138,20 @@ export interface Salary {
   currency: string
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = { $: 'USD', '£': 'GBP', '€': 'EUR' }
-const AMOUNT = String.raw`(\d{1,3}(?:[,.\s]\d{3})+|\d+(?:\.\d+)?)\s*(k|K)?`
+/** Symbols that name their currency outright. A bare "$" is taken as USD; "¥" is skipped since it could be yen or yuan. */
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  $: 'USD', '£': 'GBP', '€': 'EUR', '₹': 'INR', '₩': 'KRW', '₪': 'ILS', '₱': 'PHP', '₦': 'NGN', '₫': 'VND', '₺': 'TRY', '₴': 'UAH', zł: 'PLN',
+  A$: 'AUD', C$: 'CAD', S$: 'SGD', NZ$: 'NZD', HK$: 'HKD', R$: 'BRL', MX$: 'MXN', US$: 'USD',
+}
+const CODES = Object.keys(FALLBACK_RATES).join('|')
+const SYMBOLS = Object.keys(CURRENCY_SYMBOLS)
+  .sort((a, b) => b.length - a.length)
+  .map((sym) => sym.replace(/\$/g, '\\$'))
+  .join('|')
+const NUMBER = String.raw`\d{1,3}(?:[,.\s]\d{3})+|\d+(?:\.\d+)?`
+// Codes and symbols are case-sensitive: "all 50-60" or "try 20-30" are not currencies.
 const SALARY_RE = new RegExp(
-  String.raw`(?:(USD|GBP|EUR|CHF|CAD)\s*|([$£€])\s?)${AMOUNT}\s*(?:-|–|—|to)\s*(?:(?:USD|GBP|EUR|CHF|CAD)\s*|[$£€]\s?)?${AMOUNT}(?:\s*(USD|GBP|EUR|CHF|CAD))?`,
-  'i',
+  String.raw`(?<![A-Za-z])(?:(?<code>${CODES})\s*|(?<sym>${SYMBOLS})\s?)(?<a>${NUMBER})\s*(?<ak>[kK])?\s*(?:-|–|—|[tT][oO])\s*(?:(?:${CODES})\s*|(?:${SYMBOLS})\s?)?(?<b>${NUMBER})\s*(?<bk>[kK])?`,
 )
 
 function toAmount(raw: string, k: string | undefined): number {
@@ -128,12 +169,17 @@ export function extractSalary(text: string | null): Salary | null {
   if (!m) return null
   const context = text.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + m[0].length + 40)
   if (/per hour|\/hr|\/hour|hourly|an hour/i.test(context)) return null
-  const currency = (m[1] ?? m[8] ?? CURRENCY_SYMBOLS[m[2] ?? ''] ?? '').toUpperCase()
+  const g = m.groups!
+  const currency = g.code ?? CURRENCY_SYMBOLS[g.sym ?? ''] ?? ''
   if (!currency) return null
-  let min = toAmount(m[3], m[4])
-  let max = toAmount(m[5], m[6] ?? m[4])
-  if (m[6] && !m[4] && min < 1000) min *= 1000
+  let min = toAmount(g.a, g.ak)
+  let max = toAmount(g.b, g.bk ?? g.ak)
+  if (g.bk && !g.ak && min < 1000) min *= 1000
   if (min > max) [min, max] = [max, min]
-  if (min < 10_000 || max > 2_000_000 || max > min * 4) return null
+  if (max > min * 4) return null
+  // Plausible yearly pay, judged in dollars so rupees and yen aren't held to dollar-sized numbers.
+  const usdMin = convertAmount(min, currency, 'USD')
+  const usdMax = convertAmount(max, currency, 'USD')
+  if (!usdMin || !usdMax || usdMin < 10_000 || usdMax > 2_000_000) return null
   return { min, max, currency }
 }

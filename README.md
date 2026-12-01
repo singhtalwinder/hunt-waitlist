@@ -1,12 +1,12 @@
 # Hunt
 
-Real tech jobs early, straight from company career pages, matched to candidates on actual fit. Live at [hunt.careers](https://hunt.careers).
+Real jobs early, straight from company career pages, matched to candidates on actual fit — every department and industry, not just software. Live at [hunt.careers](https://hunt.careers).
 
 Everything is one Next.js app in [`web/`](web): the marketing site, the candidate app (`/app`), the admin area (`/admin`), and the background job engine (`web/src/trigger`, run on Trigger.dev).
 
 ## How it works
 
-1. **Companies.** About 2,000 US/UK/EU tech companies, each with a *recipe*: how to fetch its jobs (an ATS API such as Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or Workday; or JSON-LD, sitemap, HTML, headless browser, or LLM extraction).
+1. **Companies.** Thousands of employers worldwide (most in the US, UK and Europe) across every industry, each with a *recipe*: how to fetch its jobs (an ATS API such as Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Workday, Oracle Recruiting, iCIMS, Personio, Teamtailor, Breezy, Pinpoint or BambooHR; or JSON-LD, sitemap, HTML, headless browser, or LLM extraction).
 2. **Scraping.** `scrape-due` runs every 15 minutes, leases companies whose next scrape is due, and fans them out in batches. ATS companies scrape every 12–24 hours on small machines; browser and LLM recipes run on a separate low-concurrency queue.
 3. **Robustness.** One broken site never breaks a run:
    - every failure is classified (network, 4xx, 5xx, blocked, empty, invalid, config) and recorded as data, not thrown;
@@ -15,9 +15,12 @@ Everything is one Next.js app in [`web/`](web): the marketing site, the candidat
    - an empty result, a drop of more than half, or a partial list never delists jobs;
    - jobs need two missed scrapes plus a verification check before they close;
    - each company carries a health state (healthy → degraded → broken → paused) with exponential backoff, and a broken recipe triggers automatic re-detection.
-4. **Enrichment.** `enrich-jobs` parses location into countries/regions/remote scope, classifies seniority, role family and skills, fills missing descriptions, and embeds each job.
-5. **Matching.** `match-candidate` applies hard filters, shortlists by vector similarity, then has an LLM rank and explain each fit (strong / stretch). Candidates see matches in `/app/matches` and get a weekly email digest.
-6. **Discovery.** `discover-companies` follows outbound links and ATS references from known companies. It auto-approves only when the evidence is on the company's own site; everything else waits in `/admin/discovery`.
+4. **Enrichment.** `enrich-jobs` parses location into countries/regions (`us`, `uk`, `eu`, or `other` for everywhere else)/remote scope, classifies seniority, role family and skills, fills missing descriptions, and embeds each job.
+5. **Matching.** `match-candidate` applies hard filters (including a salary floor: job pay in any currency is converted to the candidate's, with live rates from open.er-api.com and a built-in fallback table; see `web/src/lib/currency.ts`), shortlists by vector similarity, then has an LLM rank and explain each fit (strong / stretch). Candidates see matches in `/app/matches` and get a weekly email digest.
+6. **Discovery.** Three stages, each handing its findings to the next:
+   - **Find companies.** `discover-companies` follows outbound links from known sites (preferring non-software industries so the mix doesn't drift); `discover-sources` (daily) pulls curated non-software employers, Wikidata's large-employer set, Hacker News "Who is hiring?", Simplify's job listings and the Remote In Tech directory; `discover-yc` adds new YC companies. New domains land as candidates, carrying any ATS board, careers URL or industry the source knew about.
+   - **Find their careers pages.** `evaluate-candidates` (every 3 hours) and `detect-source` look for each site's careers landing page, job-list pages and careers subdomain, then read `robots.txt` and the sitemaps (including `.gz` and sitemap indexes) for more careers pages and the section that holds job-detail pages. Under-represented industries are evaluated first.
+   - **Hand off to scraping.** What was found is saved with the recipe: sitemap locations and job path for `sitemap` recipes, extra list pages for `html` recipes, `careers_url` and `industry` on the company, and every page found in `company_pages` (shown on the admin company page). Evaluation auto-approves any verified own-site job source with openings in market — tech share is a label only.
 7. **Location pages.** `/jobs/[role]/[location]` ("software engineer jobs in New York") and `/jobs/in/[location]` (every role in a place) cover cities, countries and remote. A page exists only when it has enough open roles (20 for role + place, 25 for a place; see `web/src/lib/locations/counts.ts`), otherwise it is a 404 and stays out of the sitemap. Titles and descriptions carry rounded counts ("240+ open"). Pages render on first visit and then refresh every six hours. Cities live in a side table (`job_cities`), not on `jobs`, because updating that table's vector-indexed rows is very slow.
 8. **Alerts.** Failures go to Sentry; `health-check` emails immediately when a large share of scrapes or a whole method fails, and `health-digest` sends a daily summary.
 
@@ -39,13 +42,18 @@ Useful scripts (all run from `web/`):
 | `npm test` | Unit tests (extractors against real fixtures, delist guard, health, location, matching) |
 | `npm run typecheck` / `npm run lint` | Static checks, also run in CI |
 | `npm run replay -- stripe.com` | Dry-run one company's stored recipe; add `--write` to apply it |
-| `npm run replay -- --detect acme.com` | Run source detection for a domain |
+| `npm run replay -- --detect acme.com` | Run source detection for a domain; prints each step and the careers pages found |
 | `npm run replay -- --recipe greenhouse:stripe` | Run any recipe without touching the database |
 | `npm run dry-run` | Dry-run every active company and report the success rate by method |
 | `npm run seed` | Gather, validate and insert the initial company list (resumable) |
 | `npm run ops -- enrich` / `npm run ops -- match <email>` / `npm run ops -- scrape` | Run enrichment, matching, or a real (non-dry-run) scrape by hand |
+| `npm run ops -- industries` / `npm run ops -- families` | Backfill company industries; reclassify job role families after taxonomy changes |
+| `npm run ops -- regions` | Re-read the location of every job marked out of region and bring in the ones that now count (run after widening the markets; then `npm run ops -- enrich` embeds them). |
 | `npm run ops -- cities` | Recompute which cities each job belongs to (`job_cities`) from its location text. Idempotent; run after editing `web/src/lib/locations/cities.ts`. New jobs get cities during enrichment. |
+| `npm run discover -- pipeline` | Local, resumable discover → evaluate → scrape → enrich → embed (also `sources`, `boards` (every company on Greenhouse/Lever/Ashby/Workable, from Common Crawl), `links`, `evaluate`, `scrape`, `enrich`, `report`; see `scripts/discover.mts` for flags) |
 | `npm run db:types` | Regenerate `src/lib/db/database.types.ts` |
+
+**Bulk embedding backfills.** Each embedding write has to update the HNSW index on `jobs.embedding`, and those inserts serialize: tens of thousands of writes take hours and hit statement timeouts. For a large backlog, drop the index first, run `npm run discover -- enrich`, then rebuild it once with `set statement_timeout = 0; set max_parallel_maintenance_workers = 0; set maintenance_work_mem = '64MB'; create index jobs_embedding_idx on public.jobs using hnsw (embedding extensions.vector_cosine_ops);` (the parallel build runs out of shared memory on the small instance). Drop-and-backfill took 142 s for about 6k jobs, versus roughly 5 jobs/s with the index in place. Apply SQL with `supabase db query --linked`, not `db push` (migration history isn't tracked).
 
 ## Database
 

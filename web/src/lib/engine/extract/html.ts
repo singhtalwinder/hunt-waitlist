@@ -67,8 +67,11 @@ export function extractLinks(html: string, pageUrl: string): { url: string; text
   return out
 }
 
-const NOISE_DOMAINS =
-  /(^|\.)(google|facebook|twitter|x|linkedin|instagram|youtube|github|medium|apple|microsoft|amazon|cloudflare|wordpress|wix|squarespace|shopify|hubspot|intercom|zendesk|stripe\.network|gstatic|googleapis|doubleclick|vimeo|tiktok|reddit|glassdoor|indeed|crunchbase|wikipedia|t\.co|bit\.ly|greenhouse|lever|ashbyhq|workable|smartrecruiters|recruitee|myworkdayjobs|notion|typeform|calendly|gravatar|w3|schema|mozilla|adobe|figma|slack|discord|zoom|apps\.apple|play\.google)\.[a-z.]+$/i
+export const NOISE_DOMAINS =
+  /(^|\.)(google|facebook|twitter|x|linkedin|instagram|youtube|github|medium|apple|microsoft|amazon|cloudflare|wordpress|wix|squarespace|shopify|hubspot|intercom|zendesk|stripe\.network|gstatic|googleapis|doubleclick|vimeo|tiktok|reddit|glassdoor|indeed|crunchbase|wikipedia|t\.co|bit\.ly|greenhouse|lever|ashbyhq|workable|smartrecruiters|recruitee|myworkdayjobs|oraclecloud|icims|personio|teamtailor|breezy\.hr|pinpointhq|bamboohr|notion|typeform|calendly|gravatar|w3|schema|mozilla|adobe|figma|slack|discord|zoom|apps\.apple|play\.google|businesswire|prnewswire|globenewswire|nytimes|wsj|cnn|cnbc|bloomberg|foxnews|foxbusiness|forbes|techcrunch|reuters|barrons|theverge|arstechnica|venturebeat|zdnet|g2|capterra|gartner|forrester|trustpilot|trustradius|builtin|arxiv|chatgpt|perplexity|grok|goo|hsforms|whatsapp|on24|docusign|mailchimp|eventbrite)\.[a-z.]+$/i
+
+/** Free hosting and link-shortener domains: the site is someone's project, not a company's own domain. */
+export const HOSTING_DOMAINS = /^(webflow\.io|lovable\.app|vercel\.app|netlify\.app|herokuapp\.com|github\.io|pages\.dev|workers\.dev|onrender\.com|fly\.dev|framer\.website|framer\.app|carrd\.co|bubbleapps\.io|wixsite\.com|myshopify\.com|wkf\.ms|linktr\.ee|notion\.site|bit\.ly|lnkd\.in|ow\.ly|tinyurl\.com)$/i
 
 /** External company domains linked from a page, for network expansion. */
 export function extractOutboundDomains(html: string, pageUrl: string): { domain: string; url: string }[] {
@@ -76,7 +79,7 @@ export function extractOutboundDomains(html: string, pageUrl: string): { domain:
   const found = new Map<string, string>()
   for (const { url } of extractLinks(html, pageUrl)) {
     const domain = rootDomain(url)
-    if (!domain || domain === own || NOISE_DOMAINS.test(domain)) continue
+    if (!domain || domain === own || NOISE_DOMAINS.test(domain) || HOSTING_DOMAINS.test(domain)) continue
     if (!/\.[a-z]{2,}$/i.test(domain)) continue
     if (!found.has(domain)) found.set(domain, url)
   }

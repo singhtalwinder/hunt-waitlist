@@ -231,7 +231,12 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
 
   const outcome: Outcome =
     status === 'error'
-      ? { kind: 'error', errorClass: failure?.errorClass ?? 'unknown' }
+      ? {
+          kind: 'error',
+          errorClass: failure?.errorClass ?? 'unknown',
+          retryAfterMs: failure?.retryAfterMs,
+          hostWide: isAtsMethod(method),
+        }
       : status === 'suspect_empty' || status === 'sanity_drop'
         ? { kind: 'soft', reason: status }
         : { kind: 'ok' }
@@ -269,7 +274,8 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
   }
   if (!dryRun) must(await db.from('companies').update(companyUpdate).eq('id', companyId))
 
-  if (source && !dryRun) {
+  const hostBlocked = outcome.kind === 'error' && outcome.errorClass === 'blocked' && !!outcome.hostWide
+  if (source && !dryRun && !hostBlocked) {
     await db
       .from('company_sources')
       .update(ok ? { last_success_at: now.toISOString(), failures: 0 } : { failures: source.failures + 1 })

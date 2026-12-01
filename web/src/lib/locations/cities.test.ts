@@ -81,7 +81,8 @@ describe('location registry', () => {
     expect(slugFor('city', 'new-york')).toBe('new-york')
     expect(slugFor('city', 'atlantis')).toBeUndefined()
     expect(slugFor('country', 'GB')).toBe('united-kingdom')
-    expect(slugFor('country', 'SG')).toBeUndefined()
+    expect(slugFor('country', 'NG')).toBe('nigeria')
+    expect(slugFor('country', 'ZZ')).toBeUndefined()
     expect(slugFor('remote', 'remote')).toBe('remote')
   })
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { jobContentHash, planDiff, type ExistingJob } from './diff'
-import { backoffHours, MAX_BACKOFF_HOURS, nextHealth } from './health'
+import { backoffHours, BLOCKED_RETRY_HOURS, MAX_BACKOFF_HOURS, nextHealth } from './health'
 import { normalizeEmploymentType } from './normalize'
-import { toScrapeError } from './errors'
+import { errorClassForStatus, parseRetryAfter, toScrapeError } from './errors'
 import { decideDelist, redirectedToListing } from './verify'
 import type { ExtractedJob } from './types'
 import { isFreshJob } from './validate'
@@ -170,6 +170,22 @@ describe('health transitions', () => {
     expect(nextHealth({ ...healthy, health: 'broken', consecutiveFailures: 9 }, { kind: 'error', errorClass: 'blocked' }).health).toBe('paused')
   })
 
+  it('does not hold an IP block on a shared ATS host against the company', () => {
+    const state = { health: 'healthy' as const, consecutiveFailures: 2, intervalHours: 24 }
+    const t = nextHealth(state, { kind: 'error', errorClass: 'blocked', hostWide: true })
+    expect(t).toEqual({ health: 'healthy', consecutiveFailures: 2, nextScrapeInHours: BLOCKED_RETRY_HOURS, needsRedetect: false })
+    const broken = nextHealth({ ...state, health: 'broken', consecutiveFailures: 9 }, { kind: 'error', errorClass: 'blocked', hostWide: true })
+    expect(broken).toMatchObject({ health: 'broken', consecutiveFailures: 9, needsRedetect: false })
+  })
+
+  it('waits at least as long as Retry-After asks, up to a day', () => {
+    const state = { health: 'healthy' as const, consecutiveFailures: 0, intervalHours: 24 }
+    const hours = (retryAfterMs: number) =>
+      nextHealth(state, { kind: 'error', errorClass: 'blocked', hostWide: true, retryAfterMs }).nextScrapeInHours
+    expect(hours(6 * 3600_000)).toBe(6)
+    expect(hours(90 * 3600_000)).toBe(24)
+  })
+
   it('backs off exponentially and caps at a week', () => {
     expect([1, 2, 3, 4].map(backoffHours)).toEqual([2, 4, 8, 16])
     expect(backoffHours(20)).toBe(MAX_BACKOFF_HOURS)
@@ -229,5 +245,22 @@ describe('normalizeEmploymentType', () => {
     expect(normalizeEmploymentType('Contractor')).toBe('contract')
     expect(normalizeEmploymentType('Part time')).toBe('part_time')
     expect(normalizeEmploymentType('Something')).toBeNull()
+  })
+})
+
+describe('block detection', () => {
+  const workdayBlock = '<html><head><title>403 Forbidden</title></head><body><h1>Your request has been blocked.</h1></body></html>'
+
+  it('recognises Workday\'s own block page, not just Cloudflare', () => {
+    expect(errorClassForStatus(403, workdayBlock)).toBe('blocked')
+    expect(errorClassForStatus(429)).toBe('blocked')
+    expect(errorClassForStatus(403, 'nope')).toBe('http_4xx')
+  })
+
+  it('parses Retry-After as seconds or a date', () => {
+    expect(parseRetryAfter('12')).toBe(12_000)
+    expect(parseRetryAfter('Wed, 21 Oct 2026 07:28:30 GMT', Date.parse('Wed, 21 Oct 2026 07:28:00 GMT'))).toBe(30_000)
+    expect(parseRetryAfter(null)).toBeUndefined()
+    expect(parseRetryAfter('soon')).toBeUndefined()
   })
 })

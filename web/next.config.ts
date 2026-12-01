@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '6mb',
     },
+    optimizePackageImports: ['@solar-icons/react'],
   },
   turbopack: {
     rules: {
