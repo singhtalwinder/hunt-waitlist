@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto'
 import * as cheerio from 'cheerio'
 import { selectAll } from '@/lib/db/paginate'
-import { fetchHtml, mapLimit, USER_AGENT } from './http'
 import type { ServiceClient } from '@/lib/supabase/service'
+import { fetchHtml, mapLimit, USER_AGENT } from './http'
+import { rootDomain } from './text'
 
 export const LOGO_BUCKET = 'company-logos'
 const MAX_LOGO_BYTES = 1024 * 1024
 const MIN_PIXELS = 64
-/** The favicon service often only has 32 to 48px icons; still crisp enough at the sizes we render. */
-const MIN_FALLBACK_PIXELS = 32
 
 export type ImageKind = 'png' | 'jpeg' | 'webp' | 'svg'
 
@@ -212,44 +211,151 @@ async function downloadImage(url: string, minPixels = MIN_PIXELS): Promise<LogoI
 }
 
 /** Google's favicon service: lower quality, but covers sites with no usable icon markup. */
-export const googleFaviconUrl = (domain: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`
+export const googleFaviconUrl = (domain: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`
 
 export interface FoundLogo extends LogoImage {
-  source: 'site' | 'favicon-service'
+  source: 'site' | 'catalog' | 'favicon-service'
 }
 
 const MAX_TRIES = 6
 
+export interface ItunesApp {
+  sellerUrl?: string
+  artworkUrl512?: string
+}
+
+/** App Store artwork whose seller site is this company, so a name search cannot pick a different brand. */
+export function itunesArtworkUrl(apps: readonly ItunesApp[], domain: string): string | null {
+  const wanted = rootDomain(domain)
+  if (!wanted) return null
+  for (const app of apps) {
+    if (!app.sellerUrl || !app.artworkUrl512) continue
+    if (rootDomain(app.sellerUrl) === wanted) return app.artworkUrl512
+  }
+  return null
+}
+
+/** Official-website values Wikidata stores on P856, with and without www. */
+export function wikidataWebsiteValues(domain: string, website: string | null): string[] {
+  const hosts = new Set<string>()
+  const add = (raw: string) => {
+    try {
+      const host = (raw.includes('://') ? new URL(raw).hostname : raw).toLowerCase().replace(/^www\./, '')
+      if (host) hosts.add(host)
+    } catch {
+      /* ignore */
+    }
+  }
+  add(domain)
+  if (website) add(website)
+  return [...hosts].flatMap((host) => [`https://${host}/`, `https://www.${host}/`, `http://${host}/`, `http://www.${host}/`])
+}
+
+/** Wikimedia FilePath as a 512px raster so wide wordmarks fail the aspect check instead of sneaking through as SVG. */
+export function commonsThumbUrl(filePath: string): string {
+  const url = filePath.replace(/^http:/, 'https:')
+  return `${url}${url.includes('?') ? '&' : '?'}width=512`
+}
+
+/** Walks `items` in daily windows so a stuck failure at the front cannot starve everyone behind it. */
+export function rotatingSlice<T>(items: readonly T[], take: number, day: number): T[] {
+  if (take <= 0 || items.length === 0) return []
+  if (items.length <= take) return [...items]
+  const offset = ((day * take) % items.length + items.length) % items.length
+  return [...items, ...items].slice(offset, offset + take)
+}
+
+async function appStoreIcon(domain: string, name?: string): Promise<LogoImage | null> {
+  const terms = [...new Set([name?.trim(), domain.split('.')[0]].filter((t): t is string => !!t && t.length >= 2))]
+  for (const term of terms) {
+    try {
+      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=software&limit=8`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+      })
+      if (!res.ok) continue
+      const data = (await res.json()) as { results?: ItunesApp[] }
+      const url = itunesArtworkUrl(data.results ?? [], domain)
+      if (!url) continue
+      const image = await downloadImage(url)
+      if (image) return image
+    } catch {
+      /* next term */
+    }
+  }
+  return null
+}
+
+async function wikidataIcon(domain: string, website: string | null): Promise<LogoImage | null> {
+  const values = wikidataWebsiteValues(domain, website)
+  if (!values.length) return null
+  const query = `SELECT ?logo WHERE { VALUES ?url { ${values.map((u) => `<${u}>`).join(' ')} } ?item wdt:P856 ?url . ?item wdt:P154 ?logo . } LIMIT 1`
+  try {
+    const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/sparql-results+json,application/json' },
+      signal: AbortSignal.timeout(8_000),
+    })
+    if (!res.ok) return null
+    const data = (await res.json()) as { results?: { bindings?: { logo?: { value?: string } }[] } }
+    const file = data.results?.bindings?.[0]?.logo?.value
+    if (!file) return null
+    return downloadImage(commonsThumbUrl(file))
+  } catch {
+    return null
+  }
+}
+
+export interface FindLogoOpts {
+  /** Only return a logo clearly sharper than this many pixels; skips the favicon service. */
+  beat?: number
+  name?: string | null
+  /** Homepage we already fetched (evaluation), so we do not hit the site twice. */
+  page?: { body: string; url: string }
+}
+
 /**
  * Finds the best logo for a company website. Stops at the first crisp one; otherwise keeps the largest seen.
- * With `beat`, only returns a logo that is clearly sharper than the one already stored, and skips the favicon service.
+ * After the company's own markup: Wikidata, the App Store (seller URL must match), then Google's favicon service.
  */
-export async function findLogo(domain: string, website: string | null, opts: { beat?: number } = {}): Promise<FoundLogo | null> {
+export async function findLogo(domain: string, website: string | null, opts: FindLogoOpts = {}): Promise<FoundLogo | null> {
   const primary = website && /^https?:\/\//.test(website) ? website : `https://${domain}`
   let best: FoundLogo | null = null
-  const consider = (image: LogoImage | null) => {
-    if (image && (!best || image.size > best.size)) best = { ...image, source: 'site' }
+  const consider = (image: LogoImage | null, source: FoundLogo['source']) => {
+    if (image && (!best || image.size > best.size)) best = { ...image, source }
     return !!best && best.size >= CRISP_PIXELS
   }
 
-  for (const home of [primary, `https://www.${domain}`]) {
-    try {
-      if (!isPublicHttpUrl(new URL(home))) continue
-      const page = await fetchHtml(home, { retries: 0, timeoutMs: 10_000, allowHttpErrors: true })
-      if (page.status >= 400) continue
-      const urls = [...new Set([...logoCandidates(page.body, page.url), ...(await manifestIcons(page.body, page.url))])]
-      for (const url of urls.slice(0, MAX_TRIES)) {
-        if (consider(await downloadImage(url))) return best
-      }
-      break // page loaded: the www variant will not differ
-    } catch {
-      /* unreachable: try the next variant */
+  const pages = opts.page ? [opts.page] : null
+  if (pages) {
+    const urls = [...new Set([...logoCandidates(pages[0].body, pages[0].url), ...(await manifestIcons(pages[0].body, pages[0].url))])]
+    for (const url of urls.slice(0, MAX_TRIES)) {
+      if (consider(await downloadImage(url), 'site')) return best
     }
+  } else {
+    for (const home of [primary, `https://www.${domain}`]) {
+      try {
+        if (!isPublicHttpUrl(new URL(home))) continue
+        const page = await fetchHtml(home, { retries: 0, timeoutMs: 10_000, allowHttpErrors: true })
+        if (page.status >= 400) continue
+        const urls = [...new Set([...logoCandidates(page.body, page.url), ...(await manifestIcons(page.body, page.url))])]
+        for (const url of urls.slice(0, MAX_TRIES)) {
+          if (consider(await downloadImage(url), 'site')) return best
+        }
+        break // page loaded: the www variant will not differ
+      } catch {
+        /* unreachable: try the next variant */
+      }
+    }
+  }
+
+  if (!best || best.size < CRISP_PIXELS) {
+    if (consider(await wikidataIcon(domain, website), 'catalog')) return best
+    if (consider(await appStoreIcon(domain, opts.name ?? undefined), 'catalog')) return best
   }
 
   const upgrading = opts.beat !== undefined
   if (!best && !upgrading) {
-    const fallback = await downloadImage(googleFaviconUrl(domain), MIN_FALLBACK_PIXELS)
+    const fallback = await downloadImage(googleFaviconUrl(domain), MIN_PIXELS)
     return fallback ? { ...fallback, source: 'favicon-service' } : null
   }
   const found = best as FoundLogo | null
@@ -293,33 +399,53 @@ export interface LogoBackfillStats {
   tried: number
   saved: number
   fromSite: number
+  fromCatalog: number
   fromFaviconService: number
   failed: number
 }
 
-/** Fills `companies.logo_url` for companies with open roles and no logo yet, biggest employers first. */
+async function saveFoundLogo(db: ServiceClient, companyId: string, domain: string, logo: LogoImage): Promise<string> {
+  const url = await storeLogo(db, domain, logo)
+  const { error } = await db.from('companies').update({ logo_url: url }).eq('id', companyId)
+  if (error) throw error
+  return url
+}
+
+/** Best-effort: find a logo and store it. Used when a company is first activated, so it does not wait for the nightly job. */
+export async function saveCompanyLogo(
+  db: ServiceClient,
+  company: { id: string; domain: string; website: string | null; name?: string | null },
+  opts: { page?: { body: string; url: string } } = {},
+): Promise<string | null> {
+  const logo = await findLogo(company.domain, company.website, { name: company.name, page: opts.page })
+  if (!logo) return null
+  return saveFoundLogo(db, company.id, company.domain, logo)
+}
+
+/** Fills `companies.logo_url` for companies with open roles and no logo yet, rotating through the queue each day. */
 export async function backfillLogos(db: ServiceClient, opts: { limit?: number; concurrency?: number } = {}): Promise<LogoBackfillStats> {
+  const limit = opts.limit ?? 2000
   const { data, error } = await db
     .from('companies')
-    .select('id, domain, website')
+    .select('id, domain, website, name')
     .is('logo_url', null)
     .gt('active_job_count', 0)
     .order('active_job_count', { ascending: false })
-    .limit(opts.limit ?? 2000)
+    .limit(Math.max(limit * 3, limit))
   if (error) throw error
 
-  const stats: LogoBackfillStats = { tried: data.length, saved: 0, fromSite: 0, fromFaviconService: 0, failed: 0 }
-  await mapLimit(data, opts.concurrency ?? 8, async (company) => {
-    const logo = await findLogo(company.domain, company.website)
+  const batch = rotatingSlice(data, limit, Math.floor(Date.now() / 86_400_000))
+  const stats: LogoBackfillStats = { tried: batch.length, saved: 0, fromSite: 0, fromCatalog: 0, fromFaviconService: 0, failed: 0 }
+  await mapLimit(batch, opts.concurrency ?? 8, async (company) => {
+    const logo = await findLogo(company.domain, company.website, { name: company.name })
     if (!logo) {
       stats.failed++
       return
     }
-    const url = await storeLogo(db, company.domain, logo)
-    const { error: updateError } = await db.from('companies').update({ logo_url: url }).eq('id', company.id)
-    if (updateError) throw updateError
+    await saveFoundLogo(db, company.id, company.domain, logo)
     stats.saved++
     if (logo.source === 'site') stats.fromSite++
+    else if (logo.source === 'catalog') stats.fromCatalog++
     else stats.fromFaviconService++
   })
   return stats
@@ -335,15 +461,15 @@ export interface LogoUpgradeStats {
 /** Re-checks stored logos below `below` pixels and swaps in a larger one when the site offers it. */
 export async function upgradeLogos(db: ServiceClient, opts: { below?: number; concurrency?: number } = {}): Promise<LogoUpgradeStats> {
   const below = opts.below ?? CRISP_PIXELS
-  const rows = await selectAll<{ id: string; domain: string; website: string | null; logo_url: string }>(
+  const rows = await selectAll<{ id: string; domain: string; website: string | null; name: string; logo_url: string }>(
     (from, to) =>
       db
         .from('companies')
-        .select('id, domain, website, logo_url')
+        .select('id, domain, website, name, logo_url')
         .gt('active_job_count', 0)
         .like('logo_url', `%/${LOGO_BUCKET}/%`)
         .order('id')
-        .range(from, to) as unknown as PromiseLike<{ data: { id: string; domain: string; website: string | null; logo_url: string }[] | null; error: unknown }>,
+        .range(from, to) as unknown as PromiseLike<{ data: { id: string; domain: string; website: string | null; name: string; logo_url: string }[] | null; error: unknown }>,
   )
 
   const stats: LogoUpgradeStats = { checked: rows.length, alreadyCrisp: 0, upgraded: 0, noBetterFound: 0 }
@@ -354,7 +480,7 @@ export async function upgradeLogos(db: ServiceClient, opts: { below?: number; co
       stats.alreadyCrisp++
       return
     }
-    const better = await findLogo(row.domain, row.website, { beat: current })
+    const better = await findLogo(row.domain, row.website, { beat: current, name: row.name })
     if (!better) {
       stats.noBetterFound++
       return

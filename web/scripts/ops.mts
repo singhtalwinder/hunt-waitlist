@@ -6,7 +6,7 @@
  *   npm run ops -- match <email>       re-run matching for one user
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
- *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones where the site has one
+ *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones from the site, Wikidata or the App Store
  *   npm run ops -- cities              (re)compute the normalized `cities` of every non-closed job from its location text
  *   npm run ops -- industries [limit]  classify active companies that have no industry yet (from their job titles)
  *   npm run ops -- families            re-run role_family from title for every active job (picks up new families)

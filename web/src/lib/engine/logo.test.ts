@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inspectImage, isPublicHttpUrl, logoCandidates } from './logo'
+import { commonsThumbUrl, inspectImage, isPublicHttpUrl, itunesArtworkUrl, logoCandidates, rotatingSlice, wikidataWebsiteValues } from './logo'
 
 function png(w: number, h: number, size = 400): Uint8Array {
   const b = new Uint8Array(size)
@@ -82,5 +82,45 @@ describe('inspectImage', () => {
   it('rejects html and empty bodies', () => {
     expect(inspectImage(text('<html><body>not found</body></html>'))).toBeNull()
     expect(inspectImage(new Uint8Array(10))).toBeNull()
+  })
+})
+
+describe('itunesArtworkUrl', () => {
+  const dash = { sellerUrl: 'https://www.doordash.com', artworkUrl512: 'https://is1.mzstatic.com/dash-512.jpg' }
+  it('keeps artwork only when the seller site is this company', () => {
+    expect(itunesArtworkUrl([dash], 'doordash.com')).toBe(dash.artworkUrl512)
+    expect(itunesArtworkUrl([{ ...dash, sellerUrl: 'http://doordash.com' }], 'doordash.com')).toBe(dash.artworkUrl512)
+    expect(itunesArtworkUrl([dash, { sellerUrl: 'https://uber.com', artworkUrl512: 'https://is1.mzstatic.com/uber.jpg' }], 'doordash.com')).toBe(dash.artworkUrl512)
+  })
+  it('ignores apps with no seller site or a different brand', () => {
+    expect(itunesArtworkUrl([{ artworkUrl512: dash.artworkUrl512 }], 'doordash.com')).toBeNull()
+    expect(itunesArtworkUrl([{ sellerUrl: 'https://uber.com', artworkUrl512: 'https://is1.mzstatic.com/uber.jpg' }], 'doordash.com')).toBeNull()
+  })
+})
+
+describe('wikidata helpers', () => {
+  it('asks for www and bare official websites', () => {
+    const urls = wikidataWebsiteValues('doordash.com', 'https://www.doordash.com')
+    expect(urls).toContain('https://doordash.com/')
+    expect(urls).toContain('https://www.doordash.com/')
+    expect(urls).toHaveLength(4)
+  })
+  it('requests a 512px commons thumb so wordmarks are measured as bitmaps', () => {
+    expect(commonsThumbUrl('http://commons.wikimedia.org/wiki/Special:FilePath/DoorDash%20Logo.svg')).toBe(
+      'https://commons.wikimedia.org/wiki/Special:FilePath/DoorDash%20Logo.svg?width=512',
+    )
+  })
+})
+
+describe('rotatingSlice', () => {
+  it('walks a longer list in windows and wraps', () => {
+    const items = [0, 1, 2, 3, 4, 5, 6]
+    expect(rotatingSlice(items, 3, 0)).toEqual([0, 1, 2])
+    expect(rotatingSlice(items, 3, 1)).toEqual([3, 4, 5])
+    expect(rotatingSlice(items, 3, 2)).toEqual([6, 0, 1])
+  })
+  it('returns everything when the list is short', () => {
+    expect(rotatingSlice([1, 2], 5, 4)).toEqual([1, 2])
+    expect(rotatingSlice([], 5, 0)).toEqual([])
   })
 })

@@ -13,6 +13,7 @@ import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
 import { htmlToText } from '@/lib/engine/text'
+import { logoFor } from '@/lib/live/brands'
 import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, parseSelectedMatch, postedMs, salarySortValue } from '@/lib/match/list'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -63,7 +64,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   let q = db
     .from('matches')
     .select(
-      'id, score, verdict, state, explanation, shown_at, created_at, jobs(title, url, apply_url, location_raw, workplace, seniority, employment_type, skills, description, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, logo_url))',
+      'id, score, verdict, state, explanation, shown_at, created_at, jobs(title, url, apply_url, location_raw, workplace, seniority, employment_type, skills, description, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, domain, logo_url))',
     )
     .eq('candidate_id', candidate.id)
     .eq('state', tab)
@@ -103,7 +104,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         job: {
           title: j.title,
           company: j.companies?.name ?? '',
-          logoUrl: j.companies?.logo_url ?? null,
+          logoUrl: j.companies?.domain ? logoFor(j.companies.domain, j.companies.logo_url) : (j.companies?.logo_url ?? null),
           location: j.location_raw,
           workplace: j.workplace,
           seniority: j.seniority,

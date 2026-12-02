@@ -49,4 +49,4 @@ export const LOGO_DOMAINS = POPULAR_DOMAINS
 
 /** Favicon-service URL for a company domain. Returns 404 when no icon exists, which the logo component handles. */
 export const logoFor = (domain: string, logoUrl?: string | null) =>
-  logoUrl || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`
+  logoUrl || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`

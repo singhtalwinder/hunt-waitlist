@@ -10,6 +10,7 @@ import { pickHubLinks } from './discovery/links'
 import { extractLinks, extractOutboundDomains } from './extract/html'
 import { fetchHtml, mapLimit } from './http'
 import { classifyIndustry, isIndustry, type Industry } from './industry'
+import { saveCompanyLogo } from './logo'
 import { isInMarket, qualifyJobs } from './qualify'
 import { cleanText } from './text'
 import type { Recipe } from './types'
@@ -100,7 +101,7 @@ export async function evaluateCandidate(
   companyId: string,
   options: { allowBrowser?: boolean; allowLlm?: boolean; /** Let a model settle the industry when the rules are unsure. Default on when a key is configured. */ allowIndustryLlm?: boolean } = {},
 ): Promise<Evaluation> {
-  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, discovery_hint, industry').eq('id', companyId).single()
+  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, discovery_hint, industry, logo_url').eq('id', companyId).single()
   if (error) throw error
 
   const report = await detectSource(
@@ -167,6 +168,9 @@ export async function evaluateCandidate(
       ...(evaluation.status === 'active' ? { next_scrape_at: now, health: 'healthy' } : {}),
     })
     .eq('id', companyId)
+  if (evaluation.status === 'active' && !company.logo_url) {
+    await saveCompanyLogo(db, { id: companyId, domain: company.domain, website: company.website, name }, { page: home ? { body: home.html, url: home.url } : undefined }).catch(() => null)
+  }
   return evaluation
 }
 
