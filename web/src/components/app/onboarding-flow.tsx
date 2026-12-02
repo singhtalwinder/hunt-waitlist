@@ -3,7 +3,9 @@
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
 import { isRedirectError } from 'next/dist/client/components/redirect-error'
 import { useEffect, useRef, useState } from 'react'
+import posthog from 'posthog-js'
 import { completeOnboarding, retryParse, type SaveProfileInput } from '@/app/app/actions'
+import { capture } from '@/components/app/track-once'
 import { Input } from '@/components/ui/input'
 import {
   applyCareerChange,
@@ -246,6 +248,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const [hasResume, setHasResume] = useState(initial.resume.exists)
   const [retrying, setRetrying] = useState(false)
   const autoRetried = useRef(false)
+  const seenSteps = useRef(new Set<string>())
   // Which way the last move went, so a screen slides in from the side you are heading toward.
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
   const go = (to: number) => {
@@ -299,6 +302,14 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   // Some questions only apply given earlier answers.
   const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
   const questionsDone = step >= visible.length
+  useEffect(() => {
+    const key = step < 0 ? 'resume' : questionsDone ? 'review' : (visible[step]?.key ?? `step_${step}`)
+    if (seenSteps.current.has(key)) return
+    seenSteps.current.add(key)
+    capture('onboarding_step', { step: key, index: step })
+    // Only the screen they have reached, not later filter changes on `visible`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, questionsDone])
   const otherNotes = QUESTIONS.flatMap((qq) => {
     const text = qq.kind === 'choice' && qq.other ? others[qq.key]?.trim() : ''
     return text && qq.kind === 'choice' && qq.other ? [`${qq.other.label}: ${text}`] : []
@@ -323,6 +334,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   useEffect(() => {
     if (!finishing || saving.current) return
     saving.current = true
+    posthog.capture('onboarding_completed')
     completeOnboarding({ fullName: initial.fullName ?? reviewProfile.fullName, profile: reviewProfile, preferences: reviewPreferences })
       .then((r) => !r.ok && setSaveError(r.message))
       // A successful save ends in redirect(), which Next delivers as a rejected promise. That is the router taking over,
@@ -349,6 +361,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             go(0)
           }}
           onSkip={() => {
+            capture('resume_skipped')
             setParse({ status: 'idle', profile: emptyProfile(), error: null })
             go(0)
           }}

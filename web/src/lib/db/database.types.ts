@@ -673,6 +673,38 @@ export type Database = {
           },
         ]
       }
+      product_events: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          properties: Json
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          properties?: Json
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          properties?: Json
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -953,6 +985,7 @@ export type Database = {
         }[]
       }
       mark_jobs_seen: { Args: { p_ids: string[] }; Returns: number }
+      product_stats: { Args: { p_since: string }; Returns: Json }
       run_stats: {
         Args: { p_since: string }
         Returns: {

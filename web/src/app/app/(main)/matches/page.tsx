@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { after } from 'next/server'
 import { MatchBoard, type MatchTab } from '@/components/app/match-board'
+import { TrackOnce } from '@/components/app/track-once'
 import type { MatchCardData } from '@/components/app/match-card'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
@@ -154,6 +155,11 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   return (
     <PageExit>
     <div>
+      <TrackOnce
+        name="matches_checked"
+        onceKey="hunt.matches_checked"
+        properties={{ returning: !welcome, unseen: unseenCount }}
+      />
       <MatchBoard
         heading={
           <div>

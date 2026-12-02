@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics/track'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { sendEmail } from '@/lib/email/send'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
@@ -51,7 +52,9 @@ async function markAlerted(db: ServiceClient, candidateId: string, at: Date): Pr
 
 export type AlertResult = { status: 'sent' | 'none' | 'skipped' | 'failed'; reason?: string; items?: number }
 
-type Built = { status: 'ready'; to: string; subject: string; html: string; text: string; headers: Record<string, string>; total: number } | { status: 'none' | 'skipped'; reason?: string }
+type Built =
+  | { status: 'ready'; to: string; subject: string; html: string; text: string; headers: Record<string, string>; total: number; userId: string }
+  | { status: 'none' | 'skipped'; reason?: string }
 
 /**
  * The alert for one candidate, built but not sent, and with nothing changed in the database. Null-ish statuses mean there
@@ -122,6 +125,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
     to: profile.email,
     ...email,
     total,
+    userId: c.user_id,
     headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   }
 }
@@ -135,7 +139,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
 export async function sendMatchAlert(db: ServiceClient, candidateId: string, slot: string, now: Date = new Date()): Promise<AlertResult> {
   const built = await buildMatchAlert(db, candidateId)
   if (built.status !== 'ready') return built
-  const { to, subject, html, text, headers, total } = built
+  const { to, subject, html, text, headers, total, userId } = built
   const result = await sendEmail({ to, subject, html, text, idempotencyKey: `match-alert:${candidateId}:${slot}`, headers })
   if (!result.sent) return { status: 'failed', reason: result.reason }
 
@@ -143,5 +147,6 @@ export async function sendMatchAlert(db: ServiceClient, candidateId: string, slo
   // any role, so no matches are marked as sent (Monday's digest still lists them in full), and nothing is written to
   // `digests`: its recent rows decide what the weekly digest skips, and these would crowd the real ones out.
   await markAlerted(db, candidateId, now)
+  await track(db, { name: 'email_sent', userId, properties: { kind: 'alert', items: total } })
   return { status: 'sent', items: total }
 }

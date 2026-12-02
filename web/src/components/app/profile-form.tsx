@@ -2,6 +2,7 @@
 
 import { Loader2, Sparkles } from 'lucide-react'
 import { useState, useTransition } from 'react'
+import posthog from 'posthog-js'
 import { completeOnboarding, saveProfile, type SaveProfileInput } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -176,6 +177,7 @@ export function ProfileForm({
     if (!prefs.roleFamilies.length) return setResult({ ok: false, message: 'Pick at least one kind of role you want.' })
     if (!prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one way of working.' })
     start(async () => {
+      if (mode === 'onboarding') posthog.capture('onboarding_completed')
       const res = mode === 'onboarding' ? await completeOnboarding(payload) : await saveProfile(payload)
       setResult(res)
     })

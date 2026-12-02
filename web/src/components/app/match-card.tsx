@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowUpRight, Bookmark, Check, X } from 'lucide-react'
+import { capture } from '@/components/app/track-once'
 import { cn } from '@/lib/utils'
 
 export interface MatchCardData {
@@ -80,14 +81,14 @@ export function MatchCard({
   const leaving = state !== match.state
   const { job } = match
   const strong = match.verdict === 'strong'
-  const meta = [job.location, pretty(job.workplace, WORKPLACE_LABEL), job.salary, job.postedAgo].filter((x): x is string => !!x)
+  const place = pretty(job.workplace, WORKPLACE_LABEL) ?? job.location
 
   return (
     <div
       style={{ '--i': Math.min(index, 8) } as React.CSSProperties}
       className={cn(
-        'fade-up grid transition-[grid-template-rows,opacity,margin-bottom] duration-500 ease-[var(--ease-in-out-soft)]',
-        leaving ? 'mb-0 grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+        'fade-up grid transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-in-out-soft)]',
+        leaving ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
       )}
     >
       <div className={cn('min-h-0', leaving && 'overflow-hidden')}>
@@ -104,34 +105,26 @@ export function MatchCard({
             }
           }}
           className={cn(
-            'cursor-pointer rounded-xl border bg-white p-3.5 outline-none transition-[border-color,box-shadow,background-color] sm:p-4',
-            selected ? 'border-gray-900 shadow-sm' : 'border-gray-200 hover:border-gray-300',
+            'relative flex h-14 cursor-pointer items-center gap-2.5 px-3 outline-none',
+            selected ? 'bg-gray-50' : 'hover:bg-gray-50/80',
           )}
         >
-          <div className="flex items-start gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50 font-hunt text-sm font-bold text-gray-500">
-              {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {match.isNew && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}
-                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', strong ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
-                  {strong ? 'Strong fit' : 'Stretch'} · {match.score}
-                </span>
-                {job.closed && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">No longer listed</span>}
-              </div>
-              <h3 className="mt-1.5 text-[15px] font-semibold leading-snug text-gray-900">{job.title}</h3>
-              <p className="truncate text-sm text-gray-600">
-                {job.company}
-                {meta.map((x) => (
-                  <span key={x} className="text-gray-400">
-                    {' '}
-                    · {x}
-                  </span>
-                ))}
-              </p>
-            </div>
+          {selected && <span className="absolute inset-y-0 left-0 w-0.5 bg-gray-900" />}
+          <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-50 font-hunt text-xs font-bold text-gray-500">
+            {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
           </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h3 className="truncate text-sm font-semibold leading-5 text-gray-900">{job.title}</h3>
+              {match.isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" title="New" />}
+            </div>
+            <p className="truncate text-xs leading-4 text-gray-500">
+              {job.company}
+              {place && <span className="text-gray-400"> · {place}</span>}
+              {job.closed && <span className="text-gray-400"> · Closed</span>}
+            </p>
+          </div>
+          <span className={cn('shrink-0 text-[11px] font-semibold tabular-nums', strong ? 'text-green-700' : 'text-amber-700')}>{match.score}</span>
         </article>
       </div>
     </div>
@@ -181,6 +174,7 @@ export function MatchActions({
           href={job.applyUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => capture('apply_cta_clicked', { matchId: match.id, company: job.company, source: 'cta' })}
           className="press inline-flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
         >
           View &amp; apply <ArrowUpRight className="size-4" />

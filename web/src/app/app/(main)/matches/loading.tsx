@@ -15,10 +15,16 @@ export default function MatchesLoading() {
             <div className="h-10 w-72 max-w-full rounded-full bg-gray-100" />
           </div>
         </div>
-        <div className="lg:grid lg:grid-cols-[minmax(17.5rem,24rem)_minmax(0,1fr)] lg:gap-4">
-          <div className="space-y-2">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="h-[5.5rem] rounded-xl border border-gray-200 bg-white" />
+        <div className="lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-4">
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="flex h-14 items-center gap-2.5 px-3">
+                <div className="size-8 shrink-0 rounded-md bg-gray-100" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="h-3.5 w-3/4 rounded bg-gray-100" />
+                  <div className="h-3 w-1/2 rounded bg-gray-50" />
+                </div>
+              </div>
             ))}
           </div>
           <div className="hidden h-[32rem] rounded-2xl border border-gray-200 bg-white lg:block" />

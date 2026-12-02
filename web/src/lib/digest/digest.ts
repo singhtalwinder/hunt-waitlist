@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics/track'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { button, emailLayout, escapeHtml } from '@/lib/email/layout'
@@ -132,7 +133,10 @@ export async function sendDigest(db: ServiceClient, candidateId: string, weekKey
     status,
     error: result.sent ? null : result.reason,
   })
-  if (result.sent) await db.from('candidates').update({ last_digest_at: new Date().toISOString() }).eq('id', candidateId)
+  if (result.sent) {
+    await db.from('candidates').update({ last_digest_at: new Date().toISOString() }).eq('id', candidateId)
+    await track(db, { name: 'email_sent', userId: c.user_id, properties: { kind: 'digest', items: items.length, status } })
+  }
   return { status, items: items.length, reason: result.sent ? undefined : result.reason }
 }
 

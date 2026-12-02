@@ -10,6 +10,7 @@ import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
 import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 import { searchJobTitles } from '@/lib/candidate/titles'
+import { track } from '@/lib/analytics/track'
 import { createServiceClient } from '@/lib/supabase/service'
 import { dispatchMatch } from '@/lib/trigger/dispatch'
 
@@ -65,6 +66,7 @@ export async function submitResume(path: string): Promise<ActionResult> {
     ;({ data, error } = await db.from('candidates').update(update).eq('id', candidate.id).select('id').maybeSingle())
   }
   if (error || !data) return { ok: false, message: error?.message ?? 'Could not save your resume.' }
+  await track(db, { name: 'resume_uploaded', userId: user.id })
   parseInBackground(data.id)
   return { ok: true, message: 'Uploaded' }
 }
@@ -103,9 +105,10 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
     const issue = parsed.error.issues[0]
     return { ok: false, message: `${issue.path.join('.') || 'Profile'}: ${issue.message}` }
   }
-  const { candidate } = await currentCandidate()
+  const { user, candidate } = await currentCandidate()
   const { fullName, profile, preferences } = parsed.data
   const db = createServiceClient()
+  const finishing = completeOnboarding && !candidate.onboarding_completed_at
   const { error } = await db
     .from('candidates')
     .update({
@@ -114,10 +117,11 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
       preferences,
       // Clears "last matched" so the matches page says it is updating instead of "no matches" while the re-match runs.
       last_matched_at: null,
-      ...(completeOnboarding && !candidate.onboarding_completed_at ? { onboarding_completed_at: new Date().toISOString() } : {}),
+      ...(finishing ? { onboarding_completed_at: new Date().toISOString() } : {}),
     })
     .eq('id', candidate.id)
   if (error) return { ok: false, message: error.message }
+  if (finishing) await track(db, { name: 'onboarding_completed', userId: user.id })
 
   // The profile is saved; embedding and matching can take many seconds (inline matching calls the model),
   // so they run after the response instead of keeping the person staring at a spinner.

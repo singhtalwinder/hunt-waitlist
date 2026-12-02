@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import posthog from 'posthog-js'
 import { CheckEmail } from '@/components/auth/check-email'
 import { AuthDivider, GoogleButton } from '@/components/auth/google-button'
 import { createClient } from '@/lib/supabase/client'
@@ -52,6 +53,7 @@ export function SignupForm() {
       return
     }
 
+    posthog.capture('signed_up', { method: 'email' })
     setStep('verify')
     setIsLoading(false)
   }
@@ -88,7 +90,7 @@ export function SignupForm() {
 
   return (
     <div>
-      <GoogleButton disabled={isLoading} onError={setError} />
+      <GoogleButton disabled={isLoading} onError={setError} onStart={() => posthog.capture('signed_up', { method: 'google' })} />
       <AuthDivider label="or email" />
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">

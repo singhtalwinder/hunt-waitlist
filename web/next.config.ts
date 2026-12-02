@@ -1,8 +1,12 @@
 import type { NextConfig } from 'next'
 import { withSentryConfig } from '@sentry/nextjs/config'
 
+const posthogHost = new URL(process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com').hostname
+const posthogAssets = posthogHost.replace('.i.posthog.com', '-assets.i.posthog.com')
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ['playwright', 'playwright-core'],
+  skipTrailingSlashRedirect: true,
   experimental: {
     serverActions: {
       bodySizeLimit: '6mb',
@@ -16,6 +20,13 @@ const nextConfig: NextConfig = {
         as: '*.css',
       },
     },
+  },
+  async rewrites() {
+    return [
+      { source: '/ingest/static/:path*', destination: `https://${posthogAssets}/static/:path*` },
+      { source: '/ingest/array/:path*', destination: `https://${posthogAssets}/array/:path*` },
+      { source: '/ingest/:path*', destination: `https://${posthogHost}/:path*` },
+    ]
   },
 }
 

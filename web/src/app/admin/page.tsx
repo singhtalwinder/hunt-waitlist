@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/admin/action-form'
 import { LiveRefresh } from '@/components/admin/live-refresh'
 import { ago, PageHeader, Pill, Stat, Table, Td } from '@/components/admin/ui'
+import { emptyProductStats, eventCount, type ProductStats } from '@/lib/analytics/events'
 import { selectAll } from '@/lib/db/paginate'
 import { createServiceClient } from '@/lib/supabase/service'
 import { queueDueScrapes } from './actions'
@@ -14,7 +15,8 @@ const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
 export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
-  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, runRows] =
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
+  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, runRows, { data: productRaw }] =
     await Promise.all([
       db.from('companies').select('status, health, active_job_count'),
       db.rpc('run_stats', { p_since: since }),
@@ -37,7 +39,13 @@ export default async function AdminOverview() {
           .order('started_at', { ascending: false })
           .range(from, to),
       ),
+      db.rpc('product_stats', { p_since: weekAgo }),
     ])
+  const product = (productRaw ?? emptyProductStats()) as unknown as ProductStats
+  const apply = eventCount(product, 'apply_cta_clicked')
+  const sessions = eventCount(product, 'session_started')
+  const emails = eventCount(product, 'email_sent')
+  const resumes = eventCount(product, 'resume_uploaded')
 
   let companiesActive = 0
   let companiesCandidate = 0
@@ -106,6 +114,18 @@ export default async function AdminOverview() {
         <Stat label="Quarantined rows" value={quarantineOpen ?? 0} href="/admin/quarantine" />
         <Stat label="Candidates" value={candidates ?? 0} href="/admin/users" />
         <Stat label="Waitlist" value={waitlist ?? 0} href="/admin/waitlist" />
+      </div>
+
+      <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">People · last 7 days</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Accounts created" value={product.accounts} hint={`${product.accounts_total} all time`} href="/admin/tracking" />
+        <Stat label="Onboarded" value={product.onboarded} hint={`${product.onboarded_total} all time`} href="/admin/tracking" />
+        <Stat label="Jobs matched" value={product.matches.toLocaleString()} hint={`${product.users_matched} people`} href="/admin/tracking" />
+        <Stat label="Apply CTAs" value={apply.n} hint={apply.users ? `${apply.users} people` : 'View & apply clicks'} href="/admin/tracking" />
+        <Stat label="Sessions" value={sessions.n} hint={sessions.users ? `${sessions.users} people` : 'Signed-in app visits'} href="/admin/tracking" />
+        <Stat label="Emails sent" value={Math.max(emails.n, product.digests)} hint={`${product.digests} weekly digest`} href="/admin/tracking" />
+        <Stat label="Return visits" value={product.return_visit_users} hint="Came back to check for new matches" href="/admin/tracking" />
+        <Stat label="Resumes uploaded" value={resumes.n} hint={`${product.resumes_total} on file`} href="/admin/tracking" />
       </div>
 
       <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">By method</h2>

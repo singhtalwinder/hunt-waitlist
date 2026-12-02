@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { TrackOnce } from '@/components/app/track-once'
 import { BrandMark } from '@/components/wordmark'
 import { getUser } from '@/lib/auth'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -46,6 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+      <TrackOnce name="session_started" onceKey="hunt.session" />
       {children}
     </div>
   )

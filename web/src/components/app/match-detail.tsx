@@ -2,6 +2,7 @@
 
 import { Check, ChevronLeft, CircleAlert } from 'lucide-react'
 import { jobMeta, LIKELIHOOD, MatchActions, type MatchCardData } from '@/components/app/match-card'
+import { capture } from '@/components/app/track-once'
 import { cn } from '@/lib/utils'
 
 export function MatchDetail({
@@ -109,7 +110,13 @@ export function MatchDetail({
               {!job.closed && (
                 <>
                   {' '}
-                  <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-gray-800 underline decoration-gray-300 underline-offset-2 hover:decoration-gray-800">
+                  <a
+                    href={job.applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => capture('apply_cta_clicked', { matchId: match.id, company: job.company, source: 'listing' })}
+                    className="font-medium text-gray-800 underline decoration-gray-300 underline-offset-2 hover:decoration-gray-800"
+                  >
                     Read it on the company site
                   </a>
                   .

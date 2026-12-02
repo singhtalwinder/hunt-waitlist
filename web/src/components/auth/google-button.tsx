@@ -34,13 +34,17 @@ function safeNext(value: string | null | undefined): string {
 export function GoogleButton({
   disabled,
   onError,
+  onStart,
 }: {
   disabled?: boolean
   onError?: (message: string) => void
+  /** Fired as the OAuth redirect starts, so signup can record the method before the page unloads. */
+  onStart?: () => void
 }) {
   const [isLoading, setIsLoading] = useState(false)
 
   const handleClick = async () => {
+    onStart?.()
     setIsLoading(true)
     const supabase = createClient()
     const next = safeNext(new URLSearchParams(window.location.search).get('next'))

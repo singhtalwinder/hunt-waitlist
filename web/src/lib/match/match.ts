@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics/track'
 import { aiConfigured, smartModelId } from '@/lib/ai/models'
 import { candidateCurrency, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
@@ -38,7 +39,7 @@ type JobRow = MatchableJob & { location_raw: string | null; description: string 
 export async function matchCandidate(db: ServiceClient, candidateId: string, options: MatchOptions): Promise<MatchResult> {
   const { data: c, error } = await db
     .from('candidates')
-    .select('id, parsed_profile, preferences, embedding, last_matched_at, onboarding_completed_at')
+    .select('id, user_id, parsed_profile, preferences, embedding, last_matched_at, onboarding_completed_at')
     .eq('id', candidateId)
     .single()
   if (error || !c) throw new Error(`Candidate ${candidateId} not found: ${error?.message}`)
@@ -151,5 +152,12 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (insError) throw insError
   result.inserted = count ?? rows.length
   await db.from('candidates').update({ last_matched_at: new Date().toISOString() }).eq('id', candidateId)
+  if (result.inserted > 0) {
+    await track(db, {
+      name: 'jobs_matched',
+      userId: c.user_id,
+      properties: { inserted: result.inserted, strong: result.strong, stretch: result.stretch, reason: options.reason },
+    })
+  }
   return result
 }
