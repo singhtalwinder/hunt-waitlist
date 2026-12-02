@@ -9,12 +9,11 @@ export default function MatchesLoading() {
             <div className="h-8 w-48 rounded-md bg-gray-200" />
             <div className="h-4 w-72 max-w-full rounded-md bg-gray-100" />
           </div>
-          <div className="h-9 w-72 max-w-full rounded-full bg-gray-100" />
-        </div>
-        <div className="mb-5 flex flex-wrap gap-2">
-          <div className="h-7 w-24 rounded-full bg-gray-100" />
-          <div className="h-7 w-20 rounded-full bg-gray-100" />
-          <div className="h-7 w-28 rounded-full bg-gray-100" />
+          <div className="flex items-center gap-2">
+            <div className="h-10 w-20 rounded-full bg-gray-100" />
+            <div className="h-10 w-20 rounded-full bg-gray-100" />
+            <div className="h-10 w-72 max-w-full rounded-full bg-gray-100" />
+          </div>
         </div>
         <div className="space-y-4">
           {Array.from({ length: 4 }, (_, i) => (
