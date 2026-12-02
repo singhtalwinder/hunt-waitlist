@@ -86,7 +86,12 @@ export function queryHasFilters(q: MatchQuery): boolean {
   return q.fit != null || q.places.length > 0 || q.posted != null || q.unseen || q.salary
 }
 
-export function matchesHref(tab: string, q: MatchQuery): string {
+export function parseSelectedMatch(params: object): string | null {
+  const v = one(params, 'job')
+  return v && v.length > 0 && v.length <= 64 ? v : null
+}
+
+export function matchesHref(tab: string, q: MatchQuery, jobId?: string | null): string {
   const params = new URLSearchParams()
   if (tab !== 'new') params.set('tab', tab)
   if (q.sort !== 'match') params.set('sort', q.sort)
@@ -95,6 +100,7 @@ export function matchesHref(tab: string, q: MatchQuery): string {
   if (q.posted) params.set('posted', q.posted)
   if (q.unseen) params.set('unseen', '1')
   if (q.salary) params.set('salary', '1')
+  if (jobId) params.set('job', jobId)
   const s = params.toString()
   return s ? `/app/matches?${s}` : '/app/matches'
 }

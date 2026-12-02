@@ -2,8 +2,10 @@
 
 import Link from 'next/link'
 import { Check, ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { MatchCard, type MatchCardData } from '@/components/app/match-card'
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
+import { setMatchState } from '@/app/app/actions'
+import { LEAVE_MS, MatchCard, prefersReducedMotion, type MatchCardData } from '@/components/app/match-card'
+import { MatchDetail } from '@/components/app/match-detail'
 import {
   applyMatchQuery,
   clearFilters,
@@ -23,6 +25,8 @@ import {
   type MatchQuery,
 } from '@/lib/match/list'
 import { cn } from '@/lib/utils'
+
+const SPLIT_MQ = '(min-width: 1024px)'
 
 const TABS = [
   { id: 'new', label: 'For you' },
@@ -142,6 +146,7 @@ export function MatchBoard({
   heading,
   tab,
   initialQuery,
+  initialSelectedId,
   matches,
   lockedCount,
   counts,
@@ -152,6 +157,7 @@ export function MatchBoard({
   heading: React.ReactNode
   tab: MatchTab
   initialQuery: MatchQuery
+  initialSelectedId: string | null
   matches: MatchCardData[]
   lockedCount: number
   counts: { saved: number; applied: number }
@@ -161,6 +167,19 @@ export function MatchBoard({
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [open, setOpen] = useState<MenuId | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => initialSelectedId ?? applyMatchQuery(matches, initialQuery)[0]?.id ?? null,
+  )
+  const [reading, setReading] = useState(!!initialSelectedId)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  const [pending, start] = useTransition()
+
+  const baseStates = useMemo(() => Object.fromEntries(matches.map((m) => [m.id, m.state])), [matches])
+  const [states, setState] = useOptimistic(baseStates, (curr, update: { id: string; state: MatchCardData['state'] }) => ({
+    ...curr,
+    [update.id]: update.state,
+  }))
 
   useEffect(() => {
     const ids = matches.filter((m) => m.isNew).map((m) => m.id)
@@ -171,18 +190,54 @@ export function MatchBoard({
   }, [matches])
 
   const visible = useMemo(() => applyMatchQuery(matches, query), [matches, query])
+  const present = visible.filter((m) => (states[m.id] ?? m.state) === m.state)
+  const firstPresentId = present[0]?.id ?? null
+  const resolvedId = selectedId && present.some((m) => m.id === selectedId) ? selectedId : firstPresentId
+  const selected = present.find((m) => m.id === resolvedId) ?? null
   const filtered = queryHasFilters(query)
   const showFilters = matches.length > 0 || filtered
   const activeFilters = filterCount(query)
 
-  const update = (next: MatchQuery) => {
-    setQuery(next)
-    window.history.replaceState(null, '', matchesHref(tab, next))
+  useEffect(() => {
+    const job = window.matchMedia(SPLIT_MQ).matches || reading ? resolvedId : null
+    window.history.replaceState(null, '', matchesHref(tab, query, job))
+  }, [query, resolvedId, reading, tab])
+
+  useEffect(() => {
+    pane.current?.scrollTo({ top: 0 })
+    if (reading && !window.matchMedia(SPLIT_MQ).matches) window.scrollTo({ top: 0 })
+  }, [resolvedId, reading])
+
+  const update = (next: MatchQuery) => setQuery(next)
+
+  const select = (id: string) => {
+    setSelectedId(id)
+    setReading(true)
   }
 
+  const move = (id: string, next: MatchCardData['state']) =>
+    start(async () => {
+      setPendingId(id)
+      setState({ id, state: next })
+      await Promise.all([setMatchState(id, next), prefersReducedMotion() ? null : new Promise((r) => setTimeout(r, LEAVE_MS))])
+      setPendingId(null)
+    })
+
+  const onListKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'j' && e.key !== 'k') return
+    e.preventDefault()
+    const i = present.findIndex((m) => m.id === resolvedId)
+    const next = e.key === 'ArrowDown' || e.key === 'j' ? present[Math.min(present.length - 1, Math.max(0, i) + 1)] : present[Math.max(0, (i < 0 ? 1 : i) - 1)]
+    if (!next) return
+    select(next.id)
+    document.getElementById(`match-${next.id}`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  const split = !stillMatching && matches.length > 0 && visible.length > 0
+
   return (
-    <div>
-      <div className="fade-up mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className={cn(split && 'lg:-mb-8 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:overflow-hidden')}>
+      <div className={cn('fade-up mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-4 lg:shrink-0', reading && 'hidden lg:flex')}>
         {heading}
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {showFilters && !stillMatching && (
@@ -270,21 +325,40 @@ export function MatchBoard({
       {stillMatching ? null : matches.length === 0 ? (
         empty
       ) : visible.length ? (
-        <div className="space-y-4">
-          {visible.map((m, i) => (
-            <MatchCard key={m.id} match={m} index={i} />
-          ))}
-          {lockedCount > 0 && (
-            <div style={{ '--i': Math.min(visible.length, 9) + 1 } as React.CSSProperties} className="fade-up rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
-              <p className="font-hunt text-lg font-bold text-gray-900">
-                +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'} for you
-              </p>
-              <p className="mt-1 text-sm text-gray-600">Upgrade to see every match, with full explanations, every week.</p>
-              <Link href="/app/settings" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-orange-600">
-                See plans
-              </Link>
+        <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17.5rem,24rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
+          <div className={cn('lg:min-h-0 lg:overflow-y-auto', reading && 'hidden lg:block')}>
+            <div role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="space-y-2 outline-none">
+              {visible.map((m, i) => (
+                <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />
+              ))}
             </div>
-          )}
+            {lockedCount > 0 && (
+              <div style={{ '--i': Math.min(visible.length, 9) + 1 } as React.CSSProperties} className="fade-up mt-2 rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
+                <p className="font-hunt text-lg font-bold text-gray-900">
+                  +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'} for you
+                </p>
+                <p className="mt-1 text-sm text-gray-600">Upgrade to see every match, with full explanations, every week.</p>
+                <Link href="/app/settings" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-orange-600">
+                  See plans
+                </Link>
+              </div>
+            )}
+          </div>
+          <div ref={pane} className={cn('lg:min-h-0 lg:overflow-y-auto', !reading && 'hidden lg:block')}>
+            {selected ? (
+              <MatchDetail
+                match={selected}
+                state={states[selected.id] ?? selected.state}
+                pending={pending && pendingId === selected.id}
+                onMove={(next) => move(selected.id, next)}
+                onBack={() => setReading(false)}
+              />
+            ) : (
+              <div className="hidden rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center lg:block">
+                <p className="text-sm text-gray-500">Select a role to read the listing.</p>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center">

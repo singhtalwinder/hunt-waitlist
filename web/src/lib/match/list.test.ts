@@ -7,6 +7,7 @@ import {
   matchesHref,
   parseMatchQuery,
   parseNewMatchIds,
+  parseSelectedMatch,
   postedMs,
   queryHasFilters,
   salarySortValue,
@@ -65,6 +66,19 @@ describe('matchesHref', () => {
     expect(matchesHref('saved', { ...DEFAULT_QUERY, sort: 'newest', places: ['hybrid'], unseen: true })).toBe(
       '/app/matches?tab=saved&sort=newest&place=hybrid&unseen=1',
     )
+  })
+
+  it('appends the open job when one is selected', () => {
+    expect(matchesHref('new', DEFAULT_QUERY, 'm1')).toBe('/app/matches?job=m1')
+    expect(matchesHref('saved', DEFAULT_QUERY, 'm1')).toBe('/app/matches?tab=saved&job=m1')
+  })
+})
+
+describe('parseSelectedMatch', () => {
+  it('reads a job id and ignores empty or overlong values', () => {
+    expect(parseSelectedMatch({ job: 'm1' })).toBe('m1')
+    expect(parseSelectedMatch({})).toBeNull()
+    expect(parseSelectedMatch({ job: 'x'.repeat(80) })).toBeNull()
   })
 })
 

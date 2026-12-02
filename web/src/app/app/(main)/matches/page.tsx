@@ -12,7 +12,8 @@ import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
-import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, postedMs, salarySortValue } from '@/lib/match/list'
+import { htmlToText } from '@/lib/engine/text'
+import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, parseSelectedMatch, postedMs, salarySortValue } from '@/lib/match/list'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -36,6 +37,12 @@ function ago(iso: string | null): string | null {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 30 ? `${days}d ago` : null
 }
 
+function listingText(raw: string | null): string | null {
+  if (!raw?.trim()) return null
+  if (/<[a-z][\s\S]*>/i.test(raw) || /&lt;\/?[a-z]/i.test(raw)) return htmlToText(raw)
+  return raw.trim()
+}
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 export default async function MatchesPage({ searchParams }: PageProps<'/app/matches'>) {
@@ -56,7 +63,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   let q = db
     .from('matches')
     .select(
-      'id, score, verdict, state, explanation, shown_at, created_at, jobs(title, url, apply_url, location_raw, workplace, seniority, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, logo_url))',
+      'id, score, verdict, state, explanation, shown_at, created_at, jobs(title, url, apply_url, location_raw, workplace, seniority, employment_type, skills, description, salary_min, salary_max, salary_currency, posted_at, first_seen_at, status, companies(name, logo_url))',
     )
     .eq('candidate_id', candidate.id)
     .eq('state', tab)
@@ -104,9 +111,15 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           postedAgo: ago(j.posted_at ?? j.first_seen_at),
           applyUrl: j.apply_url ?? j.url,
           closed: j.status === 'closed',
+          description: listingText(j.description),
+          skills: j.skills ?? [],
+          employmentType: j.employment_type,
         },
       }
     })
+
+  const requested = parseSelectedMatch(params)
+  const initialSelectedId = requested && matches.some((m) => m.id === requested) ? requested : null
 
   const shownIds = new Set(matches.map((m) => m.id))
   const unseen = (rows ?? []).filter((m) => !m.shown_at && shownIds.has(m.id)).map((m) => m.id)
@@ -149,6 +162,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         }
         tab={tab}
         initialQuery={query}
+        initialSelectedId={initialSelectedId}
         matches={matches}
         lockedCount={lockedCount}
         counts={{ saved: count('saved'), applied: count('applied') }}
