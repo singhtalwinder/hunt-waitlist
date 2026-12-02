@@ -237,7 +237,7 @@ export function MatchBoard({
 
   return (
     <div className={cn(split && 'lg:-mb-8 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:overflow-hidden')}>
-      <div className={cn('fade-up mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-4 lg:shrink-0', reading && 'hidden lg:flex')}>
+      <div className={cn('fade-up mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-3 lg:shrink-0', reading && 'hidden lg:flex')}>
         {heading}
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {showFilters && !stillMatching && (
@@ -333,7 +333,7 @@ export function MatchBoard({
               aria-activedescendant={selected ? `match-${selected.id}` : undefined}
               tabIndex={0}
               onKeyDown={onListKey}
-              className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white outline-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+              className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white outline-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto"
             >
               {visible.map((m, i) => (
                 <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />

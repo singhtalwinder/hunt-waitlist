@@ -87,11 +87,11 @@ export function MatchCard({
     <div
       style={{ '--i': Math.min(index, 8) } as React.CSSProperties}
       className={cn(
-        'fade-up grid transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-in-out-soft)]',
-        leaving ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+        'fade-up grid min-h-12 transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-in-out-soft)] lg:min-h-8 lg:max-h-14',
+        leaving ? 'grid-rows-[0fr] opacity-0 lg:flex-none lg:min-h-0 lg:max-h-0' : 'grid-rows-[1fr] lg:flex-1',
       )}
     >
-      <div className={cn('min-h-0', leaving && 'overflow-hidden')}>
+      <div className="min-h-0 overflow-hidden">
         <article
           id={`match-${match.id}`}
           role="option"
@@ -105,20 +105,20 @@ export function MatchCard({
             }
           }}
           className={cn(
-            'relative flex h-14 cursor-pointer items-center gap-2.5 px-3 outline-none',
+            'relative flex h-12 cursor-pointer items-center gap-2.5 px-3 outline-none lg:h-full',
             selected ? 'bg-gray-50' : 'hover:bg-gray-50/80',
           )}
         >
           {selected && <span className="absolute inset-y-0 left-0 w-0.5 bg-gray-900" />}
-          <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-50 font-hunt text-xs font-bold text-gray-500">
+          <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-50 font-hunt text-xs font-bold text-gray-500">
             {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <h3 className="truncate text-sm font-semibold leading-5 text-gray-900">{job.title}</h3>
+              <h3 className="truncate text-[13px] font-semibold leading-4 text-gray-900">{job.title}</h3>
               {match.isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" title="New" />}
             </div>
-            <p className="truncate text-xs leading-4 text-gray-500">
+            <p className="truncate text-[11px] leading-4 text-gray-500">
               {job.company}
               {place && <span className="text-gray-400"> · {place}</span>}
               {job.closed && <span className="text-gray-400"> · Closed</span>}

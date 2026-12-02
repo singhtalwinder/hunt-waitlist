@@ -163,7 +163,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
       <MatchBoard
         heading={
           <div>
-            <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{welcome ? "You're in." : 'Your matches'}</h1>
+            <h1 className="font-hunt text-2xl font-bold text-black">{welcome ? "You're in." : 'Your matches'}</h1>
             <p className="mt-1 text-gray-600">{subtitle}</p>
           </div>
         }
