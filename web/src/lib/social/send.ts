@@ -1,4 +1,5 @@
 import { Resend } from 'resend'
+import { withEmailTracking } from '@/lib/digest/email-track'
 
 /**
  * The hourly post drafts send with their own Resend key (`TWEET_RESEND_API_KEY`), not the shared `RESEND_API_KEY`.
@@ -23,7 +24,11 @@ export async function sendPostEmail(message: {
   if (!key) return { sent: false, reason: 'TWEET_RESEND_API_KEY not set' }
   const { idempotencyKey, ...email } = message
   const { data, error } = await new Resend(key).emails.send(
-    { from: process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>', ...email },
+    {
+      from: process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
+      ...email,
+      html: withEmailTracking(email.html, 'ops', 'tweet'),
+    },
     { idempotencyKey },
   )
   if (error || !data) return { sent: false, reason: error?.message ?? 'Unknown Resend error' }

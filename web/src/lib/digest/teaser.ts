@@ -119,6 +119,8 @@ export function renderMatchTeaser(input: {
   total: number
   strong: number
   footer: string
+  /** Included in the plain-text part so people without HTML still get a working link. */
+  unsubscribe?: string
   now?: Date
 }) {
   const now = input.now ?? new Date()
@@ -187,6 +189,7 @@ ${cards.join('')}${
     more > 0 ? `\n+ ${more} more waiting.` : '',
     '',
     `See who's hiring: ${appUrl}`,
+    ...(input.unsubscribe ? ['', `Unsubscribe: ${input.unsubscribe}`] : []),
   ].join('\n')
 
   return {

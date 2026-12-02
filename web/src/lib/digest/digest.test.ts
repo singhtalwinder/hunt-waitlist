@@ -19,6 +19,9 @@ describe('renderDigest', () => {
     expect(email.html).toContain('&lt;payments&gt;')
     expect(email.html).not.toContain('<payments>')
     expect(email.text).toContain('https://jobs.example.com/2')
+    expect(email.html).toContain('href="https://x/u"')
+    expect(email.html).toContain('Unsubscribe')
+    expect(email.text).toContain('Unsubscribe: https://x/u')
   })
 
   it('says so honestly when nothing fits', () => {

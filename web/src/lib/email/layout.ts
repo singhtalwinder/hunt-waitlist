@@ -60,3 +60,37 @@ export function brandEmailLayout({ preheader, body, footer, logoSrc }: { prehead
 export function pillButton(href: string, label: string): string {
   return `<a href="${escapeHtml(href)}" style="display:inline-block;background:#FF4500;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 30px;border-radius:999px;box-shadow:0 8px 20px rgba(255,69,0,.25);">${escapeHtml(label)}</a>`
 }
+
+/** Footer chrome link. An `<a>`, not a `<button>` — Gmail and Apple Mail ignore buttons. */
+export function unsubscribeButton(href: string, label = 'Unsubscribe'): string {
+  return `<a href="${escapeHtml(href)}" style="color:${gray[400]};text-decoration:underline;font-size:11px;font-weight:400;">${escapeHtml(label)}</a>`
+}
+
+/** Note + tiny unsubscribe / settings chrome. Used on every candidate email. */
+export function candidateFooter(unsubscribe: string, note: string): string {
+  const settings = `<a href="${escapeHtml(siteUrl())}/app/settings" style="color:${gray[400]};text-decoration:underline;font-size:11px;font-weight:400;">Email settings</a>`
+  return `${note}<br><span style="font-size:11px;color:${gray[400]}">${unsubscribeButton(unsubscribe)} · ${settings}</span>`
+}
+
+/** RFC 8058 headers so Gmail/Yahoo show their native unsubscribe control and one-click POST works. */
+export function unsubscribeHeaders(url: string): Record<string, string> {
+  return { 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+}
+
+const hasUnsubscribe = (s: string) => /unsubscribe/i.test(s)
+
+/** Adds the footer and a plain-text line when a template forgot them. */
+export function ensureUnsubscribe(
+  html: string,
+  text: string,
+  unsubscribe: string,
+  note = 'You get this because you signed up to Hunt.',
+): { html: string; text: string } {
+  const nextHtml = hasUnsubscribe(html)
+    ? html
+    : html.includes('</body>')
+      ? html.replace('</body>', `<p style="margin:26px 2px 0;font-size:12px;line-height:1.6;color:${gray[500]}">${candidateFooter(unsubscribe, note)}</p></body>`)
+      : html + candidateFooter(unsubscribe, note)
+  const nextText = hasUnsubscribe(text) ? text : `${text.trimEnd()}\n\nUnsubscribe: ${unsubscribe}`
+  return { html: nextHtml, text: nextText }
+}

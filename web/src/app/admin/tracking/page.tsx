@@ -15,6 +15,8 @@ export default async function TrackingFunnelPage({ searchParams }: { searchParam
   const apply = eventCount(stats, 'apply_cta_clicked')
   const sessions = eventCount(stats, 'session_started')
   const emails = eventCount(stats, 'email_sent')
+  const opened = eventCount(stats, 'email_opened')
+  const clicked = eventCount(stats, 'email_clicked')
   const stepRows = stats.onboarding_steps ?? []
   const stepUsers = new Map(stepRows.map((s) => [s.step, s.users]))
   const alertEmails = Math.max(0, emails.n - stats.digests)
@@ -54,7 +56,7 @@ export default async function TrackingFunnelPage({ searchParams }: { searchParam
         <Stat
           label="Emails sent"
           value={Math.max(emails.n, stats.digests)}
-          hint={`${stats.digests} weekly digest${alertEmails ? ` · ${alertEmails} alerts` : ''}`}
+          hint={`${stats.digests} weekly digest${alertEmails ? ` · ${alertEmails} alerts` : ''}${opened.n ? ` · ${opened.n} opens` : ''}${clicked.n ? ` · ${clicked.n} clicks` : ''}`}
         />
         <Stat
           label="Return visits"

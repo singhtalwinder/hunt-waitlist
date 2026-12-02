@@ -9,7 +9,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { asAttachment, blurredHtml, blurredListingPng, blurredLogoPng, brandMarkPng, logoHtml, logoPng, type InlineImage } from '../src/lib/email/images'
-import { brandEmailLayout, button, emailLayout, escapeHtml, FONT_HEADING, gray, pillButton } from '../src/lib/email/layout'
+import { brandEmailLayout, button, candidateFooter, emailLayout, escapeHtml, FONT_HEADING, gray, pillButton } from '../src/lib/email/layout'
 import { sendEmail } from '../src/lib/email/send'
 import { siteUrl } from '../src/lib/env'
 import { createServiceClient } from '../src/lib/supabase/service'
@@ -114,7 +114,7 @@ const hoursOld = (d: Date) => (Date.now() - d.getTime()) / 36e5
 const p = (s: string, extra = '') => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;${extra}">${s}</p>`
 const pill = (v: Item['verdict'], score: number) =>
   `<span style="display:inline-block;font-size:12px;font-weight:700;color:${tone(v).fg};background:${tone(v).bg};border-radius:999px;padding:3px 10px;letter-spacing:.02em">${v === 'strong' ? 'Strong fit' : 'Stretch'} · ${score}</span>`
-const footer = `You get this because you signed up to Hunt. <a href="${siteUrl()}/app/settings" style="color:#78716c">Email settings</a> · <a href="#" style="color:#78716c">Unsubscribe</a>`
+const footer = candidateFooter(`${siteUrl()}/api/unsubscribe`, 'You get this because you signed up to Hunt.')
 const appUrl = `${siteUrl()}/app/matches`
 
 function load(items: Item[]) {
@@ -493,7 +493,14 @@ for (const [n, [file, render]] of Object.entries(designs).entries()) {
   if (SEND) {
     if (!account?.email) throw new Error('Candidate has no account email to send to')
     const text = html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
-    const r = await sendEmail({ to: account.email, subject: `[Test draft ${n + 1}/${total}] ${subject}`, html, text, attachments: [...img.list.values()].map(asAttachment) })
+    const r = await sendEmail({
+      to: account.email,
+      subject: `[Test draft ${n + 1}/${total}] ${subject}`,
+      html,
+      text,
+      attachments: [...img.list.values()].map(asAttachment),
+      track: { candidateId: cand.id, kind: 'alert' },
+    })
     console.log(r.sent ? `  sent to ${account.email} (${r.id})` : `  FAILED: ${r.reason}`)
   }
 }

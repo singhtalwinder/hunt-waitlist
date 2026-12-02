@@ -26,8 +26,17 @@ const item = (over: Partial<TeaserItem> = {}): TeaserItem => ({
   ...over,
 })
 
+const UNSUB = 'https://example.com/unsub'
 const render = (items: TeaserItem[], extra: { total?: number; strong?: number } = {}) =>
-  renderMatchTeaser({ name: 'Priya Nair', items, total: extra.total ?? items.length, strong: extra.strong ?? items.length, footer: alertFooter('https://example.com/unsub'), now: NOW })
+  renderMatchTeaser({
+    name: 'Priya Nair',
+    items,
+    total: extra.total ?? items.length,
+    strong: extra.strong ?? items.length,
+    footer: alertFooter(UNSUB),
+    unsubscribe: UNSUB,
+    now: NOW,
+  })
 
 describe('leaks', () => {
   it('catches the company by name, by a distinctive word of it, or by its website', () => {
@@ -131,8 +140,11 @@ describe('renderMatchTeaser', () => {
   })
 
   it('carries the twice-a-day footer and escapes anything that came from a listing', () => {
-    const { html } = render([item({ strengths: ['Saved <script>x</script> & more'], why: '' })])
+    const { html, text } = render([item({ strengths: ['Saved <script>x</script> & more'], why: '' })])
     expect(html).toContain('9am and 6pm your time')
+    expect(html).toContain(`href="${UNSUB}"`)
+    expect(html).toContain('Unsubscribe')
+    expect(text).toContain(`Unsubscribe: ${UNSUB}`)
     expect(html).not.toContain('<script>')
     expect(html).toContain('&amp; more')
   })

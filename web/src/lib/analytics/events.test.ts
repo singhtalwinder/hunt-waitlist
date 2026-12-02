@@ -23,5 +23,7 @@ describe('product tracking helpers', () => {
     expect(eventDetail('onboarding_step', { step: 'resume' })).toBe('Resume')
     expect(eventDetail('apply_cta_clicked', { company: 'Acme' })).toBe('Acme')
     expect(eventDetail('matches_checked', { returning: true, unseen: 3 })).toBe('3 new since last look')
+    expect(eventDetail('email_opened', { kind: 'onboarding_nudge' })).toBe('Onboarding')
+    expect(eventDetail('email_clicked', { kind: 'alert', url: 'https://hunt.careers/app/matches' })).toBe('Match alert · /app/matches')
   })
 })

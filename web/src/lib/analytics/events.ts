@@ -10,6 +10,8 @@ export const PRODUCT_EVENTS = [
   'apply_cta_clicked',
   'session_started',
   'email_sent',
+  'email_opened',
+  'email_clicked',
   'matches_checked',
 ] as const
 
@@ -26,6 +28,8 @@ export const EVENT_LABELS: Record<ProductEventName, string> = {
   apply_cta_clicked: 'Apply CTA clicked',
   session_started: 'Session',
   email_sent: 'Email sent',
+  email_opened: 'Email opened',
+  email_clicked: 'Email clicked',
   matches_checked: 'Checked matches',
 }
 
@@ -98,10 +102,11 @@ export function eventDetail(name: ProductEventName | string, props: Record<strin
     const strong = Number(props.strong ?? 0)
     return `${inserted} new${strong ? ` · ${strong} strong` : ''}${typeof props.reason === 'string' ? ` · ${props.reason}` : ''}`
   }
-  if (name === 'email_sent') {
-    const kind = props.kind === 'alert' ? 'Match alert' : 'Weekly digest'
+  if (name === 'email_sent' || name === 'email_opened' || name === 'email_clicked') {
+    const kind = props.kind === 'alert' ? 'Match alert' : props.kind === 'onboarding_nudge' ? 'Onboarding' : props.kind === 'digest' ? 'Weekly digest' : ''
     const items = Number(props.items ?? 0)
-    return `${kind}${items ? ` · ${items} roles` : ''}`
+    const extra = name === 'email_sent' && items ? ` · ${items} roles` : name === 'email_clicked' && typeof props.url === 'string' ? ` · ${props.url.replace(/^https?:\/\/[^/]+/, '') || '/'}` : ''
+    return `${kind}${extra}`.trim()
   }
   if (name === 'apply_cta_clicked' && typeof props.company === 'string') return props.company
   if (name === 'matches_checked') {

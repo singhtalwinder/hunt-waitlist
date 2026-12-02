@@ -30,6 +30,13 @@ writeFileSync('/tmp/hunt-alert-preview.html', built.html)
 console.log(`Subject: ${built.subject}\n${built.total} matches. HTML written to /tmp/hunt-alert-preview.html`)
 
 if (send) {
-  const r = await sendEmail({ to: built.to, subject: `[Test] ${built.subject}`, html: built.html, text: built.text, headers: built.headers })
+  const r = await sendEmail({
+    to: built.to,
+    subject: `[Test] ${built.subject}`,
+    html: built.html,
+    text: built.text,
+    unsubscribeUrl: built.unsubscribeUrl,
+    track: { candidateId: c.id, kind: 'alert' },
+  })
   console.log(r.sent ? `Sent to ${built.to} (${r.id})` : `FAILED: ${r.reason}`)
 }

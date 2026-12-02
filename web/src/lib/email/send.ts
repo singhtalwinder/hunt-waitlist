@@ -1,4 +1,7 @@
 import { Resend } from 'resend'
+import { withEmailTracking } from '@/lib/digest/email-track'
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/digest/unsubscribe'
+import { ensureUnsubscribe, unsubscribeHeaders } from '@/lib/email/layout'
 
 let client: Resend | null = null
 
@@ -14,6 +17,10 @@ export interface EmailMessage {
   /** Same key → Resend sends at most once, so task retries can't double-send. */
   idempotencyKey?: string
   headers?: Record<string, string>
+  /** Signed unsubscribe URL. Sets List-Unsubscribe so Gmail's native unsubscribe works. */
+  unsubscribeUrl?: string
+  /** When set, HTML gets an open pixel and links are rewritten through the click endpoint. */
+  track?: { candidateId: string; kind: string }
   /** Inline images referenced from the HTML as `cid:<contentId>`. */
   attachments?: { filename: string; content: Buffer; contentType?: string; contentId?: string }[]
 }
@@ -23,15 +30,24 @@ export type SendResult = { sent: true; id: string } | { sent: false; reason: str
 export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   if (!process.env.RESEND_API_KEY) return { sent: false, reason: 'RESEND_API_KEY not set' }
   client ??= new Resend(process.env.RESEND_API_KEY)
+  const candidateId = message.track?.candidateId
+  const unsubscribeUrl =
+    message.unsubscribeUrl ?? (candidateId && /^[0-9a-f-]{36}$/i.test(candidateId) ? signedUnsubscribeUrl(candidateId) : undefined)
+  const ensured = unsubscribeUrl ? ensureUnsubscribe(message.html, message.text, unsubscribeUrl) : { html: message.html, text: message.text }
+  const html = message.track ? withEmailTracking(ensured.html, message.track.candidateId, message.track.kind) : ensured.html
+  const headers = {
+    ...(unsubscribeUrl ? unsubscribeHeaders(unsubscribeUrl) : {}),
+    ...message.headers,
+  }
   const { data, error } = await client.emails.send(
     {
       from: process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
       replyTo: process.env.EMAIL_REPLY_TO ?? 'support@hunt.careers',
       to: message.to,
       subject: message.subject,
-      html: message.html,
-      text: message.text,
-      headers: message.headers,
+      html,
+      text: ensured.text,
+      headers: Object.keys(headers).length ? headers : undefined,
       attachments: message.attachments,
     },
     message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : undefined,

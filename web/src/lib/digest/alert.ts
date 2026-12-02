@@ -1,5 +1,6 @@
 import { track } from '@/lib/analytics/track'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
+import { candidateFooter } from '@/lib/email/layout'
 import { sendEmail } from '@/lib/email/send'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import type { ServiceClient } from '@/lib/supabase/service'
@@ -34,7 +35,10 @@ interface AlertRow {
 }
 
 export function alertFooter(unsubscribe: string): string {
-  return `You asked us to tell you when new roles matched. We only email when there is something new, at most twice a day, at 9am and 6pm your time. <a href="${unsubscribe}" style="color:#6b7280">Stop these emails</a>`
+  return candidateFooter(
+    unsubscribe,
+    'You asked us to tell you when new roles matched. We only email when there is something new, at most twice a day, at 9am and 6pm your time.',
+  )
 }
 
 /**
@@ -53,7 +57,7 @@ async function markAlerted(db: ServiceClient, candidateId: string, at: Date): Pr
 export type AlertResult = { status: 'sent' | 'none' | 'skipped' | 'failed'; reason?: string; items?: number }
 
 type Built =
-  | { status: 'ready'; to: string; subject: string; html: string; text: string; headers: Record<string, string>; total: number; userId: string }
+  | { status: 'ready'; to: string; subject: string; html: string; text: string; unsubscribeUrl: string; total: number; userId: string }
   | { status: 'none' | 'skipped'; reason?: string }
 
 /**
@@ -119,14 +123,21 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
   })
   const total = count ?? rows.length
   const unsubscribe = unsubscribeUrl(candidateId)
-  const email = renderMatchTeaser({ name: c.full_name, items, total, strong: rows.filter((m) => m.verdict === 'strong').length, footer: alertFooter(unsubscribe) })
+  const email = renderMatchTeaser({
+    name: c.full_name,
+    items,
+    total,
+    strong: rows.filter((m) => m.verdict === 'strong').length,
+    footer: alertFooter(unsubscribe),
+    unsubscribe,
+  })
   return {
     status: 'ready',
     to: profile.email,
     ...email,
     total,
     userId: c.user_id,
-    headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    unsubscribeUrl: unsubscribe,
   }
 }
 
@@ -139,8 +150,16 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
 export async function sendMatchAlert(db: ServiceClient, candidateId: string, slot: string, now: Date = new Date()): Promise<AlertResult> {
   const built = await buildMatchAlert(db, candidateId)
   if (built.status !== 'ready') return built
-  const { to, subject, html, text, headers, total, userId } = built
-  const result = await sendEmail({ to, subject, html, text, idempotencyKey: `match-alert:${candidateId}:${slot}`, headers })
+  const { to, subject, html, text, unsubscribeUrl, total, userId } = built
+  const result = await sendEmail({
+    to,
+    subject,
+    html,
+    text,
+    idempotencyKey: `match-alert:${candidateId}:${slot}`,
+    unsubscribeUrl,
+    track: { candidateId, kind: 'alert' },
+  })
   if (!result.sent) return { status: 'failed', reason: result.reason }
 
   // Only once the email is out, so a failed send retries at the next slot with the same matches. The teaser doesn't name

@@ -1,7 +1,7 @@
 import { track } from '@/lib/analytics/track'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
-import { button, emailLayout, escapeHtml } from '@/lib/email/layout'
+import { button, candidateFooter, emailLayout, escapeHtml } from '@/lib/email/layout'
 import { sendEmail } from '@/lib/email/send'
 import { siteUrl } from '@/lib/env'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
@@ -24,7 +24,7 @@ export function renderDigest(input: { name: string | null; items: DigestItem[]; 
   const first = input.name?.split(' ')[0]
   const hi = first ? `Hi ${escapeHtml(first)},` : 'Hi,'
   const appUrl = `${siteUrl()}/app/matches`
-  const footer = `You get this because you signed up to Hunt. <a href="${siteUrl()}/app/settings" style="color:#78716c">Email settings</a> · <a href="${input.unsubscribe}" style="color:#78716c">Unsubscribe</a>`
+  const footer = candidateFooter(input.unsubscribe, 'You get this because you signed up to Hunt.')
 
   if (!input.items.length) {
     const subject = 'No strong fits this week'
@@ -123,7 +123,8 @@ export async function sendDigest(db: ServiceClient, candidateId: string, weekKey
     to: profile.email,
     ...email,
     idempotencyKey: `digest:${candidateId}:${weekKey}`,
-    headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    unsubscribeUrl: unsubscribe,
+    track: { candidateId, kind: 'digest' },
   })
   const status = !result.sent ? 'failed' : items.length ? 'sent' : 'empty'
   await db.from('digests').insert({

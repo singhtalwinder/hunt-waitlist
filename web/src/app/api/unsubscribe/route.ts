@@ -12,25 +12,38 @@ async function unsubscribe(req: NextRequest): Promise<boolean> {
 
 const page = (title: string, body: string) =>
   new NextResponse(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:480px;margin:80px auto;padding:0 20px;color:#111;line-height:1.6"><h1 style="font-size:22px">${title}</h1><p style="color:#555">${body}</p><p><a href="${siteUrl()}/app/settings" style="color:#FF4500">Email settings →</a></p></body></html>`,
+    `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
+<body style="margin:0;background:#f9fafb;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#111827">
+  <div style="max-width:440px;margin:80px auto;padding:0 20px">
+    <a href="${siteUrl()}" style="font-weight:800;font-size:22px;letter-spacing:-0.02em;color:#111827;text-decoration:none">hunt<span style="color:#FF4500">.</span></a>
+    <h1 style="margin:28px 0 10px;font-size:22px;line-height:1.3">${title}</h1>
+    <div style="color:#4b5563;line-height:1.6">${body}</div>
+    <p style="margin-top:24px"><a href="${siteUrl()}/app/settings" style="color:#FF4500">Email settings →</a></p>
+  </div>
+</body>
+</html>`,
     { headers: { 'content-type': 'text/html; charset=utf-8' } },
   )
 
-/** Link click from the email footer. GET only confirms: link scanners prefetch URLs and must not unsubscribe anyone. */
+const unsubButton = (action: string) =>
+  `<form method="post" action="${action}"><button type="submit" style="background:#FF4500;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer">Unsubscribe</button></form>`
+
+/** Link click from the email. GET only confirms: link scanners prefetch URLs and must not unsubscribe anyone. */
 export async function GET(req: NextRequest) {
-  if (!verifyUnsubscribe(req.nextUrl.searchParams.get('c'), req.nextUrl.searchParams.get('t'))) {
-    return page('Link not valid', 'This unsubscribe link is invalid. You can turn the email off in your settings.')
+  const c = req.nextUrl.searchParams.get('c')
+  const t = req.nextUrl.searchParams.get('t')
+  if (!verifyUnsubscribe(c, t)) {
+    return page('Link not valid', '<p>This unsubscribe link is invalid. You can turn emails off in your settings.</p>')
   }
   const action = `${req.nextUrl.pathname}${req.nextUrl.search}`.replace(/"/g, '')
-  return page(
-    'Unsubscribe from match emails?',
-    `<form method="post" action="${action}"><button style="background:#FF4500;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:15px;cursor:pointer">Unsubscribe</button></form>`,
-  )
+  return page('Unsubscribe from Hunt emails?', `${unsubButton(action)}<p style="margin-top:14px">You will stop getting match emails. Your matches stay in the app.</p>`)
 }
 
 /** The confirm button above, and RFC 8058 one-click unsubscribe from the List-Unsubscribe header. */
 export async function POST(req: NextRequest) {
   return (await unsubscribe(req))
-    ? page("You're unsubscribed", "You won't get match emails from us any more, neither the weekly list nor new-match alerts. Your matches are still in the app whenever you want them.")
+    ? page("You're unsubscribed", "<p>You won't get match emails from us any more, neither the weekly list nor new-match alerts. Your matches are still in the app whenever you want them.</p>")
     : new NextResponse('Invalid link', { status: 400 })
 }

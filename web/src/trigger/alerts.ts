@@ -52,6 +52,7 @@ export const healthCheck = schedules.task({
             body: `<h2 style="margin:0 0 8px;font-size:18px;">${escapeHtml(alert.title)}</h2><p style="margin:0 0 16px;line-height:1.6;color:#44403c;">${escapeHtml(alert.detail)}</p><a href="${siteUrl()}/admin" style="color:#FF4500;">Open admin →</a>`,
           }),
           idempotencyKey: `alert:${alert.key}:${Math.floor(Date.now() / 3600_000)}`,
+          track: { candidateId: 'ops', kind: 'health' },
         })
       }
     }
@@ -118,6 +119,7 @@ ${table}${brokenList}<a href="${siteUrl()}/admin" style="color:#FF4500;font-size
       text: `${headline}\n\n${rows.map((r) => `${r.method}: ${r.rate}% of ${r.total}`).join('\n')}\n\n${siteUrl()}/admin`,
       html: emailLayout({ preheader: headline, body }),
       idempotencyKey: `health-digest:${new Date().toISOString().slice(0, 10)}`,
+      track: { candidateId: 'ops', kind: 'health' },
     })
     return result
   },

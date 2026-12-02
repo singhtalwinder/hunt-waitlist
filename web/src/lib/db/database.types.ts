@@ -41,6 +41,8 @@ export type Database = {
           id: string
           last_digest_at: string | null
           last_matched_at: string | null
+          last_nudge_at: string | null
+          last_nudge_stage: string | null
           notify_when_matches: boolean
           onboarding_completed_at: string | null
           parse_error: string | null
@@ -60,6 +62,8 @@ export type Database = {
           id?: string
           last_digest_at?: string | null
           last_matched_at?: string | null
+          last_nudge_at?: string | null
+          last_nudge_stage?: string | null
           notify_when_matches?: boolean
           onboarding_completed_at?: string | null
           parse_error?: string | null
@@ -79,6 +83,8 @@ export type Database = {
           id?: string
           last_digest_at?: string | null
           last_matched_at?: string | null
+          last_nudge_at?: string | null
+          last_nudge_stage?: string | null
           notify_when_matches?: boolean
           onboarding_completed_at?: string | null
           parse_error?: string | null
