@@ -34,10 +34,10 @@ export function RoleFamilies() {
               <li key={id}>
                 <Link
                   href={href}
-                  className="flex h-24 items-center gap-3 rounded-2xl border border-orange-100 bg-white px-3.5 py-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-orange-100"
+                  className="flex min-h-24 items-center gap-3 rounded-2xl border border-orange-100 bg-white px-3.5 py-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-orange-100"
                 >
                   <span className="shrink-0">
-                    <Icon size={28} color="#111111" secondaryColor="#FF4500" secondaryOpacity={0.55} />
+                    <Icon />
                   </span>
                   <span className="text-sm font-medium leading-snug text-gray-900">{ROLE_FAMILY_LABELS[id]}</span>
                 </Link>
