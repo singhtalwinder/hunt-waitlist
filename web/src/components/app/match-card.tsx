@@ -81,7 +81,6 @@ export function MatchCard({
   const leaving = state !== match.state
   const { job } = match
   const strong = match.verdict === 'strong'
-  const place = [job.location, pretty(job.workplace, WORKPLACE_LABEL), job.postedAgo].filter((x): x is string => !!x)
 
   return (
     <div
@@ -114,26 +113,15 @@ export function MatchCard({
               {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-hidden">
-                {match.isNew && <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}
-                <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', strong ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {match.isNew && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', strong ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
                   {strong ? 'Strong fit' : 'Stretch'} · {match.score}
                 </span>
-                {job.closed && <span className="truncate rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">No longer listed</span>}
+                {job.closed && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">No longer listed</span>}
               </div>
-              <h3 className="mt-1.5 truncate text-[15px] font-semibold leading-5 text-gray-900">{job.title}</h3>
-              <p className="flex min-w-0 items-baseline gap-2 text-sm">
-                <span className="min-w-0 truncate text-gray-600">
-                  {job.company}
-                  {place.map((x) => (
-                    <span key={x} className="text-gray-400">
-                      {' '}
-                      · {x}
-                    </span>
-                  ))}
-                </span>
-                {job.salary && <span className="ml-auto shrink-0 text-gray-600">{job.salary}</span>}
-              </p>
+              <h3 className="mt-1.5 text-[15px] font-semibold leading-5 text-gray-900 break-words">{job.title}</h3>
+              <p className="text-sm text-gray-600 break-words">{job.company}</p>
             </div>
           </div>
         </article>

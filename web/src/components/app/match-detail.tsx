@@ -44,16 +44,17 @@ export function MatchDetail({
               </span>
               {job.closed && <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-500">No longer listed</span>}
             </div>
-            <h2 className="mt-2 text-xl font-semibold leading-snug text-gray-900">{job.title}</h2>
-            <p className="text-sm text-gray-600">
-              {job.company}
-              {meta.map((x) => (
-                <span key={x} className="text-gray-400">
-                  {' '}
-                  · {x}
-                </span>
-              ))}
-            </p>
+            <h2 className="mt-2 text-xl font-semibold leading-snug break-words text-gray-900">{job.title}</h2>
+            <p className="text-sm text-gray-600 break-words">{job.company}</p>
+            {meta.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {meta.map((x) => (
+                  <li key={x} className="rounded-full bg-gray-50 px-2.5 py-0.5 text-xs text-gray-600 ring-1 ring-gray-200">
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
