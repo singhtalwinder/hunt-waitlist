@@ -319,17 +319,17 @@ export interface FindLogoOpts {
  */
 export async function findLogo(domain: string, website: string | null, opts: FindLogoOpts = {}): Promise<FoundLogo | null> {
   const primary = website && /^https?:\/\//.test(website) ? website : `https://${domain}`
-  let best: FoundLogo | null = null
+  const found: { logo: FoundLogo | null } = { logo: null }
   const consider = (image: LogoImage | null, source: FoundLogo['source']) => {
-    if (image && (!best || image.size > best.size)) best = { ...image, source }
-    return !!best && best.size >= CRISP_PIXELS
+    if (image && (!found.logo || image.size > found.logo.size)) found.logo = { ...image, source }
+    return (found.logo?.size ?? 0) >= CRISP_PIXELS
   }
 
   const pages = opts.page ? [opts.page] : null
   if (pages) {
     const urls = [...new Set([...logoCandidates(pages[0].body, pages[0].url), ...(await manifestIcons(pages[0].body, pages[0].url))])]
     for (const url of urls.slice(0, MAX_TRIES)) {
-      if (consider(await downloadImage(url), 'site')) return best
+      if (consider(await downloadImage(url), 'site')) return found.logo
     }
   } else {
     for (const home of [primary, `https://www.${domain}`]) {
@@ -339,7 +339,7 @@ export async function findLogo(domain: string, website: string | null, opts: Fin
         if (page.status >= 400) continue
         const urls = [...new Set([...logoCandidates(page.body, page.url), ...(await manifestIcons(page.body, page.url))])]
         for (const url of urls.slice(0, MAX_TRIES)) {
-          if (consider(await downloadImage(url), 'site')) return best
+          if (consider(await downloadImage(url), 'site')) return found.logo
         }
         break // page loaded: the www variant will not differ
       } catch {
@@ -348,19 +348,18 @@ export async function findLogo(domain: string, website: string | null, opts: Fin
     }
   }
 
-  if (!best || best.size < CRISP_PIXELS) {
-    if (consider(await wikidataIcon(domain, website), 'catalog')) return best
-    if (consider(await appStoreIcon(domain, opts.name ?? undefined), 'catalog')) return best
+  if ((found.logo?.size ?? 0) < CRISP_PIXELS) {
+    if (consider(await wikidataIcon(domain, website), 'catalog')) return found.logo
+    if (consider(await appStoreIcon(domain, opts.name ?? undefined), 'catalog')) return found.logo
   }
 
   const upgrading = opts.beat !== undefined
-  if (!best && !upgrading) {
+  if (!found.logo && !upgrading) {
     const fallback = await downloadImage(googleFaviconUrl(domain), MIN_PIXELS)
     return fallback ? { ...fallback, source: 'favicon-service' } : null
   }
-  const found = best as FoundLogo | null
-  if (upgrading && found && found.size < Math.max(CRISP_PIXELS, (opts.beat ?? 0) * 1.5)) return null
-  return found
+  if (upgrading && found.logo && found.logo.size < Math.max(CRISP_PIXELS, (opts.beat ?? 0) * 1.5)) return null
+  return found.logo
 }
 
 let bucketReady = false
