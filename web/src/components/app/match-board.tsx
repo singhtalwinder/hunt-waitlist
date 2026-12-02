@@ -237,7 +237,7 @@ export function MatchBoard({
 
   return (
     <div className={cn(split && 'lg:-mb-8 lg:flex lg:h-[calc(100dvh-5.5rem)] lg:flex-col lg:overflow-hidden')}>
-      <div className={cn('fade-up mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-3 lg:shrink-0', reading && 'hidden lg:flex')}>
+      <div className={cn('fade-up mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-4 lg:shrink-0', reading && 'hidden lg:flex')}>
         {heading}
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {showFilters && !stillMatching && (
@@ -325,27 +325,20 @@ export function MatchBoard({
       {stillMatching ? null : matches.length === 0 ? (
         empty
       ) : visible.length ? (
-        <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
-          <div className={cn('lg:flex lg:min-h-0 lg:flex-col', reading && 'hidden lg:flex')}>
-            <div
-              role="listbox"
-              aria-label="Matches"
-              aria-activedescendant={selected ? `match-${selected.id}` : undefined}
-              tabIndex={0}
-              onKeyDown={onListKey}
-              className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white outline-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto"
-            >
+        <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17.5rem,24rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
+          <div className={cn('lg:min-h-0 lg:overflow-y-auto', reading && 'hidden lg:block')}>
+            <div role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="space-y-2 overflow-x-hidden outline-none">
               {visible.map((m, i) => (
                 <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />
               ))}
             </div>
             {lockedCount > 0 && (
-              <div style={{ '--i': Math.min(visible.length, 9) + 1 } as React.CSSProperties} className="fade-up mt-2 shrink-0 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-center">
-                <p className="font-hunt text-sm font-bold text-gray-900">
-                  +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'}
+              <div style={{ '--i': Math.min(visible.length, 9) + 1 } as React.CSSProperties} className="fade-up mt-2 rounded-2xl border border-orange-200 bg-orange-50 p-6 text-center">
+                <p className="font-hunt text-lg font-bold text-gray-900">
+                  +{lockedCount} more {lockedCount === 1 ? 'match' : 'matches'} for you
                 </p>
-                <p className="mt-0.5 text-xs text-gray-600">Upgrade to see every match.</p>
-                <Link href="/app/settings" className="mt-2 inline-block rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">
+                <p className="mt-1 text-sm text-gray-600">Upgrade to see every match, with full explanations, every week.</p>
+                <Link href="/app/settings" className="mt-4 inline-block rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-orange-600">
                   See plans
                 </Link>
               </div>

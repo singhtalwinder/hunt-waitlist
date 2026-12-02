@@ -81,17 +81,17 @@ export function MatchCard({
   const leaving = state !== match.state
   const { job } = match
   const strong = match.verdict === 'strong'
-  const place = pretty(job.workplace, WORKPLACE_LABEL) ?? job.location
+  const place = [job.location, pretty(job.workplace, WORKPLACE_LABEL), job.postedAgo].filter((x): x is string => !!x)
 
   return (
     <div
       style={{ '--i': Math.min(index, 8) } as React.CSSProperties}
       className={cn(
-        'fade-up grid min-h-12 transition-[grid-template-rows,opacity] duration-500 ease-[var(--ease-in-out-soft)] lg:min-h-8 lg:max-h-14',
-        leaving ? 'grid-rows-[0fr] opacity-0 lg:flex-none lg:min-h-0 lg:max-h-0' : 'grid-rows-[1fr] lg:flex-1',
+        'fade-up grid transition-[grid-template-rows,opacity,margin-bottom] duration-500 ease-[var(--ease-in-out-soft)]',
+        leaving ? 'mb-0 grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
       )}
     >
-      <div className="min-h-0 overflow-hidden">
+      <div className={cn('min-h-0', leaving && 'overflow-hidden')}>
         <article
           id={`match-${match.id}`}
           role="option"
@@ -105,26 +105,37 @@ export function MatchCard({
             }
           }}
           className={cn(
-            'relative flex h-12 cursor-pointer items-center gap-2.5 px-3 outline-none lg:h-full',
-            selected ? 'bg-gray-50' : 'hover:bg-gray-50/80',
+            'cursor-pointer overflow-hidden rounded-xl border bg-white p-3.5 outline-none transition-[border-color,box-shadow,background-color] sm:p-4',
+            selected ? 'border-gray-900 shadow-sm' : 'border-gray-200 hover:border-gray-300',
           )}
         >
-          {selected && <span className="absolute inset-y-0 left-0 w-0.5 bg-gray-900" />}
-          <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-50 font-hunt text-xs font-bold text-gray-500">
-            {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <h3 className="truncate text-[13px] font-semibold leading-4 text-gray-900">{job.title}</h3>
-              {match.isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" title="New" />}
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50 font-hunt text-sm font-bold text-gray-500">
+              {job.logoUrl ? <img src={job.logoUrl} alt="" className="size-full object-contain" /> : job.company.slice(0, 1)}
             </div>
-            <p className="truncate text-[11px] leading-4 text-gray-500">
-              {job.company}
-              {place && <span className="text-gray-400"> · {place}</span>}
-              {job.closed && <span className="text-gray-400"> · Closed</span>}
-            </p>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-hidden">
+                {match.isNew && <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">New</span>}
+                <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', strong ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
+                  {strong ? 'Strong fit' : 'Stretch'} · {match.score}
+                </span>
+                {job.closed && <span className="truncate rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">No longer listed</span>}
+              </div>
+              <h3 className="mt-1.5 truncate text-[15px] font-semibold leading-5 text-gray-900">{job.title}</h3>
+              <p className="flex min-w-0 items-baseline gap-2 text-sm">
+                <span className="min-w-0 truncate text-gray-600">
+                  {job.company}
+                  {place.map((x) => (
+                    <span key={x} className="text-gray-400">
+                      {' '}
+                      · {x}
+                    </span>
+                  ))}
+                </span>
+                {job.salary && <span className="ml-auto shrink-0 text-gray-600">{job.salary}</span>}
+              </p>
+            </div>
           </div>
-          <span className={cn('shrink-0 text-[11px] font-semibold tabular-nums', strong ? 'text-green-700' : 'text-amber-700')}>{match.score}</span>
         </article>
       </div>
     </div>
