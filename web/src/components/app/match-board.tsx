@@ -344,7 +344,7 @@ export function MatchBoard({
               </div>
             )}
           </div>
-          <div ref={pane} className={cn('min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain', !reading && 'hidden lg:block')}>
+          <div ref={pane} className={cn('min-h-0 lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden', !reading && 'hidden lg:block')}>
             {selected ? (
               <MatchDetail
                 match={selected}
