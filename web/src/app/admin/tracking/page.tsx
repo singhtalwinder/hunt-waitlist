@@ -35,30 +35,41 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
   const range: RangeId = requested === '24h' || requested === '30d' || requested === 'all' ? requested : '7d'
   const db = createServiceClient()
   const since = rangeSince(range)
-  const [{ data: raw }, { data: recent }] = await Promise.all([
+  const [{ data: raw }, { data: recent }, { data: profiles }, { data: candidates }] = await Promise.all([
     db.rpc('product_stats', { p_since: since }),
     db
       .from('product_events')
-      .select('id, name, user_id, properties, created_at, profiles(email, full_name)')
+      .select('id, name, user_id, properties, created_at, profiles!inner(email, full_name, exclude_from_tracking)')
+      .eq('profiles.exclude_from_tracking', false)
       .order('created_at', { ascending: false })
       .limit(40),
+    db
+      .from('profiles')
+      .select('id, email, full_name, created_at')
+      .eq('exclude_from_tracking', false)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false }),
+    db.from('candidates').select('id, user_id, parse_status, resume_path, onboarding_completed_at, last_matched_at'),
   ])
   const stats = (raw ?? emptyProductStats()) as unknown as ProductStats
-  const started = eventCount(stats, 'onboarding_started')
-  const resumes = eventCount(stats, 'resume_uploaded')
   const apply = eventCount(stats, 'apply_cta_clicked')
   const sessions = eventCount(stats, 'session_started')
   const emails = eventCount(stats, 'email_sent')
   const stepRows = stats.onboarding_steps ?? []
   const stepUsers = new Map(stepRows.map((s) => [s.step, s.users]))
-  const showSteps = started.users > 0 || stepRows.length > 0
+  const showSteps = stepRows.length > 0
   const alertEmails = Math.max(0, emails.n - stats.digests)
+  const byUser = new Map((candidates ?? []).map((c) => [c.user_id, c]))
+  const candidateIds = (candidates ?? []).map((c) => c.id)
+  const { data: matchRows } = candidateIds.length
+    ? await db.from('matches').select('candidate_id').in('candidate_id', candidateIds).neq('verdict', 'skip').limit(20000)
+    : { data: [] as { candidate_id: string }[] }
+  const matchCount = (matchRows ?? []).reduce<Record<string, number>>((acc, m) => ((acc[m.candidate_id] = (acc[m.candidate_id] ?? 0) + 1), acc), {})
 
   const funnel = [
     { label: 'Accounts created', value: stats.accounts, hint: `${stats.accounts_total} all time` },
-    { label: 'Onboarding started', value: started.users, hint: started.n ? `${started.n} starts` : undefined },
-    { label: 'Resume uploaded', value: resumes.users || (range === 'all' ? stats.resumes_total : 0), hint: `${stats.resumes_total} on file` },
-    { label: 'Onboarding completed', value: stats.onboarded, hint: `${stats.onboarded_total} all time` },
+    { label: 'Started onboarding', value: stats.started, hint: `${stats.started_total} opened the app` },
+    { label: 'Finished onboarding', value: stats.onboarded, hint: `${stats.onboarded_total} all time${stats.resumes_skipped ? ` · ${stats.resumes_skipped} skipped a resume` : ''}` },
     { label: 'Received matches', value: stats.users_matched, hint: `${stats.matches.toLocaleString()} roles · ${stats.matches_strong} strong` },
     { label: 'Apply CTA clicked', value: apply.users, hint: apply.n ? `${apply.n} clicks` : undefined },
     { label: 'Returned for new matches', value: stats.return_visit_users, hint: stats.return_visits ? `${stats.return_visits} visits` : undefined },
@@ -89,10 +100,14 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
         <Stat
           label="Onboarded"
           value={stats.onboarded}
-          hint={`${conversion(stats.onboarded, stats.accounts)} of new accounts`}
+          hint={`${conversion(stats.onboarded, stats.accounts)} of new accounts · ${stats.started} started`}
           href="/admin/users"
         />
-        <Stat label="Resumes uploaded" value={resumes.n || (range === 'all' ? stats.resumes_total : 0)} hint={`${stats.resumes_total} on file`} />
+        <Stat
+          label="Resumes uploaded"
+          value={stats.resumes}
+          hint={`${stats.resumes_total} on file${stats.resumes_skipped ? ` · ${stats.resumes_skipped} finished without one` : ''}`}
+        />
         <Stat
           label="Jobs matched"
           value={stats.matches.toLocaleString()}
@@ -134,8 +149,37 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
         })}
       </div>
 
-      <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">Onboarding progress</h2>
-      <Table head={['Step', 'People', 'Of started']} empty="No onboarding steps recorded in this range yet.">
+      <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">People</h2>
+      <Table head={['Person', 'Onboarding', 'Resume', 'Matches', 'Last matched', 'Joined']} empty="No accounts in this range.">
+        {(profiles ?? []).map((p) => {
+          const c = byUser.get(p.id)
+          const resume = c?.resume_path ? c.parse_status : c?.onboarding_completed_at ? 'skipped' : null
+          return (
+            <tr key={p.id}>
+              <Td>
+                <div className="font-medium">{p.full_name || '—'}</div>
+                <div className="text-xs text-slate-500">{p.email}</div>
+              </Td>
+              <Td>
+                {c?.onboarding_completed_at ? (
+                  <span className="text-emerald-700">done {ago(c.onboarding_completed_at)}</span>
+                ) : c ? (
+                  <span className="text-amber-700">started</span>
+                ) : (
+                  <span className="text-slate-400">never opened the app</span>
+                )}
+              </Td>
+              <Td>{resume === 'skipped' ? <span className="text-slate-500">skipped</span> : resume ? resume : '—'}</Td>
+              <Td className="tabular-nums">{c ? matchCount[c.id] ?? 0 : ''}</Td>
+              <Td className="whitespace-nowrap text-slate-500">{ago(c?.last_matched_at)}</Td>
+              <Td className="whitespace-nowrap text-slate-500">{ago(p.created_at)}</Td>
+            </tr>
+          )
+        })}
+      </Table>
+
+      <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">Onboarding steps</h2>
+      <Table head={['Step', 'People', 'Of started']} empty="Step-level tracking started 2 Dec. People who finished earlier still count as onboarded above.">
         {showSteps
           ? ONBOARDING_STEPS.map((step) => {
               const users = stepUsers.get(step.id) ?? 0
@@ -143,7 +187,7 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
                 <tr key={step.id}>
                   <Td className="font-medium">{step.label}</Td>
                   <Td className="tabular-nums">{users}</Td>
-                  <Td className="tabular-nums text-slate-500">{conversion(users, started.users)}</Td>
+                  <Td className="tabular-nums text-slate-500">{conversion(users, stats.started)}</Td>
                 </tr>
               )
             })

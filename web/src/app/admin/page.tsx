@@ -45,7 +45,6 @@ export default async function AdminOverview() {
   const apply = eventCount(product, 'apply_cta_clicked')
   const sessions = eventCount(product, 'session_started')
   const emails = eventCount(product, 'email_sent')
-  const resumes = eventCount(product, 'resume_uploaded')
 
   let companiesActive = 0
   let companiesCandidate = 0
@@ -125,7 +124,12 @@ export default async function AdminOverview() {
         <Stat label="Sessions" value={sessions.n} hint={sessions.users ? `${sessions.users} people` : 'Signed-in app visits'} href="/admin/tracking" />
         <Stat label="Emails sent" value={Math.max(emails.n, product.digests)} hint={`${product.digests} weekly digest`} href="/admin/tracking" />
         <Stat label="Return visits" value={product.return_visit_users} hint="Came back to check for new matches" href="/admin/tracking" />
-        <Stat label="Resumes uploaded" value={resumes.n} hint={`${product.resumes_total} on file`} href="/admin/tracking" />
+        <Stat
+          label="Resumes uploaded"
+          value={product.resumes}
+          hint={`${product.resumes_total} on file${product.resumes_skipped ? ` · ${product.resumes_skipped} skipped` : ''}`}
+          href="/admin/tracking"
+        />
       </div>
 
       <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">By method</h2>

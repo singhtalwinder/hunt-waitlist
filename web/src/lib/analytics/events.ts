@@ -66,9 +66,13 @@ export interface EventCount {
 export interface ProductStats {
   accounts: number
   accounts_total: number
+  started: number
+  started_total: number
   onboarded: number
   onboarded_total: number
+  resumes: number
   resumes_total: number
+  resumes_skipped: number
   matches: number
   matches_strong: number
   matches_stretch: number
@@ -89,9 +93,13 @@ export function emptyProductStats(): ProductStats {
   return {
     accounts: 0,
     accounts_total: 0,
+    started: 0,
+    started_total: 0,
     onboarded: 0,
     onboarded_total: 0,
+    resumes: 0,
     resumes_total: 0,
+    resumes_skipped: 0,
     matches: 0,
     matches_strong: 0,
     matches_stretch: 0,

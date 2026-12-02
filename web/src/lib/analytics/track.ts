@@ -12,6 +12,10 @@ export async function track(
   event: { name: ProductEventName; userId?: string | null; properties?: Record<string, unknown> },
 ): Promise<void> {
   if (!isProductEvent(event.name)) return
+  if (event.userId) {
+    const { data } = await db.from('profiles').select('exclude_from_tracking').eq('id', event.userId).maybeSingle()
+    if (data?.exclude_from_tracking) return
+  }
   const { error } = await db.from('product_events').insert({
     name: event.name,
     user_id: event.userId ?? null,
