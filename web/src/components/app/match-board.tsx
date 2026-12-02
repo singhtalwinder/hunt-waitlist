@@ -326,7 +326,7 @@ export function MatchBoard({
         empty
       ) : visible.length ? (
         <div className="lg:grid lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
-          <div className={cn('min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain', reading && 'hidden lg:block')}>
+          <div className={cn('min-h-0 lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:overscroll-x-none lg:touch-pan-y lg:[scrollbar-gutter:stable]', reading && 'hidden lg:block')}>
             <div role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="space-y-2 outline-none">
               {visible.map((m, i) => (
                 <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />
