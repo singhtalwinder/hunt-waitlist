@@ -89,6 +89,30 @@ export function eventCount(stats: ProductStats, name: ProductEventName): EventCo
   return stats.events[name] ?? { n: 0, users: 0 }
 }
 
+export function eventDetail(name: ProductEventName | string, props: Record<string, unknown>): string {
+  if (name === 'onboarding_step' && typeof props.step === 'string') {
+    return ONBOARDING_STEPS.find((s) => s.id === props.step)?.label ?? props.step
+  }
+  if (name === 'jobs_matched') {
+    const inserted = Number(props.inserted ?? 0)
+    const strong = Number(props.strong ?? 0)
+    return `${inserted} new${strong ? ` · ${strong} strong` : ''}${typeof props.reason === 'string' ? ` · ${props.reason}` : ''}`
+  }
+  if (name === 'email_sent') {
+    const kind = props.kind === 'alert' ? 'Match alert' : 'Weekly digest'
+    const items = Number(props.items ?? 0)
+    return `${kind}${items ? ` · ${items} roles` : ''}`
+  }
+  if (name === 'apply_cta_clicked' && typeof props.company === 'string') return props.company
+  if (name === 'matches_checked') {
+    const unseen = Number(props.unseen ?? 0)
+    return props.returning ? (unseen ? `${unseen} new since last look` : 'Returned') : 'First look'
+  }
+  if (name === 'account_created' && typeof props.method === 'string') return props.method
+  if (name === 'resume_skipped') return 'Skipped upload'
+  return ''
+}
+
 export function emptyProductStats(): ProductStats {
   return {
     accounts: 0,

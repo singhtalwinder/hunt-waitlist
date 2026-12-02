@@ -2,6 +2,7 @@
 
 import { getUser } from '@/lib/auth'
 import { createServiceClient } from '@/lib/supabase/service'
+import { requestContext } from './context'
 import { isProductEvent } from './events'
 import { track } from './track'
 
@@ -10,5 +11,6 @@ export async function recordProductEvent(name: string, properties?: Record<strin
   if (!isProductEvent(name)) return
   const user = await getUser()
   if (!user) return
-  await track(createServiceClient(), { name, userId: user.id, properties })
+  const meta = await requestContext()
+  await track(createServiceClient(), { name, userId: user.id, properties: { ...meta, ...properties } })
 }

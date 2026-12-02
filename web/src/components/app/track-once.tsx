@@ -3,12 +3,14 @@
 import { useEffect } from 'react'
 import posthog from 'posthog-js'
 import { recordProductEvent } from '@/lib/analytics/actions'
+import { clientContext } from '@/lib/analytics/context'
 import type { ProductEventName } from '@/lib/analytics/events'
 
 /** PostHog plus a first-party row, so the admin tracking page and PostHog stay in step. */
 export function capture(name: ProductEventName, properties?: Record<string, unknown>) {
-  posthog.capture(name, properties)
-  void recordProductEvent(name, properties)
+  const props = { ...clientContext(), ...properties }
+  posthog.capture(name, props)
+  void recordProductEvent(name, props)
 }
 
 /**
