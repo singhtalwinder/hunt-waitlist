@@ -773,6 +773,499 @@ export const ROLE_GUIDES: RoleGuide[] = [
     ],
     relatedPosts: ['how-to-check-job-fit-before-applying', 'what-recruiters-look-for-in-a-resume', 'how-early-should-you-apply-to-a-job'],
   },
+  {
+    slug: 'hardware-engineering',
+    family: 'hardware',
+    name: 'Hardware engineer',
+    seoTitle: 'Hardware and Physical Engineering Jobs You Fit',
+    description:
+      'Find mechanical, electrical, manufacturing and hardware engineering jobs matched to your discipline, from company career pages. See what teams look for.',
+    intro:
+      'Physical engineering is split by discipline. A mechanical design role, an electrical hardware role and a manufacturing engineer can share a level and have almost no overlapping tools. Hunt matches you on the systems you have actually built.',
+    lookFor: [
+      'Hands-on work in the named discipline: mechanical, electrical, manufacturing, civil, or a hardware specialty.',
+      'Tools and methods the team uses, such as CAD, FEA, PCB design, PLC, or the relevant lab and shop stack.',
+      'Evidence you have taken a physical product, process or facility from design into build, test or production.',
+      'The right environment: product company, plant, field service, construction or a regulated industry.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Engineer" on a hardware or plant team is almost never a generalist seat.',
+      items: [
+        { label: 'Mechanical or product design', text: 'CAD, materials, tolerance and getting a part or assembly into production.' },
+        { label: 'Electrical or electronics', text: 'Schematics, boards, power, RF or embedded hardware, often next to firmware.' },
+        { label: 'Manufacturing or process', text: 'Yield, equipment, plant operations and taking a design through the shop floor.' },
+      ],
+    },
+    fitSignals: [
+      'Your last role used the same discipline and tools the posting names.',
+      'You can point to a design, build or process you owned end to end.',
+      'You have worked at a similar scale: prototype, factory, field or regulated product.',
+      'Any missing tool is a close cousin of something you already use.',
+    ],
+    mismatches: [
+      'Treating mechanical, electrical and manufacturing titles as interchangeable.',
+      'Applying to software engineering roles on the strength of the word engineer.',
+      'Skipping licenses, site, travel or safety requirements the role treats as load-bearing.',
+    ],
+    faqs: [
+      {
+        question: 'How do I find hardware engineering jobs that are not on LinkedIn?',
+        answer:
+          'Industrial, hardware and manufacturing employers often post first on their own career page or ATS. Hunt watches those sources and matches new roles to your background.',
+      },
+      {
+        question: 'Should I apply if I have not used the exact CAD or EDA tool listed?',
+        answer:
+          'Usually yes if the discipline matches and you have used a close equivalent. Skip the role if the core domain is new to you, not because of one package name.',
+      },
+      {
+        question: 'Are these jobs on-site more often than software roles?',
+        answer:
+          'Often. Labs, plants and hardware bring-up usually need a site. Read the posting for travel, shifts and whether remote design work is actually possible.',
+      },
+    ],
+    relatedPosts: ['how-to-check-job-fit-before-applying', 'find-jobs-not-on-linkedin', 'how-early-should-you-apply-to-a-job'],
+  },
+  {
+    slug: 'science-research',
+    family: 'science',
+    name: 'Science and research',
+    seoTitle: 'Science, Lab and Research Jobs You Actually Fit',
+    description:
+      'Find scientist, lab, clinical research and R&D jobs matched to your field and methods, from company career pages. See what hiring teams look for.',
+    intro:
+      'Science hiring is field-specific. A chemist, a clinical research associate and a lab manager can sit in the same company with different methods, equipment and publications. Hunt matches you on the science you have practiced, not the word research.',
+    lookFor: [
+      'The named field and methods: chemistry, biology, clinical trials, lab operations or the relevant specialty.',
+      'Hands-on work with the instruments, assays, protocols or data the team actually uses.',
+      'The setting: industry R&D, CRO, hospital lab, academic group or regulated manufacturing.',
+      'Evidence of independent work at the expected level, from technician through scientist or fellow.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Scientist" and "research associate" hide very different days.',
+      items: [
+        { label: 'Bench or lab scientist', text: 'Assays, instruments, protocols and generating data in a lab.' },
+        { label: 'Clinical research', text: 'Trials, sites, regulatory documentation and study operations.' },
+        { label: 'R&D or specialist science', text: 'Method development, analysis and pushing a specific scientific problem forward.' },
+      ],
+    },
+    fitSignals: [
+      'You have worked in the same field with comparable methods and equipment.',
+      'Your level matches the independence the team describes.',
+      'You can name the techniques on the posting and point to work using them.',
+      'You know the setting: industry, clinic, CRO or academic lab.',
+    ],
+    mismatches: [
+      'Applying across unrelated fields because the word research appears.',
+      'Treating technician, associate and scientist levels as interchangeable.',
+      'Overlooking GLP, GCP, animal work or credential requirements.',
+    ],
+    faqs: [
+      {
+        question: 'Do industry science jobs require a PhD?',
+        answer:
+          'Scientist and specialist roles often prefer one. Technician, associate and many clinical operations roles weigh lab or trial experience more heavily. Read the posting for the real bar.',
+      },
+      {
+        question: 'Can I move from academia into industry R&D?',
+        answer:
+          'It is a common move. Emphasize methods, independence and any product, trial or collaboration work, not only papers.',
+      },
+      {
+        question: 'Where do lab and research jobs get posted first?',
+        answer:
+          'On company, hospital, CRO and institute career pages. Hunt monitors those sources and aims to alert you when a matching role is listed.',
+      },
+    ],
+    relatedPosts: ['how-to-check-job-fit-before-applying', 'what-recruiters-look-for-in-a-resume', 'how-to-tailor-your-resume-to-a-job-description'],
+  },
+  {
+    slug: 'healthcare',
+    family: 'healthcare',
+    name: 'Healthcare',
+    seoTitle: 'Healthcare and Clinical Jobs You Actually Fit',
+    description:
+      'Find nursing, clinical, pharmacy and allied health jobs matched to your license and setting, from company career pages. See what teams look for.',
+    intro:
+      'Clinical hiring is license- and setting-specific. A bedside RN, a medical assistant and a pharmacist are not interchangeable, even in the same hospital. Hunt matches you on the credential and care setting you have actually worked in.',
+    lookFor: [
+      'A current license or certification that matches the role: RN, LPN, CNA, pharmacist, therapist or the named allied credential.',
+      'Experience in the same setting: hospital, clinic, long-term care, home health, pharmacy or specialty practice.',
+      'The patient population and acuity the team describes, not only the job title.',
+      'Shift, on-call and documentation systems the posting treats as part of the job.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: 'Clinical titles collapse very different licenses and units into one label.',
+      items: [
+        { label: 'Bedside nursing', text: 'Unit-based care, ratios, acuity and the license the board requires.' },
+        { label: 'Allied and support clinical', text: 'Medical assisting, therapy, imaging, pharmacy tech and similar licensed or certified work.' },
+        { label: 'Pharmacy and specialty care', text: 'Dispensing, clinical pharmacy, or a named specialty with its own protocols.' },
+      ],
+    },
+    fitSignals: [
+      'Your license matches what the posting requires, in the right jurisdiction.',
+      'You have worked in a comparable unit, clinic or care setting.',
+      'You can describe the patient mix and systems you used.',
+      'You already work the kind of shifts the role expects.',
+    ],
+    mismatches: [
+      'Applying without the required license or compact.',
+      'Treating clinic, ICU and long-term care as the same experience.',
+      'Skipping credential, vaccination or background checks the employer will not waive.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need a license before I apply?',
+        answer:
+          'For most clinical roles, yes. If you are waiting on a compact, endorsement or exam, say so clearly; many teams will not start without it.',
+      },
+      {
+        question: 'How do I find healthcare jobs that are not on job boards?',
+        answer:
+          'Health systems and clinics often post first on their own career sites. Hunt watches those pages and matches new roles to your credential and setting.',
+      },
+      {
+        question: 'Should I apply to every RN opening at a hospital?',
+        answer:
+          'No. Unit, acuity and schedule matter as much as the title. A handful of well-matched units beats a scatter of unrelated postings.',
+      },
+    ],
+    relatedPosts: ['how-to-check-job-fit-before-applying', 'how-early-should-you-apply-to-a-job', 'why-no-response-to-job-applications'],
+  },
+  {
+    slug: 'social-services',
+    family: 'social_services',
+    name: 'Social services',
+    seoTitle: 'Social Work and Community Services Jobs You Fit',
+    description:
+      'Find social work, case management and community services jobs matched to your setting and credential, from organization career pages.',
+    intro:
+      'Social services hiring is setting-specific: child and family, housing, probation, community health and youth work look similar on paper and different in the caseload. Hunt matches you on the population and program you have actually served.',
+    lookFor: [
+      'Experience with the same population: children and families, housing, youth, probation or community health.',
+      'The credential the role requires, such as a social work license, where it is listed as required.',
+      'Caseload, documentation and the kind of visits or outreach the team actually does.',
+      'The employer type: government, nonprofit, health system or community organization.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Case manager" and "support worker" describe very different days.',
+      items: [
+        { label: 'Child and family', text: 'Safeguarding, family plans and statutory or agency process.' },
+        { label: 'Housing and community', text: 'Tenancy, outreach, benefits and keeping people housed or connected to services.' },
+        { label: 'Clinical or licensed social work', text: 'Assessment, counseling and licensed practice in a health or community setting.' },
+      ],
+    },
+    fitSignals: [
+      'You have served a comparable population in a similar program.',
+      'Your credential matches what the posting requires.',
+      'You can describe caseload, documentation and the setting you worked in.',
+      'You already do the kind of visits, shifts or on-call the role expects.',
+    ],
+    mismatches: [
+      'Applying across unrelated populations because the title is generic.',
+      'Overlooking license, clearance or driving requirements.',
+      'Treating clinical social work and community support as the same job.',
+    ],
+    faqs: [
+      {
+        question: 'Do social services jobs require a license?',
+        answer:
+          'Licensed clinical and some statutory roles do. Many support, outreach and housing roles weigh experience with the population more heavily. Read the posting for the real bar.',
+      },
+      {
+        question: 'Where are these jobs posted first?',
+        answer:
+          'On council, nonprofit, health system and agency career pages, which is where Hunt looks. Many never get a long LinkedIn run.',
+      },
+      {
+        question: 'How many roles should I apply to?',
+        answer:
+          'Let fit set the number. A few well-matched programs beat a scatter of unrelated caseloads.',
+      },
+    ],
+    relatedPosts: ['what-recruiters-look-for-in-a-resume', 'how-to-follow-up-on-a-job-application', 'how-to-check-job-fit-before-applying'],
+  },
+  {
+    slug: 'education',
+    family: 'education',
+    name: 'Education',
+    seoTitle: 'Education, Teaching and Training Jobs You Fit',
+    description:
+      'Find teaching, school, curriculum and training jobs matched to your level and setting, from school and company career pages. See what teams look for.',
+    intro:
+      'Education hiring splits by age, subject and setting. A classroom teacher, an instructional designer and a corporate trainer can share a "instructor" title and have different credentials. Hunt matches you on the learners and setting you have actually taught.',
+    lookFor: [
+      'The same learners: early years, K-12, higher ed, adult, or workplace training.',
+      'Subject, phase or program the posting names, plus any required teaching credential.',
+      'The setting: school, college, district, edtech or an internal L&D team.',
+      'Evidence you have planned, delivered and assessed learning with that group.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Instructor" and "educator" hide very different rooms.',
+      items: [
+        { label: 'Classroom teaching', text: 'A phase or subject, a credential, and a school or college timetable.' },
+        { label: 'Curriculum and instructional design', text: 'Building programs, courses and materials, often without a homeroom.' },
+        { label: 'Workplace training', text: 'L&D, onboarding and skills programs inside a company, not a school.' },
+      ],
+    },
+    fitSignals: [
+      'You have taught or designed for the same age, subject or employee group.',
+      'Your credential matches what the school or program requires.',
+      'You can describe class size, tools and how you measured learning.',
+      'You already work the calendar the role expects: term, academic year or corporate cycle.',
+    ],
+    mismatches: [
+      'Applying to K-12 roles from corporate training without the required credential.',
+      'Treating every instructor title as the same job.',
+      'Overlooking background checks, certification and term dates.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need a teaching license?',
+        answer:
+          'Most public school classroom roles do. Higher ed, tutoring, instructional design and many corporate training roles weigh subject experience more heavily.',
+      },
+      {
+        question: 'Can I move from teaching into instructional design or L&D?',
+        answer:
+          'Yes, if you can show you have built programs, not only delivered someone else\'s. Spell out the design work.',
+      },
+      {
+        question: 'Where do education jobs get posted first?',
+        answer:
+          'On district, school, university and company career pages. Hunt monitors those sources and matches new roles to your setting.',
+      },
+    ],
+    relatedPosts: ['how-to-check-job-fit-before-applying', 'find-jobs-not-on-linkedin', 'how-to-tailor-your-resume-to-a-job-description'],
+  },
+  {
+    slug: 'logistics',
+    family: 'logistics',
+    name: 'Logistics',
+    seoTitle: 'Logistics, Driving and Warehouse Jobs You Fit',
+    description:
+      'Find driving, warehouse, dispatch and logistics jobs matched to your license and shift, from company career pages. See what hiring teams look for.',
+    intro:
+      'Logistics hiring is license- and site-specific. A CDL driver, a warehouse picker and a dispatcher share a supply chain and almost no daily work. Hunt matches you on the vehicle, site and shift you have actually worked.',
+    lookFor: [
+      'The right license or equipment: CDL class, forklift, or the named vehicle and route type.',
+      'The same work: driving, warehouse, dispatch, shipping and receiving, or last mile.',
+      'Shift, nights, weekends and physical requirements the posting treats as real.',
+      'The operation: regional fleet, warehouse, grocery DC or last-mile delivery.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Driver" and "warehouse associate" are not one job.',
+      items: [
+        { label: 'Driving', text: 'A license class, a route type and time on the road, not in the building.' },
+        { label: 'Warehouse and material handling', text: 'Picking, packing, forklift and the physical pace of a DC or store back room.' },
+        { label: 'Dispatch and fleet', text: 'Planning, radios, compliance and keeping vehicles and crews moving.' },
+      ],
+    },
+    fitSignals: [
+      'You hold the license or equipment cert the posting requires.',
+      'You have done the same work on a comparable shift and site.',
+      'You can describe route type, volume or the warehouse systems you used.',
+      'You already accept the physical and hours requirements.',
+    ],
+    mismatches: [
+      'Applying to CDL roles without the class or a clean record the insurer will accept.',
+      'Treating driving, warehouse and dispatch as interchangeable.',
+      'Skipping lift, overtime or overnight requirements you cannot meet.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need a CDL before I apply?',
+        answer:
+          'For most tractor, tanker and heavy roles, yes. Warehouse, courier and some last-mile jobs do not. The posting will name the class if it is required.',
+      },
+      {
+        question: 'Where do warehouse and driving jobs get posted first?',
+        answer:
+          'On carrier, retailer and 3PL career pages, often before job boards. Hunt watches those pages and matches new roles to your license and site experience.',
+      },
+      {
+        question: 'Should I apply to every warehouse opening nearby?',
+        answer:
+          'No. Shift, equipment and physical requirements vary. Apply where your license, hours and body of work actually match.',
+      },
+    ],
+    relatedPosts: ['how-early-should-you-apply-to-a-job', 'find-jobs-not-on-linkedin', 'why-no-response-to-job-applications'],
+  },
+  {
+    slug: 'skilled-trades',
+    family: 'skilled_trades',
+    name: 'Skilled trades',
+    seoTitle: 'Skilled Trades and Maintenance Jobs You Actually Fit',
+    description:
+      'Find electrician, mechanic, technician and maintenance jobs matched to your trade and ticket, from company career pages. See what teams look for.',
+    intro:
+      'Trades hiring is ticket- and tool-specific. An electrician, a diesel mechanic and a production operator can share a "technician" title and a different shop. Hunt matches you on the trade you have actually practiced.',
+    lookFor: [
+      'The named trade and any required license, apprenticeship or ticket.',
+      'The equipment and environment: plant, fleet, construction, facilities or production line.',
+      'Evidence you have diagnosed, installed, maintained or built the kind of work the posting describes.',
+      'Shift, call-out, travel and physical requirements the employer will not waive.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Technician" and "maintenance" hide different trades.',
+      items: [
+        { label: 'Licensed trade', text: 'Electrician, plumber, welder or similar, with the ticket the site requires.' },
+        { label: 'Mechanic and field service', text: 'Vehicles, equipment or installed systems you diagnose and repair.' },
+        { label: 'Production and plant', text: 'Operators, assemblers and maintenance keeping a line or facility running.' },
+      ],
+    },
+    fitSignals: [
+      'Your trade and ticket match what the posting requires.',
+      'You have worked on comparable equipment in a similar site.',
+      'You can describe the faults, installs or production work you owned.',
+      'You already work the shifts and call-out pattern the role expects.',
+    ],
+    mismatches: [
+      'Applying across unrelated trades because the word technician appears.',
+      'Overlooking licenses, union status or safety tickets.',
+      'Treating facilities, fleet and production maintenance as the same job.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need a completed apprenticeship?',
+        answer:
+          'For licensed trades, usually yes or a clear path to it. Helper, operator and some maintenance roles weigh site experience more heavily. Read the posting.',
+      },
+      {
+        question: 'Where do trades jobs get posted first?',
+        answer:
+          'On contractor, plant, fleet and facilities career pages. Hunt monitors those sources so you see matching roles as they are listed.',
+      },
+      {
+        question: 'Should I apply if I have not used the exact equipment listed?',
+        answer:
+          'If the trade matches and you have used a close equivalent, usually yes. Skip it if the core trade is new, not because of one machine model.',
+      },
+    ],
+    relatedPosts: ['find-jobs-not-on-linkedin', 'how-to-check-job-fit-before-applying', 'how-early-should-you-apply-to-a-job'],
+  },
+  {
+    slug: 'retail-hospitality',
+    family: 'retail_hospitality',
+    name: 'Retail and hospitality',
+    seoTitle: 'Retail, Hospitality and Food Service Jobs You Fit',
+    description:
+      'Find store, restaurant, hotel and guest-service jobs matched to your shift and setting, from company career pages. See what hiring teams look for.',
+    intro:
+      'Frontline hiring looks generic until you read the shift. A barista, a store supervisor and a hotel front desk role share customer contact and different service, hours and systems. Hunt matches you on the setting you have actually worked.',
+    lookFor: [
+      'The same setting: grocery, fashion retail, restaurant, hotel, gym or the named concept.',
+      'The same work: cashier, floor, kitchen, guest services or shift lead.',
+      'Hours the posting means: nights, weekends, open-to-close and seasonal peaks.',
+      'Evidence you have handled volume, guests or a till in a comparable environment.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Team member" and "associate" are not one kind of shift.',
+      items: [
+        { label: 'Retail floor', text: 'Stock, till, merchandising and the pace of a store.' },
+        { label: 'Food and beverage', text: 'Kitchen, bar or service, with different tickets and close-down.' },
+        { label: 'Hotel and guest services', text: 'Front desk, housekeeping or guest experience on a property timetable.' },
+      ],
+    },
+    fitSignals: [
+      'You have worked a comparable setting and shift pattern.',
+      'You can describe volume, systems and the guest or customer mix.',
+      'You already do nights, weekends or split shifts if the role needs them.',
+      'Lead roles match the people and till responsibility you have actually had.',
+    ],
+    mismatches: [
+      'Applying to kitchen roles from retail floor experience, or the reverse, without relevant work.',
+      'Overlooking nights, weekends and physical requirements.',
+      'Treating every "team member" posting as the same job.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need prior restaurant or retail experience?',
+        answer:
+          'Many entry roles do not. Lead, kitchen and hotel roles usually do. The posting will say if they will train.',
+      },
+      {
+        question: 'Where do these jobs get posted first?',
+        answer:
+          'On brand, franchise and property career pages, often in bursts. Hunt watches those pages and matches new roles to your setting.',
+      },
+      {
+        question: 'Should I apply to every store nearby?',
+        answer:
+          'Apply where the hours and setting match. A few well-matched sites beat a scatter of unrelated concepts.',
+      },
+    ],
+    relatedPosts: ['how-early-should-you-apply-to-a-job', 'why-no-response-to-job-applications', 'how-to-follow-up-on-a-job-application'],
+  },
+  {
+    slug: 'media-creative',
+    family: 'media',
+    name: 'Media and creative',
+    seoTitle: 'Media, Writing and Creative Jobs You Actually Fit',
+    description:
+      'Find writing, video, design-adjacent and production jobs matched to your craft, from company and studio career pages. See what teams look for.',
+    intro:
+      'Creative hiring is craft-specific. A journalist, a video producer and a motion designer can share a "content" label and a different book. Hunt matches you on the medium you have actually shipped.',
+    lookFor: [
+      'The named craft: writing, editing, video, audio, animation, illustration or production.',
+      'A book or reel that matches the format and quality the team ships.',
+      'The setting: newsroom, studio, in-house brand, agency or games.',
+      'Tools and pipeline the posting treats as load-bearing, not a nice-to-have list.',
+    ],
+    sameTitle: {
+      heading: 'Same title, different job',
+      intro: '"Content" and "creative" hide different crafts.',
+      items: [
+        { label: 'Writing and editorial', text: 'Stories, scripts or copy, with an editor and a deadline.' },
+        { label: 'Video, audio and production', text: 'Shoot, edit, sound or producing a show through a pipeline.' },
+        { label: 'Art and motion', text: 'Illustration, animation, VFX or art direction with a visible craft.' },
+      ],
+    },
+    fitSignals: [
+      'Your book or reel is in the same medium the team ships.',
+      'You have worked in a comparable setting: in-house, studio, newsroom or freelance to a similar brief.',
+      'You can name the tools and the part of the pipeline you owned.',
+      'Your level matches the independence the role describes.',
+    ],
+    mismatches: [
+      'Applying across unrelated crafts because the word content appears.',
+      'Sending a book that does not match the format they hire for.',
+      'Treating marketing copy, journalism and motion design as the same job.',
+    ],
+    faqs: [
+      {
+        question: 'Do I need a full-time studio background?',
+        answer:
+          'Not always. A strong, relevant book often matters more. Staff roles still expect you have shipped on a deadline with other people.',
+      },
+      {
+        question: 'Where do media and creative jobs get posted first?',
+        answer:
+          'On publisher, studio, agency and brand career pages. Hunt monitors those sources and matches new roles to your craft.',
+      },
+      {
+        question: 'Should I apply if my book is close but not exact?',
+        answer:
+          'Yes if the medium matches. Skip it if they hire for a craft you have not practiced, not because of one software title.',
+      },
+    ],
+    relatedPosts: ['how-to-check-job-fit-before-applying', 'what-recruiters-look-for-in-a-resume', 'find-jobs-not-on-linkedin'],
+  },
 ]
 
 export const getRoleGuide = (slug: string) => ROLE_GUIDES.find((g) => g.slug === slug)
+
+/** Public jobs page for a classified family, or null when that family has no SEO guide yet. */
+export function rolePageHref(family: string | null | undefined): string | null {
+  if (!family) return null
+  const g = ROLE_GUIDES.find((x) => x.family === family)
+  return g ? `/jobs/${g.slug}` : null
+}

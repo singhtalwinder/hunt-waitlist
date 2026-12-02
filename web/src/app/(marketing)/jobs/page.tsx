@@ -9,9 +9,9 @@ import { siteUrl } from '@/lib/env'
 
 export const revalidate = 21600
 
-const TITLE = 'Tech jobs by role: find the ones you fit | Hunt'
+const TITLE = 'Jobs by role: find the ones you fit | Hunt'
 const DESCRIPTION =
-  'Browse tech jobs by role, from engineering and product to sales and operations. See what hiring teams look for and get matched on real fit.'
+  'Browse jobs by role, from engineering and product to healthcare, trades and operations. See what hiring teams look for and get matched on real fit.'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -37,7 +37,7 @@ export default async function JobsHub() {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: 'Tech jobs by role',
+    name: 'Jobs by role',
     url: `${siteUrl()}/jobs`,
     description: DESCRIPTION,
     hasPart: ROLE_GUIDES.map((g) => ({ '@type': 'WebPage', name: g.seoTitle, url: `${siteUrl()}/jobs/${g.slug}` })),
@@ -48,7 +48,7 @@ export default async function JobsHub() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <section className="bg-gradient-to-b from-orange-50/40 to-white px-6 pb-12 pt-16 md:px-12 md:pt-20">
         <div className="mx-auto max-w-4xl text-center">
-          <h1 className="font-hunt mb-5 text-4xl font-bold leading-tight text-black md:text-5xl">Tech jobs by role</h1>
+          <h1 className="font-hunt mb-5 text-4xl font-bold leading-tight text-black md:text-5xl">Jobs by role</h1>
           <p className="mx-auto max-w-2xl text-lg leading-relaxed text-gray-600">
             Pick your role to see what hiring teams look for, where the jobs are, and how Hunt matches you to the ones you actually fit.
           </p>
@@ -80,7 +80,7 @@ export default async function JobsHub() {
         <section aria-labelledby="by-place" className="px-6 pb-20 md:px-12">
           <div className="mx-auto max-w-5xl">
             <h2 id="by-place" className="font-hunt mb-5 text-2xl font-bold text-black">
-              Tech jobs by place
+              Jobs by place
             </h2>
             <ul className="flex flex-wrap gap-2">
               {places.map(({ location, count }) => (

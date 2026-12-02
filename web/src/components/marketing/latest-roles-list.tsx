@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { LATEST_ROLES } from '@/lib/live/latest-roles'
 import type { LiveRole } from '@/lib/live/overview'
 import { cn } from '@/lib/utils'
@@ -26,24 +27,35 @@ export function LatestRolesList({ roles }: { roles: LiveRole[] }) {
         (column, i) =>
           column.length > 0 && (
             <ul key={i} className="flex min-w-0 flex-col gap-3 self-start">
-              {column.map((r) => (
-                <li
-                  key={`${r.domain}-${r.title}`}
-                  className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
-                >
-                  <CompanyLogo name={r.company} src={r.logo} size={36} fallback="hidden" />
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 font-medium leading-snug text-gray-900 md:line-clamp-1">{r.title}</p>
-                    <p className="truncate text-sm text-gray-500">
-                      {r.company}
-                      {r.where ? ` · ${r.where}` : ''}
-                    </p>
-                  </div>
-                  <span className="shrink-0 whitespace-nowrap text-xs text-gray-400" title={r.atKind === 'posted' ? 'Posted' : 'Found by Hunt'}>
-                    <RelativeTime iso={r.at} />
-                  </span>
-                </li>
-              ))}
+              {column.map((r) => {
+                const body = (
+                  <>
+                    <CompanyLogo name={r.company} src={r.logo} size={36} fallback="hidden" />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 font-medium leading-snug text-gray-900 md:line-clamp-1">{r.title}</p>
+                      <p className="truncate text-sm text-gray-500">
+                        {r.company}
+                        {r.where ? ` · ${r.where}` : ''}
+                      </p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-xs text-gray-400" title={r.atKind === 'posted' ? 'Posted' : 'Found by Hunt'}>
+                      <RelativeTime iso={r.at} />
+                    </span>
+                  </>
+                )
+                const card = 'flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm'
+                return (
+                  <li key={`${r.domain}-${r.title}`}>
+                    {r.href ? (
+                      <Link href={r.href} className={cn(card, 'transition-colors hover:border-primary/50 hover:bg-orange-50/40')}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className={card}>{body}</div>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           ),
       )}

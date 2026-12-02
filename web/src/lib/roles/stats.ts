@@ -275,22 +275,26 @@ export async function getRoleStats(guide: RoleGuide): Promise<RoleStats | null> 
   }
 }
 
-/** Open-role counts per family for the hub page. */
-export async function getRoleCounts(): Promise<Record<string, number> | null> {
+/** Open-role counts per family for the hub page. A few at a time so the API does not drop the burst. */
+export async function getRoleCounts(concurrency = 4): Promise<Record<string, number> | null> {
   try {
     const db = createServiceClient()
-    const entries = await Promise.all(
-      ROLE_GUIDES.map(async (g) => {
-        const { count, error } = await db
-          .from('jobs')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'active')
-          .eq('role_family', g.family)
-        if (error) throw error
-        return [g.slug, count ?? 0] as const
+    const out: Record<string, number> = {}
+    const queue = [...ROLE_GUIDES]
+    await Promise.all(
+      Array.from({ length: concurrency }, async () => {
+        for (let g = queue.shift(); g; g = queue.shift()) {
+          const { count, error } = await db
+            .from('jobs')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'active')
+            .eq('role_family', g.family)
+          if (error) throw error
+          out[g.slug] = count ?? 0
+        }
       }),
     )
-    return Object.fromEntries(entries)
+    return out
   } catch {
     return null
   }

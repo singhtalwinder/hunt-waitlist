@@ -37,6 +37,8 @@ export interface LiveRole {
   /** Employer's posting date when known, otherwise when Hunt found it. */
   at: string
   atKind: 'posted' | 'found'
+  /** `/jobs/{slug}` when this posting's family has an SEO guide. */
+  href: string | null
 }
 
 export interface LiveOverview {
@@ -187,7 +189,7 @@ async function getLatestRoles(db: Db): Promise<LiveRole[]> {
   for (let page = 0; page < LATEST_MAX_PAGES && out.length < LATEST_POOL; page++) {
     let q = db
       .from('jobs')
-      .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id')
+      .select('title, locations, countries, workplace, posted_at, first_seen_at, company_id, role_family')
       .eq('status', 'active')
       .order('first_seen_at', { ascending: false })
     if (skip.size) q = q.not('company_id', 'in', excludeCompanies(skip))

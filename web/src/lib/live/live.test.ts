@@ -145,7 +145,7 @@ describe('takeLatestRoles', () => {
     logo_url: null,
     status: 'active',
   })
-  const job = (companyId: string, title: string, postedAgo: number): LatestJob => ({
+  const job = (companyId: string, title: string, postedAgo: number, role_family: string | null = 'engineering'): LatestJob => ({
     title,
     locations: ['London'],
     countries: ['GB'],
@@ -153,6 +153,7 @@ describe('takeLatestRoles', () => {
     posted_at: iso(postedAgo),
     first_seen_at: iso(60_000),
     company_id: companyId,
+    role_family,
   })
 
   it('still fills 20 roles when one employer occupies the whole first page', () => {
@@ -197,5 +198,24 @@ describe('takeLatestRoles', () => {
     )
     expect(roles.map((r) => r.domain)).toEqual(['ok.com'])
     expect(roles[0].title).toBe('Fresh role')
+    expect(roles[0].href).toBe('/jobs/software-engineer')
+  })
+
+  it('links healthcare roles to the healthcare jobs page', () => {
+    const byId = new Map([['ok', company('ok', 'Ok Corp', 'ok.com')]])
+    const roles = takeLatestRoles([job('ok', 'Nurse', 3600_000, 'healthcare')], byId, now, 1, new Set())
+    expect(roles[0].href).toBe('/jobs/healthcare')
+  })
+
+  it('omits a jobs-page href when the family and title have no guide', () => {
+    const byId = new Map([['ok', company('ok', 'Ok Corp', 'ok.com')]])
+    const roles = takeLatestRoles([job('ok', 'Chief of Miscellaneous', 3600_000, 'other')], byId, now, 1, new Set())
+    expect(roles[0].href).toBeNull()
+  })
+
+  it('falls back to the title when the stored family has no page', () => {
+    const byId = new Map([['ok', company('ok', 'Ok Corp', 'ok.com')]])
+    const roles = takeLatestRoles([job('ok', 'Staff Software Engineer', 3600_000, null)], byId, now, 1, new Set())
+    expect(roles[0].href).toBe('/jobs/software-engineer')
   })
 })

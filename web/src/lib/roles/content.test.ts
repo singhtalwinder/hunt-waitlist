@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROLE_FAMILIES } from '@/lib/engine/classify'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROLE_GUIDES } from './content'
+import { ROLE_GUIDES, rolePageHref } from './content'
 
 const postSlugs = new Set(
   readdirSync(join(process.cwd(), 'content/blog'))
@@ -14,6 +14,22 @@ describe('role guides', () => {
   it('have unique slugs and distinct families', () => {
     expect(new Set(ROLE_GUIDES.map((g) => g.slug)).size).toBe(ROLE_GUIDES.length)
     expect(new Set(ROLE_GUIDES.map((g) => g.family)).size).toBe(ROLE_GUIDES.length)
+  })
+
+  it('maps classified families to their public jobs page', () => {
+    expect(rolePageHref('engineering')).toBe('/jobs/software-engineer')
+    expect(rolePageHref('ml_ai')).toBe('/jobs/machine-learning-ai')
+    expect(rolePageHref('healthcare')).toBe('/jobs/healthcare')
+    expect(rolePageHref('skilled_trades')).toBe('/jobs/skilled-trades')
+    expect(rolePageHref(null)).toBeNull()
+    expect(rolePageHref('other')).toBeNull()
+  })
+
+  it('covers every classified family except other', () => {
+    const covered = new Set(ROLE_GUIDES.map((g) => g.family))
+    for (const family of ROLE_FAMILIES.filter((f) => f !== 'other')) {
+      expect(covered.has(family)).toBe(true)
+    }
   })
 
   for (const g of ROLE_GUIDES) {

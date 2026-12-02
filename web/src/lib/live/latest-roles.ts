@@ -1,3 +1,5 @@
+import { roleFamilyFromTitle } from '@/lib/engine/classify'
+import { rolePageHref } from '@/lib/roles/content'
 import { logoFor } from './brands'
 import { isRecruitmentFirm } from './recruiters'
 
@@ -19,6 +21,7 @@ export type LatestJob = {
   posted_at: string | null
   first_seen_at: string
   company_id: string
+  role_family: string | null
 }
 export type LatestCompany = { id: string; name: string; domain: string; logo_url: string | null; status: string }
 
@@ -30,6 +33,8 @@ export type LatestRole = {
   where: string
   at: string
   atKind: 'posted' | 'found'
+  /** `/jobs/{slug}` when this posting's family has an SEO guide. */
+  href: string | null
 }
 
 /** PostgREST `not.in` list for company ids already considered on earlier pages. */
@@ -65,6 +70,7 @@ export function takeLatestRoles(
       where: j.workplace === 'remote' ? 'Remote' : (j.locations[0] ?? j.countries[0] ?? ''),
       at,
       atKind: j.posted_at ? 'posted' : 'found',
+      href: rolePageHref(j.role_family) ?? rolePageHref(roleFamilyFromTitle(j.title)),
     })
     if (out.length >= limit) break
   }
