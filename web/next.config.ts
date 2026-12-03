@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      // Public path for the matches-email logo wash. `/api/` is disallowed in robots.txt, which Gmail's image proxy honours.
+      { source: '/email/wash/:id', destination: '/api/email/wash/:id' },
       { source: '/ingest/static/:path*', destination: `https://${posthogAssets}/static/:path*` },
       { source: '/ingest/array/:path*', destination: `https://${posthogAssets}/array/:path*` },
       { source: '/ingest/:path*', destination: `https://${posthogHost}/:path*` },

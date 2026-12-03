@@ -122,7 +122,8 @@ describe('renderMatchTeaser', () => {
   it('shows at most three cards, with a blurred logo per company', () => {
     const items = [1, 2, 3, 4].map((n) => item({ companyId: `${n}${n}111111-1111-4111-8111-111111111111`, score: 90 - n }))
     const { html } = render(items, { total: 9 })
-    expect(html.match(/\/api\/email\/wash\//g)).toHaveLength(3)
+    expect(html.match(/\/email\/wash\//g)).toHaveLength(3)
+    expect(html).not.toContain('/api/email/wash/')
     expect(html).toContain('6 more roles are waiting')
   })
 

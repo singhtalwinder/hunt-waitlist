@@ -3,6 +3,8 @@ import { siteUrl } from '@/lib/env'
 
 // Public marketing pages are open to search and AI crawlers; the app, admin and auth areas are not.
 const PRIVATE = ['/app/', '/admin/', '/api/', '/auth/', '/login', '/signup', '/forgot-password', '/reset-password']
+// Gmail's image proxy honours robots.txt. `Disallow: /api/` would otherwise blank the blurred logos in the matches email.
+const ALLOW = ['/', '/api/email/wash/']
 
 const AI_CRAWLERS = [
   'GPTBot',
@@ -20,8 +22,8 @@ const AI_CRAWLERS = [
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: '*', allow: '/', disallow: PRIVATE },
-      { userAgent: AI_CRAWLERS, allow: '/', disallow: PRIVATE },
+      { userAgent: '*', allow: ALLOW, disallow: PRIVATE },
+      { userAgent: AI_CRAWLERS, allow: ALLOW, disallow: PRIVATE },
     ],
     sitemap: `${siteUrl()}/sitemap.xml`,
   }

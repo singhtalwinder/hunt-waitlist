@@ -4,7 +4,8 @@ import { siteUrl } from '@/lib/env'
 /**
  * The new-matches email: a teaser. It tells someone how many roles fit and gives clues to the best three (level, field,
  * industry, place, pay, and one or two reasons they fit) but never the company or the title, so they open Hunt to see
- * who it is. Each card's logo is a blurred colour wash served by `/api/email/wash/<company id>`.
+ * who it is. Each card's logo is a blurred colour wash served by `/email/wash/<company id>` (kept off `/api/` so Gmail's
+ * image proxy isn't blocked by robots.txt).
  */
 export interface TeaserItem {
   companyId: string
@@ -146,7 +147,7 @@ export function renderMatchTeaser(input: {
     const foot = [recent ? `${item.sinceIsPosted ? 'Posted' : 'Found'} ${ago(item.since, now)}` : null, item.likelihood ? LIKELIHOOD[item.likelihood] : null].filter(Boolean).join(' · ')
     return `<div style="background:#fff;border:1px solid ${gray[200]};border-radius:16px;padding:20px;margin-bottom:12px">
   <table role="presentation" width="100%" style="border-collapse:collapse"><tr>
-    <td width="58" valign="top"><img src="${siteUrl()}/api/email/wash/${escapeHtml(item.companyId)}.png" width="44" height="44" alt="" style="display:block;width:44px;height:44px;border-radius:12px;border:1px solid ${gray[200]};background:${gray[50]}"></td>
+    <td width="58" valign="top"><img src="${siteUrl()}/email/wash/${escapeHtml(item.companyId)}.png" width="44" height="44" alt="" style="display:block;width:44px;height:44px;border-radius:12px;border:1px solid ${gray[200]};background:${gray[50]}"></td>
     <td valign="top">
       <span style="display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;background:${strong ? '#f0fdf4' : '#fffbeb'};color:${strong ? '#15803d' : '#b45309'}">${strong ? 'Strong fit' : 'Stretch'} &middot; ${item.score}</span>
       <div style="margin-top:8px;font-family:${FONT_HEADING};font-size:18px;font-weight:700;line-height:1.3;color:${gray[900]}">${escapeHtml(clue.title)}</div>
