@@ -3,6 +3,7 @@ import { OnboardingFlow, type OnboardingInitial } from '@/components/app/onboard
 import { TrackOnce } from '@/components/app/track-once'
 import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
+import { ensureStripeCustomer } from '@/lib/billing/stripe'
 import { emptyProfile, hasProfileContent, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 
@@ -15,7 +16,7 @@ const isStale = (updatedAt: string) => Date.now() - new Date(updatedAt).getTime(
 
 export default async function OnboardingPage() {
   const user = await requireUser('/app/onboarding')
-  const candidate = await getOrCreateCandidate(user)
+  const [candidate] = await Promise.all([getOrCreateCandidate(user), ensureStripeCustomer(user)])
   if (candidate.onboarding_completed_at) redirect('/app/matches')
 
   // New accounts hold a blank profile, which must not count as "resume already read".

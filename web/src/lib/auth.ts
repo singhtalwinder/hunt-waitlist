@@ -13,7 +13,14 @@ export const getUser = cache(async (): Promise<User | null> => {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (user) after(() => ensureStripeCustomer(user))
+  // Backfill for sessions that never hit /auth/callback (in-app OTP). after() must not fail the page.
+  if (user) {
+    try {
+      after(() => ensureStripeCustomer(user))
+    } catch (err) {
+      console.error('ensureStripeCustomer after() failed', err)
+    }
+  }
   return user
 })
 

@@ -53,7 +53,11 @@ export async function getOrCreateCustomer(db: ServiceClient, userId: string, ema
 
 /** Creates a Stripe Customer as soon as Hunt has a confirmed user. Never throws — signup must not depend on Stripe. */
 export async function ensureStripeCustomer(user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }): Promise<void> {
-  if (!process.env.STRIPE_SECRET_KEY || !user.email) return
+  if (!process.env.STRIPE_SECRET_KEY) {
+    console.warn('ensureStripeCustomer skipped: STRIPE_SECRET_KEY is not set')
+    return
+  }
+  if (!user.email) return
   const name = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : undefined
   try {
     await getOrCreateCustomer(createServiceClient(), user.id, user.email, name)
