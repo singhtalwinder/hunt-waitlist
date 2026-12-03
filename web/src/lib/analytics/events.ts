@@ -36,9 +36,11 @@ export const EVENT_LABELS: Record<ProductEventName, string> = {
 /** Onboarding screens in the order people see them, used for the drop-off table. */
 export const ONBOARDING_STEPS = [
   { id: 'resume', label: 'Resume' },
+  { id: 'about', label: 'About you' },
+  { id: 'experience', label: 'Work history' },
+  { id: 'education', label: 'Education' },
   { id: 'direction', label: 'Direction' },
   { id: 'careerChange', label: 'Career change' },
-  { id: 'roleFamilies', label: 'Kind of work' },
   { id: 'targetRole', label: 'Target title' },
   { id: 'track', label: 'Leading people' },
   { id: 'strengths', label: 'Strengths' },

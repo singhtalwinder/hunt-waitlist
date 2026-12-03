@@ -168,13 +168,14 @@ export function ProfileForm({
     const skills = [...new Set(skillsText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, 30)
     const history = fromExperienceRows(experience)
     if (!history.ok) return setResult({ ok: false, message: history.message })
+    const schools = fromEducationRows(education)
+    if (!schools.ok) return setResult({ ok: false, message: schools.message })
     const payload: SaveProfileInput = {
       fullName: fullName.trim() || null,
-      profile: { ...profile, skills, experience: history.value, education: fromEducationRows(education), roleFamilies: profile.roleFamilies.length ? profile.roleFamilies : prefs.roleFamilies.slice(0, 3) },
+      profile: { ...profile, skills, experience: history.value, education: schools.value, roleFamilies: profile.roleFamilies.length ? profile.roleFamilies : prefs.roleFamilies.slice(0, 3) },
       preferences: prefs,
     }
     if (!payload.profile.headline.trim()) return setResult({ ok: false, message: 'Add a one-line headline so we know what you do.' })
-    if (!prefs.roleFamilies.length) return setResult({ ok: false, message: 'Pick at least one kind of role you want.' })
     if (!prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one way of working.' })
     start(async () => {
       if (mode === 'onboarding') posthog.capture('onboarding_completed')
@@ -247,10 +248,10 @@ export function ProfileForm({
         <Field label="Titles you want" hint="Optional. Pick as many as you like from the titles we've collected, or type your own. Include ones you're heading towards, even if they're not what you do today.">
           <TitlePicker value={prefs.targetRoles} onChange={(v) => setPref('targetRoles', v)} placeholder="Staff engineer, Head of product…" />
         </Field>
-        <Field label="Are you changing careers?" hint="If you're moving into a new field, pick the kinds of role below that you want, not the ones on your resume.">
+        <Field label="Are you changing careers?" hint="If you're moving into a new field, we look at what carries over instead of only roles like your last one.">
           <ChipGroup options={CAREER_CHANGE} value={prefs.careerChange ? [prefs.careerChange] : []} max={1} onChange={(v) => setPref('careerChange', v[0] ?? null)} />
         </Field>
-        <Field label="Kinds of role">
+        <Field label="Kinds of role" hint="Optional. Leave empty to match on your experience instead of a job family.">
           <ChipGroup options={familyOptions} value={prefs.roleFamilies} onChange={(v) => setPref('roleFamilies', v)} />
         </Field>
         <Field label="Levels" hint="Leave empty to see every level.">

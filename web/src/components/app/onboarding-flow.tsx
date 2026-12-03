@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Loader2, Minus, Plus } from 'lucide-react'
 import { isRedirectError } from 'next/dist/client/components/redirect-error'
 import { useEffect, useRef, useState } from 'react'
 import posthog from 'posthog-js'
@@ -21,7 +21,6 @@ import {
   emptyProfile,
   hasProfileContent,
   readProfile,
-  ROLE_FAMILY_LABELS,
   SPONSORSHIP,
   STRENGTHS,
   STRICTNESS,
@@ -32,20 +31,30 @@ import {
   type ResumeProfile,
 } from '@/lib/candidate/profile'
 import { countryFromName } from '@/lib/candidate/countries'
-import { ROLE_FAMILIES } from '@/lib/engine/classify'
+import {
+  emptyExperienceRow,
+  fromEducationRows,
+  fromExperienceRows,
+  headlineFromExperience,
+  toEducationRows,
+  toExperienceRows,
+  type EducationRow,
+  type ExperienceRow,
+} from '@/lib/candidate/history'
 import { CURRENCIES } from '@/lib/currency'
 import { countriesFromText } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
 import { ChipGroup, OptionList } from './chips'
 import { CountryPicker } from './country-picker'
+import { TitlePicker } from './title-picker'
+import { EducationEditor, ExperienceEditor } from './history-editor'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
-/** `targetRole` is the one free-text answer here; it is saved as the first of their target titles. */
-type Answers = { targetRole: string } & Pick<
+type Answers = Pick<
   Preferences,
   | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces'
-  | 'careerChange' | 'roleFamilies' | 'companyTypes' | 'homeCountry' | 'workCountries' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency'
+  | 'careerChange' | 'companyTypes' | 'homeCountry' | 'workCountries' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency' | 'targetRoles'
 >
 
 /**
@@ -67,21 +76,20 @@ const TIMEOUT_MESSAGE = 'Reading your resume took too long. Try again below, or 
 
 type Option = { id: string; label: string }
 type Common = { prompt: string; hint?: string; section: string; optional?: boolean; when?: (a: Answers) => boolean }
-type ChoiceKey = 'direction' | 'careerChange' | 'roleFamilies' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
+type ChoiceKey = 'direction' | 'careerChange' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
 type Question =
-  | (Common & { kind: 'choice'; key: ChoiceKey; options: readonly Option[]; multi: boolean; max?: number; chips?: boolean; other?: { label: string; placeholder: string } })
-  | (Common & { kind: 'text'; key: 'targetRole'; placeholder: string })
+  | (Common & { kind: 'choice'; key: ChoiceKey; options: readonly Option[]; multi: boolean; max?: number; other?: { label: string; placeholder: string } })
+  | (Common & { kind: 'titles'; key: 'targetRole'; placeholder: string })
   | (Common & { kind: 'select'; key: 'homeCountry'; options: readonly Option[] })
   | (Common & { kind: 'countries'; key: 'workCountries' })
   | (Common & { kind: 'salary'; key: 'minSalary' })
-
-const FAMILY_OPTIONS: Option[] = ROLE_FAMILIES.filter((f) => f !== 'other').map((id) => ({ id, label: ROLE_FAMILY_LABELS[id] }))
 
 /**
  * One per screen, in the order a recruiter would ask: where you're headed, what kind of organisation, where
  * you can work, the terms, then dealbreakers. Most of these become filters on what a listing says (level,
  * country, employment type, pay). Organisation type and visa needs can't be read off a listing reliably, so
- * they guide how the model ranks instead of hiding jobs.
+ * they guide how the model ranks instead of hiding jobs. Kind of work is inferred from history, not asked —
+ * a chip list of fields boxed people in.
  */
 const QUESTIONS: readonly Question[] = [
   {
@@ -103,23 +111,12 @@ const QUESTIONS: readonly Question[] = [
     multi: false,
   },
   {
-    kind: 'choice',
-    section: 'Where you are headed',
-    key: 'roleFamilies',
-    prompt: 'What kind of work do you want to do next?',
-    hint: 'Pick every field you would consider. If you leave it blank we use what your resume shows.',
-    options: FAMILY_OPTIONS,
-    multi: true,
-    chips: true,
-    optional: true,
-  },
-  {
-    kind: 'text',
+    kind: 'titles',
     section: 'Where you are headed',
     key: 'targetRole',
     prompt: 'If the right job came up, what would it be called?',
-    hint: "Optional. A title, or just a direction. If you're not sure, we'll suggest options based on your background.",
-    placeholder: 'e.g. Staff engineer, Head of product, Data scientist',
+    hint: "Pick from titles we've collected, or type your own. Include ones you're heading towards, even if they're not what you do today.",
+    placeholder: 'Staff engineer, Head of product…',
     optional: true,
   },
   {
@@ -201,7 +198,7 @@ const QUESTIONS: readonly Question[] = [
     section: 'The terms',
     key: 'minSalary',
     prompt: 'What is the lowest base salary you would consider?',
-    hint: 'Optional. We only apply it to jobs that list their pay, and we allow a small margin.',
+    hint: 'We only apply it to jobs that list their pay, and we allow a small margin.',
     optional: true,
   },
   {
@@ -229,10 +226,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     avoid: initial.preferences.avoid,
     track: initial.preferences.track,
     workplaces: initial.preferences.workplaces,
-    targetRole: initial.preferences.targetRoles[0] ?? '',
+    targetRoles: initial.preferences.targetRoles,
     careerChange: initial.preferences.careerChange,
-    // Blank means "use my resume", so the resume's guess is not pre-selected as if they had chosen it.
-    roleFamilies: [],
     companyTypes: initial.preferences.companyTypes,
     homeCountry: initial.preferences.homeCountry,
     workCountries: initial.preferences.workCountries,
@@ -246,6 +241,15 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const [saveError, setSaveError] = useState<string | null>(null)
   const saving = useRef(false)
   const [hasResume, setHasResume] = useState(initial.resume.exists)
+  const [experience, setExperience] = useState<ExperienceRow[]>(() => {
+    const rows = toExperienceRows(initial.parse.profile?.experience ?? [])
+    return rows.length ? rows : [emptyExperienceRow()]
+  })
+  const [education, setEducation] = useState<EducationRow[]>(() => toEducationRows(initial.parse.profile?.education ?? []))
+  const [headline, setHeadline] = useState(() => initial.parse.profile?.headline ?? '')
+  const [summary, setSummary] = useState(() => initial.parse.profile?.summary ?? '')
+  const [yearsExperience, setYearsExperience] = useState<number | null>(() => initial.parse.profile?.yearsExperience ?? null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const autoRetried = useRef(false)
   const seenSteps = useRef(new Set<string>())
@@ -296,14 +300,30 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   }, [parse.status, retrying, userId])
 
   const profile = parse.profile
+  // No file and nothing being read: they chose to type their history, so those screens come before the questions.
+  const collectingHistory = !hasResume && parse.status === 'idle'
+  const historyCount = collectingHistory ? 3 : 0
   // Their resume usually says where they live, so the question starts as a confirmation. Their own pick always wins.
   const guessed = profile?.location ? (countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) ?? countryFromName(profile.location) ?? undefined) : undefined
   const resolved: Answers = answers.homeCountry ? answers : { ...answers, homeCountry: guessed ?? null }
   // Some questions only apply given earlier answers.
   const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
-  const questionsDone = step >= visible.length
+  const questionIndex = step - historyCount
+  const questionsDone = questionIndex >= visible.length
+  const totalSteps = historyCount + visible.length
   useEffect(() => {
-    const key = step < 0 ? 'resume' : questionsDone ? 'review' : (visible[step]?.key ?? `step_${step}`)
+    const key =
+      step < 0
+        ? 'resume'
+        : collectingHistory && step === 0
+          ? 'about'
+          : collectingHistory && step === 1
+            ? 'experience'
+            : collectingHistory && step === 2
+              ? 'education'
+              : questionsDone
+              ? 'review'
+              : (visible[questionIndex]?.key ?? `step_${step}`)
     if (seenSteps.current.has(key)) return
     seenSteps.current.add(key)
     capture('onboarding_step', { step: key, index: step })
@@ -315,22 +335,34 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     return text && qq.kind === 'choice' && qq.other ? [`${qq.other.label}: ${text}`] : []
   }).join('\n')
 
-  const reviewProfile = profile ?? emptyProfile()
+  const parsedHistory = fromExperienceRows(experience)
+  const typedRoles = parsedHistory.ok ? parsedHistory.value : []
+  const parsedEducation = fromEducationRows(education)
+  const typedProfile: ResumeProfile = {
+    ...(profile ?? emptyProfile()),
+    experience: typedRoles,
+    education: parsedEducation.ok ? parsedEducation.value : [],
+    headline: headline.trim() || headlineFromExperience(typedRoles),
+    summary: summary.trim(),
+    yearsExperience,
+  }
+  // A successful read wins; typed history is what we match on when they skipped the upload.
+  const reviewProfile = parse.status === 'parsed' && profile && hasProfileContent(profile) ? profile : typedProfile
   const fallback = defaultPreferences(reviewProfile)
   const reviewPreferences: Preferences = {
     ...initial.preferences,
     ...resolved,
-    // What they picked wins; blank falls back to what the resume shows.
-    roleFamilies: answers.roleFamilies.length ? answers.roleFamilies : initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
+    // Kind of work is inferred from history, not asked.
+    roleFamilies: initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
     seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
     // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
-    targetRoles: answers.targetRole.trim() ? [answers.targetRole.trim()] : initial.preferences.targetRoles,
+    targetRoles: answers.targetRoles.length ? answers.targetRoles : initial.preferences.targetRoles,
     notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
   }
 
-  // The resume already gave us their history and the questions gave us the rest, so there is nothing left to
-  // ask: save and go to their matches. Only a missing or unreadable resume needs the form below.
-  const finishing = questionsDone && parse.status === 'parsed' && hasProfileContent(profile) && !saveError
+  // History (from a resume, or typed) plus the questions is enough to match on. The long form is only for a
+  // missing or unreadable resume with nothing typed in yet.
+  const finishing = questionsDone && hasProfileContent(reviewProfile) && parse.status !== 'pending' && parse.status !== 'failed' && !saveError
   useEffect(() => {
     if (!finishing || saving.current) return
     saving.current = true
@@ -344,6 +376,14 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishing])
 
+  const takeResume = () => {
+    // History screens occupy the first steps only while they are typing; drop those once a file is in.
+    const nextStep = collectingHistory && step >= historyCount ? step - historyCount : 0
+    setHasResume(true)
+    setParse({ status: 'pending', profile: null, error: null })
+    go(nextStep)
+  }
+
   if (step < 0) {
     return (
       <div className={enter}>
@@ -355,11 +395,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         </div>
         <ResumeUpload
           userId={userId}
-          onUploaded={() => {
-            setHasResume(true)
-            setParse({ status: 'pending', profile: null, error: null })
-            go(0)
-          }}
+          onUploaded={takeResume}
           onSkip={() => {
             capture('resume_skipped')
             setParse({ status: 'idle', profile: emptyProfile(), error: null })
@@ -370,12 +406,112 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
+  if (collectingHistory && step >= 0 && step < historyCount) {
+    const kind = step === 0 ? 'about' : step === 1 ? 'experience' : 'education'
+    const continueHistory = () => {
+      if (kind === 'about') {
+        if (!headline.trim()) return setHistoryError('Add a one-line headline so we know what you do.')
+        setHistoryError(null)
+        return go(1)
+      }
+      if (kind === 'experience') {
+        const history = fromExperienceRows(experience, { requireStart: true, requireHighlights: true })
+        if (!history.ok) return setHistoryError(history.message)
+        if (!history.value.length) return setHistoryError('Add at least one role so we know what you have done.')
+        setHistoryError(null)
+        return go(2)
+      }
+      const schools = fromEducationRows(education)
+      if (!schools.ok) return setHistoryError(schools.message)
+      setHistoryError(null)
+      go(historyCount)
+    }
+    const educationBlank = parsedEducation.ok && !parsedEducation.value.length
+    return (
+      <>
+        <ProgressBar current={step + 1} total={totalSteps} />
+        <div key={kind} className={enter}>
+          <p className="mb-1.5 text-sm font-medium text-primary">
+            Your background · {kind === 'experience' ? 'Work history' : kind === 'education' ? 'Education' : 'About you'}
+            {kind === 'education' ? <span className="font-normal text-gray-400"> · Optional</span> : null}
+          </p>
+          <h2 className="mb-1.5 font-hunt text-xl font-bold leading-tight text-black sm:text-2xl">
+            {kind === 'experience' ? 'What have you been doing?' : kind === 'education' ? 'Any education to add?' : 'How should we introduce you?'}
+          </h2>
+          <p className="mb-4 text-sm text-gray-500">
+            {kind === 'experience'
+              ? 'Your last few roles are the best signal we have. Most recent first.'
+              : kind === 'education'
+                ? "School, university, a bootcamp — whatever you've got. Skip if you didn't go, or if you'd rather not say."
+                : "A headline, a few sentences on what you're best at, and roughly how long you've been doing this. We match on this."}
+          </p>
+          {kind === 'experience' ? (
+            <ExperienceEditor strict experience={experience} onExperience={(rows) => { setHistoryError(null); setExperience(rows) }} />
+          ) : kind === 'education' ? (
+            <EducationEditor education={education} onEducation={(rows) => { setHistoryError(null); setEducation(rows) }} />
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-gray-800" htmlFor="about-headline">Headline</label>
+                <Input
+                  id="about-headline"
+                  value={headline}
+                  maxLength={160}
+                  placeholder="Backend engineer, 6 years, payments and infrastructure"
+                  onChange={(e) => { setHistoryError(null); setHeadline(e.target.value) }}
+                  className="h-12 rounded-xl border-2 px-4 text-base placeholder:text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-gray-800" htmlFor="about-summary">
+                  Summary <span className="font-normal text-gray-400">(optional)</span>
+                </label>
+                <textarea
+                  id="about-summary"
+                  rows={4}
+                  maxLength={800}
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  placeholder="What you're best at, in a few sentences."
+                  className="w-full rounded-xl border-2 border-input bg-transparent px-4 py-3 text-base shadow-xs outline-none placeholder:text-sm focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+                <p className="text-xs text-gray-500">This is what we match on. Your roles come next.</p>
+              </div>
+              <div className="space-y-1.5">
+                <p className="block text-sm font-medium text-gray-800">
+                  Years of experience <span className="font-normal text-gray-400">(optional)</span>
+                </p>
+                <YearStepper value={yearsExperience} onChange={setYearsExperience} />
+              </div>
+            </div>
+          )}
+          {historyError && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{historyError}</p>}
+          <div className="mt-5 flex items-center gap-3">
+            <button onClick={() => go(step - 1)} className="flex items-center gap-2 px-4 py-3 text-gray-600 transition-colors duration-200 hover:text-gray-900">
+              <ArrowLeft className="size-4" /> Back
+            </button>
+            <button
+              onClick={continueHistory}
+              className="group flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-lg shadow-orange-500/25 transition-[background-color,color,box-shadow,transform] duration-300 ease-[var(--ease-out-expo)] hover:bg-orange-600 active:scale-[0.98]"
+            >
+              {kind === 'education' && educationBlank ? 'Skip for now' : 'Continue'}
+              <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover:translate-x-1" />
+            </button>
+          </div>
+          <ResumeInstead userId={userId} onUploaded={takeResume} />
+        </div>
+      </>
+    )
+  }
+
   if (finishing) {
     return (
       <div className={`${enter} py-10 text-center`}>
         <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
         <h1 className="font-hunt text-2xl font-bold text-black">Finding your matches…</h1>
-        <p className="mt-3 text-gray-600">We have what we need from your resume and your answers.</p>
+        <p className="mt-3 text-gray-600">
+          {hasResume ? 'We have what we need from your resume and your answers.' : 'We have what we need from your background and your answers.'}
+        </p>
       </div>
     )
   }
@@ -401,7 +537,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
     return (
       <div className={enter}>
-        <button onClick={() => go(visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 transition-colors duration-200 hover:text-gray-900">
+        <button onClick={() => go(historyCount + visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 transition-colors duration-200 hover:text-gray-900">
           <ArrowLeft className="size-4" /> Back to questions
         </button>
         <h1 className="font-hunt text-3xl font-bold text-black">{manual ? 'Tell us about your background' : 'Check your profile'}</h1>
@@ -453,7 +589,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
-  const q = visible[step]
+  const q = visible[questionIndex]
   const selected = q.kind === 'choice' ? (() => {
     const v = answers[q.key] as string[] | string | null
     return Array.isArray(v) ? v : v ? [v] : []
@@ -462,7 +598,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const otherFilled = !!otherText?.trim()
   const canContinue =
     !!q.optional ||
-    (q.kind === 'text' ? !!answers.targetRole.trim() : q.kind === 'select' ? !!resolved.homeCountry : q.kind === 'salary' ? true : selected.length > 0 || otherFilled)
+    (q.kind === 'titles' ? answers.targetRoles.length > 0 : q.kind === 'select' ? !!resolved.homeCountry : q.kind === 'salary' ? true : selected.length > 0 || otherFilled)
   const set = (next: string[]) => {
     if (q.kind !== 'choice') return
     setAnswers((a) => ({ ...a, [q.key]: q.multi ? next : (next[0] ?? null) }))
@@ -475,13 +611,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     if (value !== null && !q.multi) setAnswers((a) => ({ ...a, [q.key]: null }))
   }
   const next = () => canContinue && go(step + 1)
-  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'text' ? !answers.targetRole.trim() : q.kind === 'salary' ? !answers.minSalary : false
+  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'titles' ? !answers.targetRoles.length : q.kind === 'salary' ? !answers.minSalary : false
   const lastLabel = !blank
     ? 'Continue'
     : ({
         avoid: 'Nothing to avoid',
         targetRole: 'Not sure yet',
-        roleFamilies: parse.status === 'idle' ? 'Skip for now' : 'Use what my resume shows',
         companyTypes: 'No preference',
         employmentTypes: 'Any kind',
         minSalary: 'No minimum',
@@ -495,37 +630,36 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   return (
     <>
       {/* Outside the keyed screen below so the bar glides to its new width instead of restarting. */}
-      <div className="mb-4 h-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuemin={1} aria-valuemax={visible.length} aria-valuenow={step + 1}>
-        <div
-          className="h-full rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease-out-expo)]"
-          style={{ width: `${((step + 1) / visible.length) * 100}%` }}
-        />
-      </div>
+      <ProgressBar current={step + 1} total={totalSteps} />
       <div key={q.key} className={enter}>
-        {step === 0 && (
+        {questionIndex === 0 && (
           <div className="mb-4 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
             <h2 className="font-hunt text-base font-bold text-black">A few quick questions</h2>
-            <p className="mt-0.5 text-sm leading-snug text-gray-600">Your resume shows where you&apos;ve been. These tell us where you want to go and what you can say yes to, so every match fits both.</p>
+            <p className="mt-0.5 text-sm leading-snug text-gray-600">
+              {collectingHistory
+                ? "You've told us where you've been. These tell us where you want to go and what you can say yes to, so every match fits both."
+                : "Your resume shows where you've been. These tell us where you want to go and what you can say yes to, so every match fits both."}
+            </p>
           </div>
         )}
         <div className="mb-1.5 flex items-center justify-between gap-4">
           <p className="text-sm font-medium text-primary">
-            {q.section} · {step + 1} of {visible.length}
+            {q.section}
+            {q.optional ? <span className="font-normal text-gray-400"> · Optional</span> : null}
           </p>
           <ParseBadge parse={parse} />
         </div>
         <h2 className="mb-1.5 font-hunt text-xl font-bold leading-tight text-black sm:text-2xl">{q.prompt}</h2>
         <p className="mb-4 text-sm text-gray-500">{q.hint ?? (q.kind === 'choice' && q.multi ? (q.max ? `Pick up to ${q.max}` : 'Pick any that apply') : '\u00a0')}</p>
-        {q.kind === 'text' ? (
-          <Input
-            autoFocus
-            value={answers.targetRole}
-            maxLength={120}
-            placeholder={q.placeholder}
-            onChange={(e) => setAnswers((a) => ({ ...a, targetRole: e.target.value }))}
-            onKeyDown={(e) => e.key === 'Enter' && next()}
-            className="fade-up h-12 rounded-xl border-2 px-4 text-base transition-colors duration-200"
-          />
+        {q.kind === 'titles' ? (
+            <TitlePicker
+              autoFocus
+              size="lg"
+              minChars={4}
+              value={answers.targetRoles}
+              onChange={(v) => setAnswers((a) => ({ ...a, targetRoles: v }))}
+              placeholder={q.placeholder}
+            />
         ) : q.kind === 'select' ? (
           <select
             autoFocus
@@ -564,7 +698,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
                   setAnswers((a) => ({ ...a, minSalary: e.target.value === '' || !(n > 0) ? null : n, salaryCurrency: a.salaryCurrency ?? currency }))
                 }}
                 onKeyDown={(e) => e.key === 'Enter' && next()}
-                className="h-12 max-w-60 rounded-xl border-2 px-4 text-base transition-colors duration-200"
+                className="h-12 max-w-60 rounded-xl border-2 px-4 text-base placeholder:text-sm transition-colors duration-200"
               />
               <span className="text-sm text-gray-500">a year, before tax</span>
             </div>
@@ -584,8 +718,6 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             </select>
             <p className="text-xs text-gray-500">Jobs that list pay in another currency are converted to {currency} for you.</p>
           </div>
-        ) : q.chips ? (
-          <ChipGroup options={q.options} value={selected} onChange={set} max={q.max} />
         ) : (
           <OptionList
             options={q.options}
@@ -614,8 +746,70 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-enabled:group-hover:translate-x-1" />
           </button>
         </div>
+        {collectingHistory && <ResumeInstead userId={userId} onUploaded={takeResume} />}
       </div>
     </>
+  )
+}
+
+function YearStepper({ value, onChange }: { value: number | null; onChange: (n: number | null) => void }) {
+  const n = value ?? 0
+  const btn =
+    'flex h-full w-12 shrink-0 items-center justify-center text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-30'
+  return (
+    <div className="flex h-12 w-full items-stretch overflow-hidden rounded-xl border-2 border-input bg-transparent focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+      <button type="button" aria-label="Fewer years" disabled={value == null} onClick={() => onChange(n <= 1 ? null : n - 1)} className={btn}>
+        <Minus className="size-4" />
+      </button>
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+        <input
+          id="about-years"
+          type="text"
+          inputMode="numeric"
+          aria-label="Years of experience"
+          value={value == null ? '' : String(n)}
+          placeholder="0"
+          onChange={(e) => {
+            const raw = e.target.value.trim()
+            if (raw === '') return onChange(null)
+            const parsed = Math.round(Number(raw))
+            if (!Number.isFinite(parsed) || parsed < 0) return
+            onChange(Math.min(60, parsed))
+          }}
+          className="w-[2.5ch] border-0 bg-transparent p-0 text-center text-sm font-semibold tabular-nums text-gray-900 outline-none placeholder:text-sm placeholder:font-normal placeholder:text-gray-400"
+        />
+        <span className="text-sm text-gray-500">{n === 1 ? 'year' : 'years'}</span>
+      </div>
+      <button type="button" aria-label="More years" disabled={value != null && n >= 60} onClick={() => onChange(value == null ? 1 : Math.min(60, n + 1))} className={btn}>
+        <Plus className="size-4" />
+      </button>
+    </div>
+  )
+}
+
+function ProgressBar({ current, total }: { current: number; total: number }) {
+  return (
+    <div className="mb-4 h-1 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={current}>
+      <div
+        className="h-full rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease-out-expo)]"
+        style={{ width: `${(current / total) * 100}%` }}
+      />
+    </div>
+  )
+}
+
+/** Same upload control as the first screen, offered again so typing a history is never a trap. */
+function ResumeInstead({ userId, onUploaded }: { userId: string; onUploaded: () => void }) {
+  return (
+    <div className="mt-8">
+      <div className="mb-3 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+        <span className="h-px flex-1 bg-gray-200" />
+        or
+        <span className="h-px flex-1 bg-gray-200" />
+      </div>
+      <p className="mb-3 text-center text-sm text-gray-500">Have a resume? We&apos;ll read it and fill this in.</p>
+      <ResumeUpload userId={userId} compact onUploaded={onUploaded} />
+    </div>
   )
 }
 

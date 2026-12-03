@@ -8,7 +8,22 @@ import { suggestTitles } from '@/app/app/actions'
  * Pick several job titles from the ones we have collected, searching as you type. Anything not in the list can
  * still be added as typed, since the point is what they want, not only what is open today.
  */
-export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ€¦' }: { value: string[]; onChange: (next: string[]) => void; placeholder?: string }) {
+export function TitlePicker({
+  value,
+  onChange,
+  placeholder = 'Search job titlesâ€¦',
+  autoFocus,
+  size = 'default',
+  minChars = 0,
+}: {
+  value: string[]
+  onChange: (next: string[]) => void
+  placeholder?: string
+  autoFocus?: boolean
+  size?: 'default' | 'lg'
+  /** Don't search or show a list until this many characters are typed. 0 shows common titles on focus. */
+  minChars?: number
+}) {
   const listId = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -21,12 +36,21 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
 
   const has = (t: string) => value.some((v) => v.toLowerCase() === t.toLowerCase())
   const typed = query.trim()
-  const canAddTyped = !!typed && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
-  const rows = [...options.map((title) => ({ title, custom: false })), ...(canAddTyped ? [{ title: typed, custom: true }] : [])]
+  const ready = typed.length >= minChars
+  const canAddTyped = ready && !!typed && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
+  const rows = ready
+    ? [...options.map((title) => ({ title, custom: false })), ...(canAddTyped ? [{ title: typed, custom: true }] : [])]
+    : []
+  const showList = open && ready
 
-  // Debounced search while the list is open. The empty query shows the most common titles.
+  // Debounced search while the list is open. Empty query (when allowed) shows the most common titles.
   useEffect(() => {
-    if (!open) return
+    if (!open || !ready) {
+      latest.current++
+      setOptions([])
+      setLoading(false)
+      return
+    }
     const id = ++latest.current
     const timer = setTimeout(
       async () => {
@@ -40,7 +64,7 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
       query ? 200 : 0,
     )
     return () => clearTimeout(timer)
-  }, [query, open])
+  }, [query, open, ready])
 
   useEffect(() => {
     if (!open) return
@@ -48,6 +72,12 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [open])
+
+  useEffect(() => {
+    if (!autoFocus) return
+    input.current?.focus()
+    if (minChars === 0) setOpen(true)
+  }, [autoFocus, minChars])
 
   const toggle = (title: string) => {
     onChange(has(title) ? value.filter((v) => v.toLowerCase() !== title.toLowerCase()) : [...value, title.slice(0, 120)])
@@ -83,7 +113,11 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
           input.current?.focus()
           setOpen(true)
         }}
-        className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+        className={
+          size === 'lg'
+            ? 'flex min-h-12 w-full cursor-text flex-wrap items-center gap-1.5 rounded-xl border-2 border-gray-200 bg-white px-3 py-2 transition-colors duration-200 focus-within:border-primary'
+            : 'flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
+        }
       >
         {value.map((t) => (
           <span key={t} className="inline-flex items-center gap-1 rounded-full bg-orange-50 py-0.5 pl-2.5 pr-1 text-sm text-gray-800 ring-1 ring-orange-200">
@@ -104,7 +138,7 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
         <input
           ref={input}
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={showList}
           aria-controls={listId}
           aria-autocomplete="list"
           value={query}
@@ -116,17 +150,22 @@ export function TitlePicker({ value, onChange, placeholder = 'Search job titlesâ
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground"
+          autoFocus={autoFocus}
+          className={
+            size === 'lg'
+              ? 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground'
+              : 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground'
+          }
         />
-        <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${showList ? 'rotate-180' : ''}`} />
       </div>
 
-      {open && (
+      {showList && (
         <ul
           id={listId}
           role="listbox"
           aria-multiselectable="true"
-          className="absolute z-30 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
+          className="absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
         >
           {!query && options.length > 0 && <li className="px-3 pb-1 pt-2 text-xs uppercase tracking-wide text-gray-400">Common titles right now</li>}
           {rows.map((r, i) => {

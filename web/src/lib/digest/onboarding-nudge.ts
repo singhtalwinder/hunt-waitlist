@@ -7,6 +7,9 @@ export type NudgeStage = (typeof NUDGE_STAGES)[number]
 
 const STEP_STAGE: Record<string, NudgeStage> = {
   resume: 'resume',
+  experience: 'resume',
+  education: 'resume',
+  about: 'resume',
   direction: 'direction',
   careerChange: 'direction',
   roleFamilies: 'direction',

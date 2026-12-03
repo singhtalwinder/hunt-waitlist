@@ -5,6 +5,9 @@ describe('nudgeStage', () => {
   it('treats no progress as the resume screen', () => {
     expect(nudgeStage(null)).toBe('resume')
     expect(nudgeStage('resume')).toBe('resume')
+    expect(nudgeStage('experience')).toBe('resume')
+    expect(nudgeStage('education')).toBe('resume')
+    expect(nudgeStage('about')).toBe('resume')
   })
 
   it('groups the “where you are headed” questions', () => {

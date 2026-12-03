@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyExperienceRow, fromEducationRows, fromExperienceRows, normalizeDate, toExperienceRows } from './history'
+import { emptyEducationRow, emptyExperienceRow, fromEducationRows, fromExperienceRows, headlineFromExperience, normalizeDate, toExperienceRows, toMonthInput } from './history'
 
 describe('normalizeDate', () => {
   it('reads the formats people actually type', () => {
@@ -18,6 +18,16 @@ describe('normalizeDate', () => {
     expect(normalizeDate('13/2021')).toBeNull()
     expect(normalizeDate('Foo 2021')).toBeNull()
     expect(normalizeDate('1802')).toBeNull()
+  })
+})
+
+describe('toMonthInput', () => {
+  it('turns stored dates into YYYY-MM for a month picker', () => {
+    expect(toMonthInput('')).toBe('')
+    expect(toMonthInput('soon')).toBe('')
+    expect(toMonthInput('2021')).toBe('2021-01')
+    expect(toMonthInput('Mar 2021')).toBe('2021-03')
+    expect(toMonthInput('2021-03')).toBe('2021-03')
   })
 })
 
@@ -43,8 +53,8 @@ describe('fromExperienceRows', () => {
   it('explains what is wrong', () => {
     expect(fromExperienceRows([{ ...row, title: '' }])).toMatchObject({ ok: false, message: expect.stringContaining('job title') })
     expect(fromExperienceRows([{ ...row, company: '' }])).toMatchObject({ ok: false, message: expect.stringContaining('company') })
-    expect(fromExperienceRows([{ ...row, start: 'soon' }])).toMatchObject({ ok: false, message: expect.stringContaining('start date') })
-    expect(fromExperienceRows([{ ...row, end: '' }])).toMatchObject({ ok: false, message: expect.stringContaining('end date') })
+    expect(fromExperienceRows([{ ...row, start: 'soon' }])).toMatchObject({ ok: false, message: expect.stringContaining('start month') })
+    expect(fromExperienceRows([{ ...row, end: '' }])).toMatchObject({ ok: false, message: expect.stringContaining('end month') })
     expect(fromExperienceRows([{ ...row, start: '2023', end: '2021' }])).toMatchObject({ ok: false, message: expect.stringContaining('before') })
   })
   it('names the row that is wrong', () => {
@@ -61,10 +71,40 @@ describe('fromExperienceRows', () => {
     const saved = [{ title: 'PM', company: 'Beta', start: '2018-05', end: null, highlights: ['Shipped v2'] }]
     expect(fromExperienceRows(toExperienceRows(saved))).toEqual({ ok: true, value: saved })
   })
+  it('can require a start date and what they did', () => {
+    expect(fromExperienceRows([{ ...row, start: '' }], { requireStart: true })).toMatchObject({ ok: false, message: expect.stringContaining('start month') })
+    expect(fromExperienceRows([{ ...row, highlights: '' }], { requireHighlights: true })).toMatchObject({ ok: false, message: expect.stringContaining('what you did') })
+    expect(fromExperienceRows([row], { requireStart: true, requireHighlights: true })).toMatchObject({ ok: true })
+  })
 })
 
 describe('fromEducationRows', () => {
-  it('drops blank schools and empty degrees become null', () => {
-    expect(fromEducationRows([{ school: ' MIT ', degree: '' }, { school: '', degree: 'BSc' }])).toEqual([{ school: 'MIT', degree: null }])
+  it('drops fully blank rows and empty degrees become null', () => {
+    expect(fromEducationRows([{ ...emptyEducationRow(), school: ' MIT ' }, emptyEducationRow()])).toEqual({
+      ok: true,
+      value: [{ school: 'MIT', degree: null, start: null, end: null }],
+    })
+  })
+  it('needs a school if they filled anything else', () => {
+    expect(fromEducationRows([{ ...emptyEducationRow(), degree: 'BSc' }])).toMatchObject({ ok: false, message: expect.stringContaining('school') })
+  })
+  it('keeps months when they are in order', () => {
+    expect(fromEducationRows([{ ...emptyEducationRow(), school: 'MIT', start: '2016-09', end: '2020-06' }])).toEqual({
+      ok: true,
+      value: [{ school: 'MIT', degree: null, start: '2016-09', end: '2020-06' }],
+    })
+  })
+  it('rejects an end before the start', () => {
+    expect(fromEducationRows([{ ...emptyEducationRow(), school: 'MIT', start: '2020-01', end: '2016-01' }])).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('before'),
+    })
+  })
+})
+
+describe('headlineFromExperience', () => {
+  it('uses the most recent role', () => {
+    expect(headlineFromExperience([{ title: 'PM', company: 'Beta', start: null, end: null, highlights: [] }])).toBe('PM at Beta')
+    expect(headlineFromExperience([])).toBe('')
   })
 })

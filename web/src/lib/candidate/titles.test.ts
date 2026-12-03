@@ -7,9 +7,35 @@ describe('cleanTitle', () => {
     expect(cleanTitle('Product Designer - London')).toBe('Product Designer')
     expect(cleanTitle('Data Analyst | Growth')).toBe('Data Analyst')
   })
+
+  it('keeps the role, not the shift, when they are dashed together', () => {
+    expect(cleanTitle('Weekend Night Shift - Casting Melter')).toBe('Casting Melter')
+    expect(cleanTitle('CNC Operator - Lathe - 2nd shift')).toBe('CNC Operator')
+    expect(cleanTitle('Line Assist - E Shift')).toBe('Line Assist')
+    expect(cleanTitle('Maintenance Technician - 2nd Shift')).toBe('Maintenance Technician')
+    expect(cleanTitle('Industrial Maintenance Technician, 2nd Shift')).toBe('Industrial Maintenance Technician')
+    expect(cleanTitle('2nd shift Supervisor, Machining')).toBe('Supervisor, Machining')
+  })
+
+  it('keeps a real title when a team or specialty is dashed on', () => {
+    expect(cleanTitle('Member of Technical Staff - Forward Deployed Engineer')).toBe('Member of Technical Staff')
+    expect(cleanTitle('Software Engineer - NYC')).toBe('Software Engineer')
+  })
+
   it('skips junk', () => {
     expect(cleanTitle('QA')).toBeNull()
     expect(cleanTitle('x'.repeat(80))).toBeNull()
+    expect(cleanTitle('2nd shift')).toBeNull()
+    expect(cleanTitle('Weekend Night Shift')).toBeNull()
+    expect(cleanTitle('JULIAN EUELL FUTURE FACULTY FELLOWSHIP - SOCIOLOGY')).toBeNull()
+    expect(cleanTitle('Estágio em Logistica')).toBeNull()
+    expect(cleanTitle('Internship')).toBeNull()
+    expect(cleanTitle('Growth')).toBeNull()
+    expect(cleanTitle('HISTORY')).toBeNull()
+  })
+
+  it('title-cases shouting titles that are still jobs', () => {
+    expect(cleanTitle('ENVIRONMENTAL SAFETY SPECIALIST')).toBe('Environmental Safety Specialist')
   })
 })
 
@@ -22,5 +48,16 @@ describe('rankTitles', () => {
     expect(rankTitles(raw, 'engineer', 10)).toEqual(['Software Engineer', 'Senior Software Engineer', 'Staff Engineer'])
     expect(rankTitles(raw, 'staff', 10)).toEqual(['Staff Engineer'])
     expect(rankTitles([...raw, 'Engineering Manager'], 'eng', 10)[0]).toBe('Engineering Manager')
+  })
+  it('does not let shift postings or named fellowships into the list', () => {
+    const noisy = [
+      ...raw,
+      ...Array.from({ length: 20 }, () => 'Weekend Night Shift - Casting Melter'),
+      ...Array.from({ length: 15 }, () => 'JULIAN EUELL FUTURE FACULTY FELLOWSHIP - HISTORY'),
+    ]
+    const out = rankTitles(noisy, '', 8)
+    expect(out).toContain('Software Engineer')
+    expect(out).toContain('Casting Melter')
+    expect(out.join(' ')).not.toMatch(/shift|fellowship/i)
   })
 })

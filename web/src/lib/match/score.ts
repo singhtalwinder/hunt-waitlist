@@ -102,7 +102,8 @@ function seniorityFit(jobLevel: string | null, profile: ResumeProfile, prefs: Pr
  */
 export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null) {
   const skills = skillOverlap(job.skills, profile.skills)
-  const family = !job.role_family ? 0.5 : (prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies).includes(job.role_family as never) ? 1 : 0
+  const wanted = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
+  const family = !job.role_family || !wanted.length ? 0.5 : wanted.includes(job.role_family as never) ? 1 : 0
   const level = seniorityFit(job.seniority, profile, prefs)
   const sim = similarity === null ? 0.5 : Math.min(1, Math.max(0, (similarity - 0.45) / 0.35))
   const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skills.ratio) + 0.2 * family + 0.15 * level))

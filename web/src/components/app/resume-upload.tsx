@@ -108,7 +108,7 @@ export function ResumeUpload({
             ? 'scale-[1.01] border-primary bg-orange-50'
             : file || showCurrent
               ? 'border-green-300 bg-green-50'
-              : 'border-gray-200 bg-gray-50 hover:border-gray-300'
+              : 'border-gray-200 bg-white hover:border-gray-300'
         }`}
       >
         <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" id="resume-file" onChange={(e) => pick(e.target.files?.[0])} />
@@ -214,11 +214,9 @@ export function ResumeUpload({
 
       {!compact && (
         <>
-          <p className="mt-3 flex items-center justify-center gap-2 text-center text-xs text-gray-500">
-            <Shield className="size-4 shrink-0 text-gray-400" />
-            <span>
-              <span className="font-medium text-gray-700">Your resume stays private.</span> We never share it with employers. It&apos;s only used to find and explain your matches.
-            </span>
+          <p className="mt-3 text-center text-xs text-gray-500">
+            <Shield className="mr-1 inline-block size-3.5 align-text-bottom text-gray-400" />
+            <span className="font-medium text-gray-700">Your resume stays private.</span> We never share it with employers. It&apos;s only used to find and explain your matches.
           </p>
           {onSkip && (
             <div className="mt-4">
@@ -231,7 +229,7 @@ export function ResumeUpload({
                 type="button"
                 disabled={pending}
                 onClick={onSkip}
-                className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 py-3 text-left transition-[border-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 active:scale-[0.99] disabled:opacity-50"
+                className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-gray-50 px-4 py-3 text-left transition-[border-color,background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 hover:bg-gray-100 active:scale-[0.99] disabled:opacity-50"
               >
                 <span>
                   <span className="block font-semibold text-gray-900">I don&apos;t have a resume</span>

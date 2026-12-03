@@ -21,6 +21,9 @@ describe('product tracking helpers', () => {
 
   it('summarises event properties for the activity table', () => {
     expect(eventDetail('onboarding_step', { step: 'resume' })).toBe('Resume')
+    expect(eventDetail('onboarding_step', { step: 'experience' })).toBe('Work history')
+    expect(eventDetail('onboarding_step', { step: 'education' })).toBe('Education')
+    expect(eventDetail('onboarding_step', { step: 'about' })).toBe('About you')
     expect(eventDetail('apply_cta_clicked', { company: 'Acme' })).toBe('Acme')
     expect(eventDetail('matches_checked', { returning: true, unseen: 3 })).toBe('3 new since last look')
     expect(eventDetail('email_opened', { kind: 'onboarding_nudge' })).toBe('Onboarding')

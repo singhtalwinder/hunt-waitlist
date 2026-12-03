@@ -17,11 +17,16 @@ export interface ExperienceRow {
 export interface EducationRow {
   school: string
   degree: string
+  start: string
+  end: string
+  current: boolean
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const pad = (n: number) => String(n).padStart(2, '0')
 const validYear = (y: number) => y >= 1950 && y <= new Date().getFullYear() + 1
+export const MONTH_MIN = '1950-01'
+export const MONTH_MAX = `${new Date().getFullYear() + 1}-12`
 
 /**
  * Turns what a person types into the `YYYY` or `YYYY-MM` the profile stores. Accepts "2021", "2021-03",
@@ -46,53 +51,102 @@ export function normalizeDate(input: string): string | null {
   return month >= 1 && month <= 12 ? `${year}-${pad(month)}` : null
 }
 
+/** `YYYY-MM` for a month picker. Year-only values land on January so the calendar can show them. */
+export function toMonthInput(input: string): string {
+  const n = normalizeDate(input)
+  if (!n) return ''
+  return /^\d{4}$/.test(n) ? `${n}-01` : n
+}
+
 export const emptyExperienceRow = (): ExperienceRow => ({ title: '', company: '', start: '', end: '', current: false, highlights: '' })
-export const emptyEducationRow = (): EducationRow => ({ school: '', degree: '' })
+export const emptyEducationRow = (): EducationRow => ({ school: '', degree: '', start: '', end: '', current: false })
 
 export const toExperienceRows = (list: Experience[]): ExperienceRow[] =>
   list.map((e) => ({ title: e.title, company: e.company, start: e.start ?? '', end: e.end ?? '', current: e.end === null, highlights: e.highlights.join('\n') }))
 
-export const toEducationRows = (list: Education[]): EducationRow[] => list.map((e) => ({ school: e.school, degree: e.degree ?? '' }))
+export const toEducationRows = (list: Education[]): EducationRow[] =>
+  list.map((e) => ({
+    school: e.school,
+    degree: e.degree ?? '',
+    start: e.start ?? '',
+    end: e.end ?? '',
+    current: e.end === null && !!e.start,
+  }))
 
 const isBlank = (row: ExperienceRow) => !row.title.trim() && !row.company.trim() && !row.start.trim() && !row.end.trim() && !row.highlights.trim()
 
 /**
  * Checks the rows and builds what gets saved. Fully blank rows are dropped, so an "Add another" nobody filled
  * in is harmless. Returns the first problem as a sentence the person can act on.
+ * `requireStart` / `requireHighlights` are for the typed onboarding flow; a parsed resume can be sparse.
  */
-export function fromExperienceRows(rows: ExperienceRow[]): { ok: true; value: Experience[] } | { ok: false; message: string } {
+export function fromExperienceRows(
+  rows: ExperienceRow[],
+  opts?: { requireStart?: boolean; requireHighlights?: boolean },
+): { ok: true; value: Experience[] } | { ok: false; message: string } {
   const value: Experience[] = []
   for (const [i, row] of rows.entries()) {
     if (isBlank(row)) continue
     const where = `Work history, role ${i + 1}`
     if (!row.title.trim()) return { ok: false, message: `${where}: add a job title.` }
     if (!row.company.trim()) return { ok: false, message: `${where}: add the company.` }
+    if (opts?.requireStart && !row.start.trim()) return { ok: false, message: `${where}: pick a start month.` }
     const start = normalizeDate(row.start)
-    if (start === null) return { ok: false, message: `${where}: read the start date as something like "2021" or "Mar 2021".` }
+    if (start === null) return { ok: false, message: `${where}: pick a start month.` }
     let end: string | null = null
     if (!row.current) {
       const parsed = normalizeDate(row.end)
-      if (parsed === null) return { ok: false, message: `${where}: read the end date as something like "2023" or "Jun 2023".` }
-      if (!parsed) return { ok: false, message: `${where}: add an end date, or tick "I work here now".` }
+      if (parsed === null) return { ok: false, message: `${where}: pick an end month.` }
+      if (!parsed) return { ok: false, message: `${where}: pick an end month, or tick "I work here now".` }
       if (start && parsed < start) return { ok: false, message: `${where}: the end date is before the start date.` }
       end = parsed
     }
+    const highlights = row.highlights
+      .split('\n')
+      .map((h) => h.replace(/^[\s•*-]+/, '').trim())
+      .filter(Boolean)
+    if (opts?.requireHighlights && !highlights.length) return { ok: false, message: `${where}: add what you did there.` }
     value.push({
       title: row.title.trim(),
       company: row.company.trim(),
       start: start || null,
       end,
-      highlights: row.highlights
-        .split('\n')
-        .map((h) => h.replace(/^[\s•*-]+/, '').trim())
-        .filter(Boolean),
+      highlights,
     })
   }
   return { ok: true, value }
 }
 
-export const fromEducationRows = (rows: EducationRow[]): Education[] =>
-  rows
-    .filter((r) => r.school.trim())
-    .map((r) => ({ school: r.school.trim(), degree: r.degree.trim() || null }))
-    .slice(0, MAX_EDUCATION)
+const isBlankEducation = (row: EducationRow) => !row.school.trim() && !row.degree.trim() && !row.start.trim() && !row.end.trim()
+
+/**
+ * Checks the rows and builds what gets saved. Fully blank rows are dropped. Dates are optional, but if they
+ * typed one it has to be a real month, and the end cannot come before the start.
+ */
+export function fromEducationRows(
+  rows: EducationRow[],
+): { ok: true; value: Education[] } | { ok: false; message: string } {
+  const value: Education[] = []
+  for (const [i, row] of rows.entries()) {
+    if (isBlankEducation(row)) continue
+    const where = `Education, row ${i + 1}`
+    if (!row.school.trim()) return { ok: false, message: `${where}: add a school.` }
+    const start = normalizeDate(row.start)
+    if (start === null) return { ok: false, message: `${where}: pick a start month.` }
+    let end: string | null = null
+    if (!row.current) {
+      const parsed = normalizeDate(row.end)
+      if (parsed === null) return { ok: false, message: `${where}: pick an end month.` }
+      if (start && parsed && parsed < start) return { ok: false, message: `${where}: the end date is before the start date.` }
+      end = parsed || null
+    }
+    value.push({ school: row.school.trim(), degree: row.degree.trim() || null, start: start || null, end })
+  }
+  return { ok: true, value: value.slice(0, MAX_EDUCATION) }
+}
+
+/** One line we can match on when someone typed their history instead of uploading a resume. */
+export function headlineFromExperience(experience: Experience[]): string {
+  const latest = experience[0]
+  return latest ? `${latest.title} at ${latest.company}` : ''
+}

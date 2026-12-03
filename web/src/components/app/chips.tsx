@@ -42,8 +42,8 @@ export function ChipGroup<T extends string>({
               on ? 'border-primary bg-orange-50 text-gray-900' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300',
             )}
           >
-            {on && <Check className="pop-in size-3.5 text-primary" strokeWidth={3} />}
             {o.label}
+            {on && <Check className="pop-in size-3.5 text-primary" strokeWidth={3} />}
           </button>
         )
       })}
@@ -88,11 +88,9 @@ export function OptionList<T extends string>({
   other?: OtherAnswer
 }) {
   const otherOn = other?.value != null
-  // Long lists (company types, dealbreakers) go two across on wider screens so a whole question fits without scrolling.
-  const columns = options.length > 5
-  const row = 'fade-up flex w-full items-center gap-3 rounded-xl border-2 px-4 py-2.5 text-left transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.99]'
+  const row = 'fade-up flex w-full items-center gap-3 rounded-xl border-2 px-4 py-2.5 text-left text-sm transition-[background-color,border-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.99]'
   return (
-    <div className={cn('gap-2', columns ? 'grid sm:grid-cols-2' : 'flex flex-col')}>
+    <div className="flex flex-col gap-2">
       {options.map((o, i) => {
         const on = value.includes(o.id)
         return (
@@ -108,18 +106,17 @@ export function OptionList<T extends string>({
             style={{ '--i': i } as React.CSSProperties}
             className={cn(row, on ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300')}
           >
+            <span className={cn('min-w-0 flex-1 font-medium leading-snug transition-colors duration-200', on ? 'text-gray-900' : 'text-gray-700')}>{o.label}</span>
             <Indicator on={on} multi={multi} />
-            <span className={cn('font-medium leading-snug transition-colors duration-200', on ? 'text-gray-900' : 'text-gray-700')}>{o.label}</span>
           </button>
         )
       })}
       {other && (
         <div
           style={{ '--i': options.length } as React.CSSProperties}
-          className={cn(row, 'active:scale-100', columns && 'sm:col-span-2', otherOn ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300')}
+          className={cn(row, 'active:scale-100', otherOn ? 'border-primary bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300')}
         >
-          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="flex items-center gap-3 text-left">
-            <Indicator on={otherOn} multi={multi} />
+          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="shrink-0 text-left">
             <span className={cn('font-medium', otherOn ? 'text-gray-900' : 'text-gray-700')}>Other</span>
           </button>
           {otherOn && (
@@ -129,9 +126,12 @@ export function OptionList<T extends string>({
               maxLength={160}
               placeholder={other.placeholder ?? 'Tell us in your own words'}
               onChange={(e) => other.onChange(e.target.value)}
-              className="fade-up min-w-0 flex-1 border-b-2 border-gray-300 bg-transparent py-0.5 text-base outline-none transition-colors duration-200 focus:border-primary"
+              className="fade-up min-w-0 flex-1 border-b-2 border-gray-300 bg-transparent py-0.5 text-sm outline-none transition-colors duration-200 placeholder:text-sm focus:border-primary"
             />
           )}
+          <button type="button" aria-pressed={otherOn} onClick={() => other.onChange(otherOn ? null : '')} className="ml-auto shrink-0">
+            <Indicator on={otherOn} multi={multi} />
+          </button>
         </div>
       )}
     </div>

@@ -12,5 +12,6 @@ describe('hasProfileContent', () => {
     expect(hasProfileContent({ ...emptyProfile(), headline: 'Operations director' })).toBe(true)
     expect(hasProfileContent({ ...emptyProfile(), summary: 'Runs P&Ls.' })).toBe(true)
     expect(hasProfileContent({ ...emptyProfile(), skills: ['Go'] })).toBe(true)
+    expect(hasProfileContent({ ...emptyProfile(), experience: [{ title: 'PM', company: 'Acme', start: null, end: null, highlights: [] }] })).toBe(true)
   })
 })
