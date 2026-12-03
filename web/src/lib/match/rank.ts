@@ -1,6 +1,6 @@
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { smartModel } from '@/lib/ai/models'
+import { fastModel, smartModel } from '@/lib/ai/models'
 import {
   AVOID,
   CAREER_CHANGE,
@@ -18,6 +18,8 @@ import {
 import type { Explanation, Verdict } from './score'
 
 export const RANK_CHUNK = 10
+/** After scores land, only this many jobs get a written explanation — the ones the person actually sees first. */
+export const MAX_EXPLAINED = 10
 
 export interface RankJob {
   id: string
@@ -30,12 +32,27 @@ export interface RankJob {
   description: string | null
 }
 
-const rankSchema = z.object({
+export interface JobScore {
+  score: number
+  verdict: Verdict
+}
+
+export type JobExplanation = Omit<Explanation, 'similarity'>
+
+const scoreSchema = z.object({
   results: z.array(
     z.object({
       n: z.number().int().describe('The job number from the list'),
       score: z.number().int().min(0).max(100),
       verdict: z.enum(['strong', 'stretch', 'skip']),
+    }),
+  ),
+})
+
+const explainSchema = z.object({
+  results: z.array(
+    z.object({
+      n: z.number().int().describe('The job number from the list'),
       why: z.string().describe('One or two sentences, addressed to the candidate as "you"'),
       strengths: z.array(z.string()).max(3).describe('Specific reasons they fit, citing their experience'),
       stretches: z.array(z.string()).max(3).describe('Honest gaps or risks'),
@@ -43,6 +60,23 @@ const rankSchema = z.object({
     }),
   ),
 })
+
+const JUDGE = [
+  'You are a senior tech recruiter judging whether a candidate should apply to each job.',
+  'Score 0-100 for how well they fit AND how likely they would get an interview.',
+  'verdict: "strong" = clearly qualified and aligned with what they want; "stretch" = plausible but with real gaps;',
+  '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
+  'Judge fit against where the candidate wants to go as well as where they have been. Their history shows what they can do;',
+  '"Aiming for", "Wants" and "Wants to spend their time on" show what they want next. A role that uses their strengths and moves them towards that goal beats a lateral move.',
+  'If they want something meaningfully different or more scope, do not mark a job down for lacking direct experience in it when their skills clearly transfer; say what the gap is under stretches.',
+  'If they are changing careers, weigh transferable skills and the direction they are heading above the title on their last job. Say plainly under stretches what they would have to learn.',
+  'Organisation types they like are a preference, not a rule. Use what you know about the named company and what the description says (size, funding, research, public sector). A mismatch lowers the score a little and belongs under stretches; if you cannot tell, treat it as unknown.',
+  'Visa: where they live is separate from where they want to work, and jobs outside the countries they want are already filtered out. If they need sponsorship, only mark a job down when the description clearly says it does not sponsor or requires existing work authorisation.',
+  'You only have the job description. Judge from what it actually says: title, level, responsibilities, tools, domain, location, pay, whether it manages people.',
+  'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
+  'Only treat an avoid item as violated when the description clearly shows it.',
+  'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
+]
 
 const label = <T extends readonly { id: string; label: string }[]>(list: T, id: string | null) => list.find((o) => o.id === id)?.label
 
@@ -74,55 +108,96 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     .join('\n')
 }
 
-function jobBlock(job: RankJob, n: number): string {
+function jobBlock(job: RankJob, n: number, score?: JobScore): string {
+  const judged = score ? `Score ${score.score}, ${score.verdict}` : null
   return [
     `### Job ${n}: ${job.title} at ${job.company}`,
-    [job.location, job.seniority, job.employmentType, job.salary].filter(Boolean).join(' · '),
+    [judged, job.location, job.seniority, job.employmentType, job.salary].filter(Boolean).join(' · '),
     (job.description ?? '').replace(/\s+/g, ' ').slice(0, 1800),
   ].join('\n')
 }
 
+function jobsPrompt(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[], scores?: JobScore[]): string {
+  return [
+    '## Candidate',
+    candidateBrief(profile, prefs),
+    '',
+    '## Jobs',
+    jobs.map((j, i) => jobBlock(j, i + 1, scores?.[i])).join('\n\n'),
+  ].join('\n')
+}
+
+export function isRetryableLlmError(err: unknown): boolean {
+  return err instanceof Error && /rate limit|\bquota\b|\b429\b|\b5\d{2}\b|timeout|ECONN|fetch failed/i.test(err.message)
+}
+
 /**
- * One model call judges up to ten jobs for one candidate. Jobs the model skips or garbles come back
- * missing, and the caller falls back to the heuristic for those, so a bad response never loses a match.
+ * Highest-scoring jobs that a person will actually see. Skips are stored, never shown, so they don't take an
+ * explanation slot. Ties break on id so the set is stable across runs.
  */
-export async function rankJobs(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[]) {
+export function pickJobsToExplain<T extends { id: string }>(jobs: readonly T[], scores: Map<string, JobScore>, limit = MAX_EXPLAINED): Array<T & JobScore> {
+  return jobs
+    .flatMap((job) => {
+      const scored = scores.get(job.id)
+      return scored && scored.verdict !== 'skip' ? [{ ...job, ...scored }] : []
+    })
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    .slice(0, limit)
+}
+
+/**
+ * Cheap first pass: score and verdict only, so all shortlisted jobs can be judged in parallel before anyone
+ * sees a list. Jobs the model skips or garbles come back missing and keep their heuristic score.
+ */
+export async function scoreJobs(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[]): Promise<Map<string, JobScore>> {
+  const { output } = await generateText({
+    model: fastModel(),
+    output: Output.object({ schema: scoreSchema }),
+    temperature: 0,
+    prompt: [...JUDGE, 'Return a score and verdict for every job number. Do not write reasons.', '', jobsPrompt(profile, prefs, jobs)].join('\n'),
+  })
+  const out = new Map<string, JobScore>()
+  for (const r of output.results) {
+    const job = jobs[r.n - 1]
+    if (!job || out.has(job.id)) continue
+    out.set(job.id, { score: Math.round(r.score), verdict: r.verdict })
+  }
+  return out
+}
+
+/**
+ * Writes the copy for jobs whose scores are already decided. Does not re-judge: the first list the person sees
+ * has to stay in the order the score pass produced.
+ */
+export async function explainJobs(profile: ResumeProfile, prefs: Preferences, jobs: Array<RankJob & JobScore>): Promise<Map<string, JobExplanation>> {
   const { output } = await generateText({
     model: smartModel(),
-    output: Output.object({ schema: rankSchema }),
+    output: Output.object({ schema: explainSchema }),
     temperature: 0.2,
     prompt: [
-      'You are a senior tech recruiter judging whether a candidate should apply to each job.',
-      'Score 0-100 for how well they fit AND how likely they would get an interview.',
-      'verdict: "strong" = clearly qualified and aligned with what they want; "stretch" = plausible but with real gaps;',
-      '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
-      'Judge fit against where the candidate wants to go as well as where they have been. Their history shows what they can do;',
-      '"Aiming for", "Wants" and "Wants to spend their time on" show what they want next. A role that uses their strengths and moves them towards that goal beats a lateral move.',
-      'If they want something meaningfully different or more scope, do not mark a job down for lacking direct experience in it when their skills clearly transfer; say what the gap is under stretches.',
-      'If they are changing careers, weigh transferable skills and the direction they are heading above the title on their last job. Say plainly under stretches what they would have to learn.',
-      'Organisation types they like are a preference, not a rule. Use what you know about the named company and what the description says (size, funding, research, public sector). A mismatch lowers the score a little and belongs under stretches; if you cannot tell, treat it as unknown.',
-      'Visa: where they live is separate from where they want to work, and jobs outside the countries they want are already filtered out. If they need sponsorship, only mark a job down when the description clearly says it does not sponsor or requires existing work authorisation.',
-      'You only have the job description. Judge from what it actually says: title, level, responsibilities, tools, domain, location, pay, whether it manages people.',
-      'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
-      'Only treat an avoid item as violated when the description clearly shows it.',
-      'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
+      ...JUDGE,
+      'The score and verdict on each job are already decided. Write the explanation the candidate will read.',
+      'Do not change the score or verdict. interviewLikelihood should match the verdict (strong → high or medium, stretch → medium or low, skip → low).',
       'Return one result for every job number.',
       '',
-      '## Candidate',
-      candidateBrief(profile, prefs),
-      '',
-      '## Jobs',
-      jobs.map((j, i) => jobBlock(j, i + 1)).join('\n\n'),
+      jobsPrompt(
+        profile,
+        prefs,
+        jobs,
+        jobs.map((j) => ({ score: j.score, verdict: j.verdict })),
+      ),
     ].join('\n'),
   })
-  const out = new Map<string, { score: number; verdict: Verdict; explanation: Omit<Explanation, 'similarity'> }>()
+  const out = new Map<string, JobExplanation>()
   for (const r of output.results) {
     const job = jobs[r.n - 1]
     if (!job || out.has(job.id)) continue
     out.set(job.id, {
-      score: Math.round(r.score),
-      verdict: r.verdict,
-      explanation: { why: r.why, strengths: r.strengths, stretches: r.stretches, interviewLikelihood: r.interviewLikelihood, source: 'llm' },
+      why: r.why,
+      strengths: r.strengths,
+      stretches: r.stretches,
+      interviewLikelihood: r.interviewLikelihood,
+      source: 'llm',
     })
   }
   return out

@@ -1,11 +1,20 @@
 import { track } from '@/lib/analytics/track'
-import { aiConfigured, smartModelId } from '@/lib/ai/models'
+import { aiConfigured, fastModelId, smartModelId } from '@/lib/ai/models'
 import { candidateCurrency, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
-import { selectAll } from '@/lib/db/paginate'
+import { chunk, selectAll } from '@/lib/db/paginate'
 import type { Insert } from '@/lib/db/types'
 import type { ServiceClient } from '@/lib/supabase/service'
-import { RANK_CHUNK, rankJobs, type RankJob } from './rank'
+import {
+  explainJobs,
+  isRetryableLlmError,
+  pickJobsToExplain,
+  RANK_CHUNK,
+  scoreJobs,
+  type JobExplanation,
+  type JobScore,
+  type RankJob,
+} from './rank'
 import { heuristicExplanation, passesHardFilters, type MatchableJob } from './score'
 
 const SHORTLIST = 80
@@ -22,6 +31,7 @@ export interface MatchResult {
   candidateId: string
   shortlisted: number
   ranked: number
+  explained: number
   inserted: number
   strong: number
   stretch: number
@@ -44,7 +54,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     .single()
   if (error || !c) throw new Error(`Candidate ${candidateId} not found: ${error?.message}`)
   const profile = readProfile(c.parsed_profile)
-  const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
+  const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, explained: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
   if (!profile || !c.onboarding_completed_at) return result
   const prefs = readPreferences(c.preferences, profile)
   const rates = await getRates()
@@ -100,41 +110,57 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     return result
   }
 
-  // Only the most promising go to the model; the rest keep their heuristic score so nothing is lost.
+  // Heuristic order only decides who is worth a model call. Scores for the whole set land before anyone sees a
+  // list, so the first cards are the strongest matches, not the first chunk the model happened to finish.
   const toRank = aiConfigured() ? candidates.slice(0, MAX_RANKED) : []
-  const ranked = new Map<string, Awaited<ReturnType<typeof rankJobs>> extends Map<string, infer V> ? V : never>()
-  for (let i = 0; i < toRank.length; i += RANK_CHUNK) {
-    const chunk = toRank.slice(i, i + RANK_CHUNK)
-    const input: RankJob[] = chunk.map(({ job }) => ({
-      id: job.id,
-      title: job.title,
-      company: job.companies?.name ?? 'Unknown company',
-      location: job.location_raw,
-      seniority: job.seniority,
-      employmentType: job.employment_type,
-      salary: salaryText(job, currency, rates),
-      description: job.description,
-    }))
-    try {
-      for (const [id, r] of await rankJobs(profile, prefs, input)) ranked.set(id, r)
-    } catch (err) {
+  const input: RankJob[] = toRank.map(({ job }) => ({
+    id: job.id,
+    title: job.title,
+    company: job.companies?.name ?? 'Unknown company',
+    location: job.location_raw,
+    seniority: job.seniority,
+    employmentType: job.employment_type,
+    salary: salaryText(job, currency, rates),
+    description: job.description,
+  }))
+  const ranked = new Map<string, JobScore>()
+  const explanations = new Map<string, JobExplanation>()
+  if (input.length) {
+    const scored = await Promise.allSettled(chunk(input, RANK_CHUNK).map((part) => scoreJobs(profile, prefs, part)))
+    for (const part of scored) {
+      if (part.status === 'fulfilled') {
+        for (const [id, s] of part.value) ranked.set(id, s)
+        continue
+      }
       result.llmFailures += 1
       // Provider outages should retry the whole task; anything else degrades to heuristic scores.
-      if (err instanceof Error && /rate|quota|429|5\d\d|timeout|ECONN|fetch failed/i.test(err.message) && result.llmFailures >= 2) throw err
+      if (isRetryableLlmError(part.reason) && result.llmFailures >= 2) throw part.reason
+    }
+    const toExplain = pickJobsToExplain(input, ranked)
+    if (toExplain.length) {
+      try {
+        for (const [id, e] of await explainJobs(profile, prefs, toExplain)) explanations.set(id, e)
+      } catch {
+        result.llmFailures += 1
+        // Order is already decided; missing blurbs are better than holding the list for a retry.
+      }
     }
   }
   result.ranked = ranked.size
+  result.explained = explanations.size
 
   // They may have saved again while this ran (it takes a while). Those results are for a profile that no longer
   // exists, and the newer save started its own run, so drop these instead of mixing them in.
   const { data: now } = await db.from('candidates').select('parsed_profile, preferences').eq('id', candidateId).single()
   if (!now || JSON.stringify([now.parsed_profile, now.preferences]) !== JSON.stringify([c.parsed_profile, c.preferences])) return result
 
-  const model = smartModelId()
   const rows: Insert<'matches'>[] = candidates.map(({ job, heuristic }) => {
     const llm = ranked.get(job.id)
+    const explained = explanations.get(job.id)
     const sim = similarity.get(job.id) ?? null
-    const pick = llm ? { score: llm.score, verdict: llm.verdict, explanation: { ...llm.explanation, similarity: sim } } : heuristic
+    const pick = llm
+      ? { score: llm.score, verdict: llm.verdict, explanation: explained ? { ...explained, similarity: sim } : heuristic.explanation }
+      : heuristic
     if (pick.verdict === 'strong') result.strong += 1
     if (pick.verdict === 'stretch') result.stretch += 1
     return {
@@ -143,7 +169,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       score: Math.max(0, Math.min(100, pick.score)),
       verdict: pick.verdict,
       explanation: pick.explanation,
-      model: llm ? model : 'heuristic',
+      model: explained ? smartModelId() : llm ? fastModelId() : 'heuristic',
     }
   })
   const { error: insError, count } = await db
