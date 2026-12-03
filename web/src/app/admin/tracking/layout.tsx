@@ -9,7 +9,7 @@ export default function TrackingLayout({ children }: { children: React.ReactNode
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tracking</h1>
-            <p className="mt-1 text-sm text-slate-500">Candidate funnel, devices, places, and session metadata.</p>
+            <p className="mt-1 text-sm text-slate-500">Candidate funnel, job matches, devices, places, and session metadata.</p>
           </div>
           <LiveRefresh seconds={15} />
         </div>

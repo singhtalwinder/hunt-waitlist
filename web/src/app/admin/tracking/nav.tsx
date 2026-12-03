@@ -8,6 +8,7 @@ import { RANGES, parseRange } from '@/lib/analytics/range'
 const TABS = [
   { href: '/admin/tracking', label: 'Funnel' },
   { href: '/admin/tracking/people', label: 'People' },
+  { href: '/admin/tracking/matches', label: 'Matches' },
   { href: '/admin/tracking/devices', label: 'Devices' },
   { href: '/admin/tracking/places', label: 'Places' },
   { href: '/admin/tracking/activity', label: 'Activity' },
@@ -39,15 +40,21 @@ export function TrackingNav() {
         })}
       </nav>
       <nav className="flex gap-1 rounded-lg bg-slate-100 p-0.5 text-sm">
-        {RANGES.map((r) => (
-          <Link
-            key={r.id}
-            href={`${path}${r.id === '7d' ? '' : `?range=${r.id}`}`}
-            className={cn('rounded-md px-2.5 py-1', range === r.id ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}
-          >
-            {r.label}
-          </Link>
-        ))}
+        {RANGES.map((r) => {
+          const params = new URLSearchParams(search.toString())
+          if (r.id === '7d') params.delete('range')
+          else params.set('range', r.id)
+          const extra = params.toString()
+          return (
+            <Link
+              key={r.id}
+              href={extra ? `${path}?${extra}` : path}
+              className={cn('rounded-md px-2.5 py-1', range === r.id ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}
+            >
+              {r.label}
+            </Link>
+          )
+        })}
       </nav>
     </div>
   )

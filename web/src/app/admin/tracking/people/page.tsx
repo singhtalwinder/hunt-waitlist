@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { ago, Table, Td } from '@/components/admin/ui'
 import { prettyMeta } from '@/components/admin/breakdown'
 import { latestByUser } from '@/lib/analytics/breakdown'
@@ -62,7 +63,15 @@ export default async function TrackingPeoplePage({ searchParams }: { searchParam
             <Td>{resume === 'skipped' ? <span className="text-slate-500">skipped</span> : resume ? resume : '—'}</Td>
             <Td className="text-slate-600">{device ? `${device}${os ? ` · ${os}` : ''}` : '—'}</Td>
             <Td className="text-slate-600">{place(meta) || '—'}</Td>
-            <Td className="tabular-nums">{c ? matchCount[c.id] ?? 0 : ''}</Td>
+            <Td className="tabular-nums">
+              {c ? (
+                <Link href={`/admin/tracking/matches?user=${p.id}&range=all`} className="hover:underline">
+                  {matchCount[c.id] ?? 0}
+                </Link>
+              ) : (
+                ''
+              )}
+            </Td>
             <Td className="whitespace-nowrap text-slate-500">{ago(c?.last_matched_at)}</Td>
             <Td className="whitespace-nowrap text-slate-500">{ago(p.created_at)}</Td>
           </tr>

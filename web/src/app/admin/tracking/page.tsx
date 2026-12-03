@@ -50,6 +50,7 @@ export default async function TrackingFunnelPage({ searchParams }: { searchParam
           label="Jobs matched"
           value={stats.matches.toLocaleString()}
           hint={`${stats.matches_strong} strong · ${stats.matches_stretch} stretch · ${stats.users_matched} people`}
+          href={`/admin/tracking/matches${qs}`}
         />
         <Stat label="Apply CTAs" value={apply.n} hint={apply.users ? `${apply.users} people · ${stats.marked_applied} marked applied` : 'View & apply clicks'} />
         <Stat label="Sessions" value={sessions.n} hint={sessions.users ? `${sessions.users} people` : 'Signed-in app visits'} href={`/admin/tracking/devices${qs}`} />
