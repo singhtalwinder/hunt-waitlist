@@ -24,7 +24,7 @@ export default async function Home() {
       }
       liveStats={
         overview
-          ? { totalRoles: overview.totalRoles, postedToday: overview.postedToday, newestAt: overview.newestAt }
+          ? { totalRoles: overview.totalRoles, postedToday: overview.postedToday, updatedAt: overview.updatedAt }
           : undefined
       }
       heroLogos={overview?.logos.map((c) => ({ name: c.name, logo: c.logo }))}

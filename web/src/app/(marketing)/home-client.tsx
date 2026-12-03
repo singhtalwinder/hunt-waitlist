@@ -26,7 +26,8 @@ const formatCount = (n: number) => n.toLocaleString('en-US')
 export interface HeroLiveStats {
   totalRoles: number
   postedToday: number | null
-  newestAt: string | null
+  /** When the counts on this (cached) page were fetched. */
+  updatedAt: string
 }
 
 export function HomeClient({
@@ -121,11 +122,9 @@ export function HomeClient({
                   <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.postedToday)}</strong> posted today
                 </span>
               )}
-              {liveStats.newestAt && (
-                <span>
-                  Updated <RelativeTime iso={liveStats.newestAt} />
-                </span>
-              )}
+              <span>
+                Updated <RelativeTime iso={liveStats.updatedAt} />
+              </span>
             </div>
           )}
 

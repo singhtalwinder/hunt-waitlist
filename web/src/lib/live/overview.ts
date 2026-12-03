@@ -48,8 +48,8 @@ export interface LiveOverview {
   postedThisWeek: number
   /** Open roles whose employer posting date is within the last 24 hours, or null if that count was unavailable. */
   postedToday: number | null
-  /** When Hunt first saw the newest open role (ISO). */
-  newestAt: string | null
+  /** When this overview was fetched (ISO). Same instant as the counts, so the hero "Updated" line moves with them. */
+  updatedAt: string
   logos: LiveCompany[]
   /** Well-known and lesser-known employers, never recruitment firms, in priority order (see `getCompanyMap`). */
   companyMap: MapCompany[]
@@ -62,7 +62,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
     const db = createServiceClient()
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
 
-    const [total, companies, postedWeek, addedDay, logoRows, newest] = await Promise.all([
+    const [total, companies, postedWeek, addedDay, logoRows] = await Promise.all([
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
       db.from('companies').select('id', { count: 'exact', head: true }).gt('active_job_count', 0),
       db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active').gte('posted_at', since),
@@ -76,7 +76,6 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
         .select('id, name, domain, logo_url, active_job_count')
         .in('domain', [...LOGO_DOMAINS])
         .gt('active_job_count', 0),
-      db.from('jobs').select('first_seen_at').eq('status', 'active').order('first_seen_at', { ascending: false }).limit(1),
     ])
     for (const r of [total, companies, logoRows]) if (r.error) throw r.error
     if (!total.count) return null
@@ -98,7 +97,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       companies: companies.count ?? 0,
       postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
       postedToday: addedDay.error ? null : (addedDay.count ?? 0),
-      newestAt: newest.error ? null : (newest.data?.[0]?.first_seen_at ?? null),
+      updatedAt: new Date().toISOString(),
       logos,
       companyMap: await getCompanyMap(db, (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c))),
       recent,
