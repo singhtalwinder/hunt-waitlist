@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { SNAPSHOT_BUCKET } from '@/lib/engine/snapshot'
 import { SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
-import { redetect, rerunScrape, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
+import { redetect, rerunScrape, reviewCandidate, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
 
 const JOB_PAGE_SIZE = 50
 
@@ -71,7 +71,12 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
           <ActionForm action={rerunScrape} fields={{ companyId: id }} label="Re-run scrape" variant="default" />
           <ActionForm action={rerunScrape} fields={{ companyId: id, dryRun: 'true' }} label="Dry run" />
           <ActionForm action={redetect} fields={{ companyId: id }} label="Re-detect source" />
-          {company.status === 'active' ? (
+          {company.status === 'candidate' ? (
+            <>
+              <ActionForm action={reviewCandidate} fields={{ companyId: id, decision: 'approve' }} label="Approve" variant="default" />
+              <ActionForm action={reviewCandidate} fields={{ companyId: id, decision: 'reject' }} label="Reject" variant="ghost" />
+            </>
+          ) : company.status === 'active' ? (
             <ActionForm action={setCompanyStatus} fields={{ companyId: id, status: 'paused' }} label="Pause" variant="ghost" />
           ) : (
             <ActionForm action={setCompanyStatus} fields={{ companyId: id, status: 'active' }} label="Activate" variant="secondary" />

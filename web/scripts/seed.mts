@@ -16,7 +16,7 @@ import { parseWorkdayPage, type WorkdayConfig } from '@/lib/engine/ats/workday'
 import { detectSource } from '@/lib/engine/detect'
 import { runExtractor } from '@/lib/engine/extract'
 import { fetchJson, mapLimit } from '@/lib/engine/http'
-import { ycRegion } from '@/lib/engine/discovery/sources'
+import { parseA16zPortfolio, ycRegion } from '@/lib/engine/discovery/sources'
 import { parseLocation, type MarketRegion } from '@/lib/engine/location'
 import { rootDomain } from '@/lib/engine/text'
 import type { RawJob, Recipe } from '@/lib/engine/types'
@@ -31,7 +31,7 @@ const CACHE_DIR = join(import.meta.dirname, '.seed-cache')
 const DATA_DIR = join(import.meta.dirname, 'seed-data')
 mkdirSync(CACHE_DIR, { recursive: true })
 
-type Source = 'legacy' | 'curated' | 'yc' | 'simplify'
+type Source = 'legacy' | 'curated' | 'yc' | 'a16z' | 'simplify'
 
 interface Candidate {
   key: string
@@ -115,6 +115,19 @@ async function gather(): Promise<Candidate[]> {
     const domain = rootDomain(c.website)
     if (!domain) continue
     add({ key: `domain:${domain}`, name: c.name, source: 'yc', domain, website: c.website, regionHint: region })
+  }
+
+  {
+    const path = join(CACHE_DIR, 'a16z-portfolio.html')
+    if (!existsSync(path)) {
+      const res = await fetch('https://a16z.com/portfolio/')
+      if (!res.ok) throw new Error(`Download failed https://a16z.com/portfolio/: ${res.status}`)
+      writeFileSync(path, await res.text())
+    }
+    for (const c of parseA16zPortfolio(readFileSync(path, 'utf8'))) {
+      if (!c.domain) continue
+      add({ key: `domain:${c.domain}`, name: c.name, source: 'a16z', domain: c.domain, website: c.website })
+    }
   }
 
   type Listing = { company_name: string; url: string; active: boolean }
@@ -232,7 +245,7 @@ function keep(c: Candidate, v: Validation): boolean {
   return true
 }
 
-const PRIORITY: Record<Source, number> = { legacy: 0, curated: 1, yc: 2, simplify: 3 }
+const PRIORITY: Record<Source, number> = { legacy: 0, curated: 1, yc: 2, a16z: 2, simplify: 3 }
 
 async function main() {
   const candidates = await gather()
@@ -287,7 +300,7 @@ async function main() {
         status: 'active',
         health: 'healthy',
         is_tech: v.techShare >= 0.3,
-        discovered_from: c.source === 'yc' ? 'yc' : 'seed',
+        discovered_from: c.source === 'yc' || c.source === 'a16z' ? c.source : 'seed',
         scrape_interval_hours: interval,
         // Spread first scrapes across the interval so the scheduler isn't hit by 2,000 companies at once.
         next_scrape_at: new Date(Date.now() + Math.random() * interval * 3600_000).toISOString(),

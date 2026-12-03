@@ -3,7 +3,7 @@ import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
 import { runBoardDiscovery } from '@/lib/engine/discovery/boards'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '@/lib/engine/discovery/run'
-import { ycRegion } from '@/lib/engine/discovery/sources'
+import { fetchA16z, ycRegion } from '@/lib/engine/discovery/sources'
 import { rootDomain } from '@/lib/engine/text'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -78,10 +78,27 @@ export const discoverYc = schedules.task({
   },
 })
 
+/** Picks up newly listed a16z portfolio companies (daily). Acquired firms are skipped; evaluation proves each job source. */
+export const discoverA16z = schedules.task({
+  id: 'discover-a16z',
+  cron: '15 5 * * *',
+  machine: 'small-1x',
+  maxDuration: 900,
+  run: async () => {
+    const companies = await fetchA16z()
+    const rows = companies.flatMap((c) =>
+      c.domain ? [{ domain: c.domain, name: c.name, website: c.website, region: c.region, from: 'a16z' as const }] : [],
+    )
+    const added = await addCandidates(createServiceClient(), rows)
+    return { listed: companies.length, added }
+  },
+})
+
 /**
- * Pulls companies from places that list them alongside their hiring: curated non-software employers,
- * Wikidata's large-employer set, Hacker News "Who is hiring?", Simplify's job listings, and the
- * Remote In Tech directory. New domains become candidates; the evaluation schedule decides.
+ * Pulls companies from places that list them alongside their hiring: a16z's portfolio, curated
+ * non-software employers, Wikidata's large-employer set, Hacker News "Who is hiring?", Simplify's
+ * job listings, and the Remote In Tech directory. New domains become candidates; the evaluation
+ * schedule decides.
  */
 export const discoverSources = schedules.task({
   id: 'discover-sources',

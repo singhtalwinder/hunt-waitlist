@@ -67,6 +67,7 @@ const SOURCE_WEIGHT: Record<string, number> = {
   industry_seeds: 3,
   wikidata: 2,
   yc: 2,
+  a16z: 2,
   outbound_link: 1,
 }
 

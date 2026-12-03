@@ -9,7 +9,7 @@ const LINKS = [
   { href: '/admin/companies', label: 'Companies' },
   { href: '/admin/jobs', label: 'Jobs' },
   { href: '/admin/runs', label: 'Runs' },
-  { href: '/admin/discovery', label: 'Discovery' },
+  { href: '/admin/discovery', label: 'Review' },
   { href: '/admin/quarantine', label: 'Quarantine' },
   { href: '/admin/waitlist', label: 'Waitlist' },
   { href: '/admin/users', label: 'Users' },

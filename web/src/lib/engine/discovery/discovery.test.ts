@@ -5,7 +5,7 @@ import { sitemapConfigFrom } from '../extract/sitemap'
 import { diagnoseNoSource, unsupportedAts } from './diagnose'
 import { candidatePriority, dedupeByLabel, domainLabel, pickHubLinks } from './links'
 import { crawlSitemaps, parseSitemap, sitemapsFromRobots } from './sitemaps'
-import { boardKey, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
+import { boardKey, parseA16zPortfolio, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
 import { dominantJobPrefix, isJobDetailUrl, listingScore } from './urls'
 
 describe('listing page detection', () => {
@@ -181,6 +181,30 @@ describe('company sources', () => {
     const md = `---\ntitle: "10up"\nslug: 10up\nwebsite: https://10up.com/\ncareers_url: https://10up.com/careers/\nregion: europe\n---\n\n## Company blurb`
     expect(parseRemoteInTech(md)).toMatchObject({ name: '10up', domain: '10up.com', careersUrl: 'https://10up.com/careers/', from: 'remote_in_tech' })
     expect(parseRemoteInTech('no frontmatter')).toBeNull()
+  })
+
+  it('reads a16z portfolio companies from the embedded JSON and drops acquired or firm-owned listings', () => {
+    const companies = [
+      { name: 'Stripe', company_url: 'https://stripe.com', acquirer: '', stages: 'IPO' },
+      { name: '11x', web: 'https://www.11x.ai/', acquirer: '', stages: ['Venture'] },
+      { name: 'Amiato', company_url: 'https://arimo.com', acquirer: 'Amazon.com', stages: 'M&A' },
+      { name: 'Secret', url: 'https://a16z.com/companies/secret/', acquirer: '', stages: 'Seed' },
+      { name: 'Social only', url: 'https://twitter.com/socialonly', acquirer: '', stages: 'Seed' },
+    ]
+    const html = `<div data-companies="${JSON.stringify(companies).replace(/"/g, '&quot;')}"></div>`
+    expect(parseA16zPortfolio(html).map((c) => [c.name, c.domain, c.from])).toEqual([
+      ['Stripe', 'stripe.com', 'a16z'],
+      ['11x', '11x.ai', 'a16z'],
+    ])
+  })
+
+  it('falls back to window.a16z_portfolio_companies when data-companies is missing', () => {
+    const html = `<script>window.a16z_portfolio_companies = ${JSON.stringify([
+      { title: 'OpenAI', web: 'https://openai.com', acquirer: '', stages: ['Growth'] },
+      { title: 'Bought', web: 'https://bought.example', stages: ['M&A'] },
+    ])};</script>`
+    expect(parseA16zPortfolio(html).map((c) => c.name)).toEqual(['OpenAI'])
+    expect(parseA16zPortfolio('<html></html>')).toEqual([])
   })
 })
 

@@ -90,4 +90,9 @@ describe('companyFactsPrompt', () => {
     expect(companyFactsPrompt({ name: 'A', domain: 'a.com', discoveredFrom: 'yc' })).toContain('Y Combinator')
     expect(companyFactsPrompt({ name: 'A', domain: 'a.com', discoveredFrom: 'seed' })).not.toContain('Y Combinator')
   })
+
+  it('mentions a16z only for companies discovered from that portfolio', () => {
+    expect(companyFactsPrompt({ name: 'A', domain: 'a.com', discoveredFrom: 'a16z' })).toContain('Andreessen Horowitz')
+    expect(companyFactsPrompt({ name: 'A', domain: 'a.com', discoveredFrom: 'yc' })).not.toContain('Andreessen Horowitz')
+  })
 })

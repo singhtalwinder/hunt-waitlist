@@ -100,6 +100,7 @@ export function companyFactsPrompt(c: CompanyFactsInput): string {
     `Website: ${c.domain}`,
     c.about ? `Their website says:\n${c.about}` : 'Their website could not be read.',
     c.discoveredFrom === 'yc' ? 'Backed by Y Combinator, so a venture-backed private company (usually a startup or scale-up).' : '',
+    c.discoveredFrom === 'a16z' ? 'Backed by Andreessen Horowitz (a16z), so a venture-backed private company (usually a startup or scale-up).' : '',
     c.region && c.region !== 'unknown' ? `Hiring region: ${c.region}` : '',
     c.activeJobs ? `Open roles: ${c.activeJobs}` : '',
     titles ? `Example job titles: ${titles}` : '',

@@ -16,7 +16,7 @@ export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
-  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, runRows, { data: productRaw }] =
+  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, { count: needsReview }, { count: unevaluated }, runRows, { data: productRaw }] =
     await Promise.all([
       db.from('companies').select('status, health, active_job_count'),
       db.rpc('run_stats', { p_since: since }),
@@ -31,6 +31,8 @@ export default async function AdminOverview() {
       db.from('quarantine').select('id', { count: 'estimated', head: true }).is('resolved_at', null),
       db.from('candidates').select('id', { count: 'estimated', head: true }),
       db.from('waitlist').select('id', { count: 'estimated', head: true }),
+      db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'candidate').not('evaluated_at', 'is', null),
+      db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'candidate').is('evaluated_at', null),
       selectAll<{ status: string; jobs_new: number; dry_run: boolean }>((from, to) =>
         db
           .from('scrape_runs')
@@ -97,7 +99,13 @@ export default async function AdminOverview() {
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Active companies" value={companiesActive} hint={`${companiesCandidate} awaiting review`} href="/admin/companies" />
+        <Stat label="Active companies" value={companiesActive} href="/admin/companies" />
+        <Stat
+          label="Needs review"
+          value={needsReview ?? 0}
+          hint={unevaluated ? `${unevaluated} still being evaluated` : companiesCandidate ? `${companiesCandidate} candidates` : undefined}
+          href="/admin/discovery"
+        />
         <Stat
           label="Run success"
           value={pct(okRuns, totalRuns)}

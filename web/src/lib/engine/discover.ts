@@ -174,7 +174,7 @@ export async function evaluateCandidate(
   return evaluation
 }
 
-export type DiscoveredFrom = 'outbound_link' | 'yc' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl'
+export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl'
 
 export interface CandidateInput {
   domain: string

@@ -9,7 +9,7 @@ import { addCandidates, evaluateCandidate, knownBoardKeys, scanOutboundLinks, ty
 import { mapLimit } from '../http'
 import { candidatePriority, dedupeByLabel, domainLabel } from './links'
 import { industryBoost, type IndustryCounts } from '../industry'
-import { fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
+import { fetchA16z, fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
 
 export type Log = (message: string) => void
 const noop: Log = () => undefined
@@ -89,8 +89,9 @@ async function withDomains(candidates: SourceCandidate[], knownNames: ReadonlySe
 export type SourceReport = Record<string, { found: number; withDomain: number; added: number } | { error: string }>
 
 /**
- * Hacker News, Simplify, Remote In Tech, the curated non-software employers and Wikidata. One source
- * failing never loses the others. The last two exist so discovery isn't led by tech-only lists.
+ * a16z's portfolio, Hacker News, Simplify, Remote In Tech, the curated non-software employers and
+ * Wikidata. One source failing never loses the others. The last two exist so discovery isn't led
+ * by tech-only lists.
  */
 export async function runSourceDiscovery(
   db: ServiceClient,
@@ -115,6 +116,7 @@ export async function runSourceDiscovery(
     }
   }
 
+  await run('a16z', () => fetchA16z())
   await run('industry_seeds', async () => fetchIndustrySeeds())
   await run('wikidata', () => fetchWikidata(log))
   await run('simplify', async () => fetchSimplify(await knownBoardKeys(db)))
@@ -211,28 +213,43 @@ export async function activeIndustryCounts(db: ServiceClient): Promise<IndustryC
  * most-linked-to, and an extra push for industries we have few companies in so the queue doesn't
  * keep feeding the one we already have plenty of.
  */
-export async function evaluateQueue(db: ServiceClient, options: { limit?: number; pool?: number; concurrency?: number; allowBrowser?: boolean; allowLlm?: boolean; log?: Log } = {}): Promise<EvaluateReport> {
+export async function evaluateQueue(
+  db: ServiceClient,
+  options: { limit?: number; pool?: number; concurrency?: number; allowBrowser?: boolean; allowLlm?: boolean; from?: string; log?: Log } = {},
+): Promise<EvaluateReport> {
   const log = options.log ?? noop
-  // One query can only see so many rows, and a pool taken in insertion order would never reach a late
-  // batch of hospital or bank candidates. Pull the known-industry ones separately so they always get a look.
-  const half = Math.floor((options.pool ?? 800) / 2)
-  const base = () => db.from('companies').select('id, domain, discovered_from, industry').eq('status', 'candidate').is('evaluated_at', null)
-  const [targeted, rest] = await Promise.all([
-    base().not('industry', 'is', null).neq('industry', 'software_internet').limit(half),
-    base().or('industry.is.null,industry.eq.software_internet').limit(half),
-  ])
-  if (targeted.error) throw targeted.error
-  if (rest.error) throw rest.error
-  const pool = [...(targeted.data ?? []), ...(rest.data ?? [])]
-  const inbound = await inboundLinkCounts(db, (pool ?? []).map((c) => c.domain))
+  const limit = options.limit ?? 150
+  const base = () => {
+    const q = db.from('companies').select('id, domain, discovered_from, industry').eq('status', 'candidate').is('evaluated_at', null)
+    return options.from ? q.eq('discovered_from', options.from) : q
+  }
+
+  let pool: { id: string; domain: string; discovered_from: string; industry: string | null }[]
+  if (options.from) {
+    const { data, error } = await base().limit(Math.max(limit, options.pool ?? limit))
+    if (error) throw error
+    pool = data ?? []
+  } else {
+    // One query can only see so many rows, and a pool taken in insertion order would never reach a late
+    // batch of hospital or bank candidates. Pull the known-industry ones separately so they always get a look.
+    const half = Math.floor((options.pool ?? 800) / 2)
+    const [targeted, rest] = await Promise.all([
+      base().not('industry', 'is', null).neq('industry', 'software_internet').limit(half),
+      base().or('industry.is.null,industry.eq.software_internet').limit(half),
+    ])
+    if (targeted.error) throw targeted.error
+    if (rest.error) throw rest.error
+    pool = [...(targeted.data ?? []), ...(rest.data ?? [])]
+  }
+  const inbound = await inboundLinkCounts(db, pool.map((c) => c.domain))
   const coverage = await activeIndustryCounts(db)
-  const queue = (pool ?? [])
+  const queue = pool
     .map((c) => ({
       ...c,
       priority: candidatePriority({ discovered_from: c.discovered_from, inboundLinks: inbound.get(c.domain) ?? 0 }) + industryBoost(c.industry, coverage),
     }))
     .sort((a, b) => b.priority - a.priority)
-    .slice(0, options.limit ?? 150)
+    .slice(0, limit)
 
   const report: EvaluateReport = { active: 0, candidate: 0, rejected: 0, failed: 0, activated: [] }
   let done = 0

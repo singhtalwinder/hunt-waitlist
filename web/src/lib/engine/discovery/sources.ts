@@ -6,7 +6,7 @@ import * as cheerio from 'cheerio'
 import { findAtsFingerprints, recipeFromFingerprint } from '../ats/fingerprint'
 import type { WorkdayConfig } from '../ats/workday'
 import { NOISE_DOMAINS } from '../extract/html'
-import { fetchJson, httpFetch, mapLimit } from '../http'
+import { fetchHtml, fetchJson, httpFetch, mapLimit } from '../http'
 import { industryFromLabel, type Industry } from '../industry'
 import { parseLocation, type MarketRegion } from '../location'
 import { cleanText, rootDomain } from '../text'
@@ -14,7 +14,7 @@ import type { Recipe } from '../types'
 import { industrySeeds } from './industry-seeds'
 import { listingScore } from './urls'
 
-export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata'
+export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'a16z'
 export type CandidateRegion = MarketRegion | 'unknown'
 
 export interface SourceCandidate {
@@ -68,6 +68,108 @@ export function ycRegion(regions: string[] | null | undefined): MarketRegion | n
   if (/Europe/.test(text)) return 'eu'
   if (/United States/.test(text)) return 'us'
   return /Canada|Asia|Africa|Latin America|South America|Oceania|Middle East|Australia|New Zealand|Israel|India|Singapore|Brazil|Mexico/.test(text) ? 'other' : null
+}
+
+// ---------------------------------------------------------------------------
+// Andreessen Horowitz portfolio: every company a16z lists, with its own website
+// ---------------------------------------------------------------------------
+
+const A16Z_PORTFOLIO_URL = 'https://a16z.com/portfolio/'
+const A16Z_OWN = /^(a16z|a16zcrypto)\.com$/i
+
+interface A16zRecord {
+  name?: unknown
+  title?: unknown
+  post_title?: unknown
+  web?: unknown
+  url?: unknown
+  company_url?: unknown
+  external_url?: unknown
+  acquirer?: unknown
+  stages?: unknown
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, '&')
+}
+
+function a16zRecords(html: string): A16zRecord[] {
+  const attr = html.match(/data-companies="([^"]*)"/)
+  if (attr) {
+    try {
+      const parsed = JSON.parse(decodeHtmlEntities(attr[1])) as unknown
+      if (Array.isArray(parsed) && parsed.length) return parsed as A16zRecord[]
+    } catch {
+      // The page still embeds the same list on window; try that next.
+    }
+  }
+  const marker = 'window.a16z_portfolio_companies ='
+  const start = html.indexOf(marker)
+  if (start < 0) return []
+  const rest = html.slice(start + marker.length).trimStart()
+  const end = rest.indexOf(';</script>')
+  if (end < 0) return []
+  try {
+    const parsed = JSON.parse(rest.slice(0, end)) as unknown
+    return Array.isArray(parsed) ? (parsed as A16zRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function a16zStages(stages: unknown): string[] {
+  if (Array.isArray(stages)) return stages.map((s) => String(s).trim()).filter(Boolean)
+  if (typeof stages === 'string' && stages.trim()) return stages.split(/[;,]/).map((s) => s.trim()).filter(Boolean)
+  return []
+}
+
+function a16zAcquired(row: A16zRecord): boolean {
+  if (typeof row.acquirer === 'string' && row.acquirer.trim()) return true
+  return a16zStages(row.stages).some((s) => /^m\s*&\s*a$/i.test(s) || /^acquired$/i.test(s))
+}
+
+function a16zWebsite(row: A16zRecord): string | null {
+  for (const raw of [row.company_url, row.web, row.external_url, row.url]) {
+    if (typeof raw !== 'string' || !raw.trim()) continue
+    const value = raw.trim()
+    const domain = rootDomain(value.includes('://') ? value : `https://${value}`)
+    if (!domain || A16Z_OWN.test(domain) || NOISE_DOMAINS.test(domain)) continue
+    return value.includes('://') ? value : `https://${value}`
+  }
+  return null
+}
+
+/**
+ * Companies from a16z's public portfolio page. Acquired listings are dropped (the careers page
+ * belongs to someone else); IPOs stay. Evaluation still has to prove a job source on the company's site.
+ */
+export function parseA16zPortfolio(html: string): SourceCandidate[] {
+  const out = new Map<string, SourceCandidate>()
+  for (const row of a16zRecords(html)) {
+    if (a16zAcquired(row)) continue
+    const name = cleanText(String(row.name || row.title || row.post_title || ''), 80)
+    const website = a16zWebsite(row)
+    const domain = website ? rootDomain(website) : null
+    if (!name || !domain || out.has(domain)) continue
+    out.set(domain, { name, domain, website: `https://${domain}`, region: 'unknown', from: 'a16z' })
+  }
+  return [...out.values()]
+}
+
+/** a16z's portfolio page. Fails loudly if the embed disappeared, so we notice instead of ingesting nothing. */
+export async function fetchA16z(): Promise<SourceCandidate[]> {
+  const res = await fetchHtml(A16Z_PORTFOLIO_URL, { retries: 1, timeoutMs: 60_000 })
+  const found = parseA16zPortfolio(res.body)
+  if (!found.length) throw new Error('a16z portfolio page parsed to zero companies')
+  return found
 }
 
 function marketRegion(text: string): CandidateRegion {

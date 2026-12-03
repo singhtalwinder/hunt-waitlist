@@ -2,7 +2,7 @@
  * Runs discovery and everything after it locally, without Trigger.dev.
  *
  *   npm run discover -- pipeline            sources -> links -> evaluate -> scrape new -> enrich -> embed
- *   npm run discover -- sources [--only industry_seeds,wikidata,hn_hiring,simplify,remote_in_tech]
+ *   npm run discover -- sources [--only a16z,industry_seeds,wikidata,hn_hiring,simplify,remote_in_tech]
  *   npm run discover -- boards [--limit 1000] [--only greenhouse,lever,ashby,workable] [--crawls 2]
  *                                           every company on the big ATS vendors, from Common Crawl
  *   npm run discover -- links [--limit 120]
@@ -13,6 +13,7 @@
  *
  * evaluate flags: --no-browser (plain HTTP only)  --llm (let a model read careers pages as a last resort)
  *                 --recheck-browser (re-evaluate candidates parked as "may need a browser", now with one)
+ *                 --from a16z (only unevaluated candidates from that discovery source)
  * pipeline flags: --boards N (default 1000)  --skip-boards  --links N (default 120)  --evaluate N (default 150)  --skip-sources  --skip-links
  *                 --skip-enrich  --enrich-max-ms N (stop enriching/embedding after this long)
  *                 plus the evaluate flags
@@ -55,7 +56,7 @@ async function evaluate(limit: number) {
     log(`re-queued ${data?.length ?? 0} candidates that needed a browser`)
   }
   // Browser renders are capped inside the engine, so evaluation can stay wide for the cheap HTTP work.
-  await evaluateQueue(db, { limit, concurrency: 10, allowBrowser: !flag('no-browser'), allowLlm: flag('llm'), log })
+  await evaluateQueue(db, { limit, concurrency: 10, allowBrowser: !flag('no-browser'), allowLlm: flag('llm'), from: option('from'), log })
 }
 
 async function scrapeNew() {
@@ -136,7 +137,7 @@ async function report() {
     return n as number
   }
   const bySource: Record<string, Record<string, number>> = {}
-  for (const from of ['seed', 'yc', 'outbound_link', 'hn_hiring', 'simplify', 'remote_in_tech', 'industry_seeds', 'wikidata', 'common_crawl']) {
+  for (const from of ['seed', 'yc', 'a16z', 'outbound_link', 'hn_hiring', 'simplify', 'remote_in_tech', 'industry_seeds', 'wikidata', 'common_crawl']) {
     const row: Record<string, number> = {}
     for (const status of ['active', 'candidate', 'rejected']) row[status] = await count('companies', (q) => q.eq('discovered_from', from).eq('status', status))
     row.unevaluated = await count('companies', (q) => q.eq('discovered_from', from).eq('status', 'candidate').is('evaluated_at', null))
