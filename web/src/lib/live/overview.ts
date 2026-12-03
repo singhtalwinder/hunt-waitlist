@@ -46,8 +46,8 @@ export interface LiveOverview {
   companies: number
   /** Roles whose employer posting date is within the last 7 days. */
   postedThisWeek: number
-  /** Open roles whose employer posting date is within the last 24 hours, or null if that count was unavailable. */
-  postedToday: number | null
+  /** Open roles Hunt first saw in the last 24 hours (same clock as the hourly post emails), or null if unavailable. */
+  addedToday: number | null
   /** When this overview was fetched (ISO). Same instant as the counts, so the hero "Updated" line moves with them. */
   updatedAt: string
   logos: LiveCompany[]
@@ -70,7 +70,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
         .from('jobs')
         .select('id', { count: 'exact', head: true })
         .eq('status', 'active')
-        .gte('posted_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
+        .gte('first_seen_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
       db
         .from('companies')
         .select('id, name, domain, logo_url, active_job_count')
@@ -96,7 +96,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
       totalRoles: total.count,
       companies: companies.count ?? 0,
       postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
-      postedToday: addedDay.error ? null : (addedDay.count ?? 0),
+      addedToday: addedDay.error ? null : (addedDay.count ?? 0),
       updatedAt: new Date().toISOString(),
       logos,
       companyMap: await getCompanyMap(db, (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c))),

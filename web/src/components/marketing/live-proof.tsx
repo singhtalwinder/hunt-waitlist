@@ -24,7 +24,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
           {[
             { label: 'Open roles', value: formatCount(overview.totalRoles) },
             { label: 'Companies hiring', value: formatCount(overview.companies) },
-            ...(overview.postedToday !== null ? [{ label: 'Posted today', value: formatCount(overview.postedToday) }] : []),
+            ...(overview.addedToday !== null ? [{ label: 'Added today', value: formatCount(overview.addedToday) }] : []),
             { label: 'Posted in the last 7 days', value: formatCount(overview.postedThisWeek) },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl border border-gray-200 bg-gray-50 px-3 py-4 text-center md:p-5">

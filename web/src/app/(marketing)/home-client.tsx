@@ -25,7 +25,7 @@ const formatCount = (n: number) => n.toLocaleString('en-US')
 /** Headline numbers for the hero's live strip. Counts that could not be loaded are simply left out. */
 export interface HeroLiveStats {
   totalRoles: number
-  postedToday: number | null
+  addedToday: number | null
   /** When the counts on this (cached) page were fetched. */
   updatedAt: string
 }
@@ -117,9 +117,9 @@ export function HomeClient({
               <span>
                 <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.totalRoles)}</strong> open roles
               </span>
-              {liveStats.postedToday !== null && liveStats.postedToday > 0 && (
+              {liveStats.addedToday !== null && liveStats.addedToday > 0 && (
                 <span>
-                  <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.postedToday)}</strong> posted today
+                  <strong className="font-hunt text-base text-black tabular-nums">{formatCount(liveStats.addedToday)}</strong> added today
                 </span>
               )}
               <span>
