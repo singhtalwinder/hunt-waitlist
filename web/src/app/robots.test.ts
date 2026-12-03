@@ -3,10 +3,14 @@ import robots from './robots'
 
 describe('robots', () => {
   it('lets mail clients fetch the blurred match-email logos under /api/', () => {
-    const star = robots().rules[0] as { allow?: string | string[]; disallow?: string | string[] }
-    const allow = [star.allow].flat()
-    const disallow = [star.disallow].flat()
-    expect(disallow).toContain('/api/')
-    expect(allow).toContain('/api/email/wash/')
+    const { rules } = robots()
+    const list = Array.isArray(rules) ? rules : [rules]
+    expect(
+      list.some((rule) => {
+        const allow = [rule.allow].flat()
+        const disallow = [rule.disallow].flat()
+        return disallow.includes('/api/') && allow.includes('/api/email/wash/')
+      }),
+    ).toBe(true)
   })
 })
