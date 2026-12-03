@@ -6,14 +6,14 @@ export interface ValidationResult {
   invalid: { payload: RawJob; reason: string }[]
 }
 
-export const MAX_JOB_AGE_DAYS = 28
+export const MAX_JOB_AGE_DAYS = 56
 export const STALE_CLOSE_REASON = `older_than_${MAX_JOB_AGE_DAYS}_days`
 
 export function jobKey(job: { externalId?: string | null; url: string }): string {
   return job.externalId ? `id:${job.externalId}` : `url:${normalizeUrl(job.url)}`
 }
 
-/** True when we should keep the listing: no date, unparseable date, or posted within 28 days. */
+/** True when we should keep the listing: no date, unparseable date, or posted within 56 days. */
 export function isFreshJob(postedAt: string | null | undefined, now = Date.now()): boolean {
   if (!postedAt) return true
   const t = new Date(postedAt).getTime()

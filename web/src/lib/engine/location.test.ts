@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLocation } from './location'
+import { parseLocation, regionBoost } from './location'
 
 describe('parseLocation', () => {
   const cases: [string, Partial<ReturnType<typeof parseLocation>>][] = [
@@ -25,6 +25,10 @@ describe('parseLocation', () => {
     ['Amsterdam or Remote (Netherlands)', { regions: ['eu'], remoteScope: 'eu' }],
     ['Vancouver, BC', { countries: ['CA'], inRegion: true }],
     ['London, UK; Singapore', { countries: ['GB', 'SG'], regions: ['uk', 'other'] }],
+    ['München, Deutschland', { countries: ['DE'], regions: ['eu'] }],
+    ['Wien, Österreich', { countries: ['AT'], regions: ['eu'] }],
+    ['東京', { countries: ['JP'], regions: ['other'] }],
+    ['台北', { countries: ['TW'], regions: ['other'] }],
   ]
   for (const [input, expected] of cases) {
     it(input, () => {
@@ -36,6 +40,16 @@ describe('parseLocation', () => {
       }
     })
   }
+
+  it('boosts Europe and Asia when they are a small share of the index, never the US', () => {
+    const active = { us: 3000, eu: 400, other: 400, uk: 330, unknown: 650 }
+    expect(regionBoost('us', active)).toBe(0)
+    expect(regionBoost('uk', active)).toBe(0)
+    expect(regionBoost('unknown', active)).toBe(0)
+    expect(regionBoost('eu', active)).toBe(4)
+    expect(regionBoost('other', active)).toBe(4)
+    expect(regionBoost('eu', { us: 50, eu: 40, other: 30 })).toBe(0)
+  })
 
   it('trusts ATS country codes and gives no verdict without any location', () => {
     expect(parseLocation(null, { countryCodes: ['de'] }).regions).toEqual(['eu'])

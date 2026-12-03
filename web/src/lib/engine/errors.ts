@@ -44,11 +44,11 @@ export function isRetryableClass(errorClass: ErrorClass): boolean {
 /** Bot-wall wording from Cloudflare, Akamai and Workday's own WAF ("Your request has been blocked"). */
 const BLOCK_PAGE = /cloudflare|captcha|access denied|attention required|bot|request has been blocked|support id/i
 
-/** Parses a Retry-After header (seconds or an HTTP date) into milliseconds. */
+/** Parses a Retry-After header (seconds or an HTTP date) into milliseconds. `0` means "no useful wait". */
 export function parseRetryAfter(value: string | null | undefined, now = Date.now()): number | undefined {
   if (!value) return undefined
   const seconds = Number(value)
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  if (Number.isFinite(seconds)) return seconds > 0 ? seconds * 1000 : undefined
   const at = Date.parse(value)
   return Number.isNaN(at) ? undefined : Math.max(0, at - now)
 }

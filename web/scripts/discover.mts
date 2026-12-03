@@ -4,7 +4,8 @@
  *   npm run discover -- pipeline            sources -> links -> evaluate -> scrape new -> enrich -> embed
  *   npm run discover -- sources [--only a16z,industry_seeds,wikidata,hn_hiring,simplify,remote_in_tech]
  *   npm run discover -- boards [--limit 1000] [--only greenhouse,lever,ashby,workable] [--crawls 2]
- *                                           every company on the big ATS vendors, from Common Crawl
+ *                                           every company on the ATS vendors, from Common Crawl
+ *                                           --only personio,teamtailor,recruitee,smartrecruiters,pinpoint for Europe
  *   npm run discover -- links [--limit 120]
  *   npm run discover -- evaluate [--limit 150]
  *   npm run discover -- scrape              scrape evaluated companies that have never been scraped

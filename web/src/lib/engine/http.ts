@@ -25,8 +25,63 @@ export interface FetchResponse {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** A 429 that asks for a short pause is waited out once; a longer one is left to the scheduler. */
+/** A 429 that asks for a short pause is waited out; a longer one is left to the scheduler. */
 const MAX_INLINE_RETRY_AFTER_MS = 15_000
+
+/**
+ * Hosts that throttle the whole IP (not one company). Requests are serialized with a minimum gap, and a 429
+ * with no useful Retry-After waits this long instead of retrying immediately.
+ */
+const HOST_PACE: Record<string, { minIntervalMs: number; on429Ms: number; max429Retries: number }> = {
+  'apply.workable.com': { minIntervalMs: 2_000, on429Ms: 30_000, max429Retries: 3 },
+}
+
+interface HostGate {
+  tail: Promise<void>
+  nextAt: number
+}
+const hostGates = new Map<string, HostGate>()
+
+function hostGate(host: string): HostGate {
+  const existing = hostGates.get(host)
+  if (existing) return existing
+  const created: HostGate = { tail: Promise.resolve(), nextAt: 0 }
+  hostGates.set(host, created)
+  return created
+}
+
+/** How long to wait on a 429. Retry-After: 0 is not a delay; paced hosts then use their own backoff. */
+export function retryWaitMs(retryAfterHeader: string | null | undefined, hostname: string): number | undefined {
+  const asked = parseRetryAfter(retryAfterHeader)
+  if (asked) return asked
+  return HOST_PACE[hostname]?.on429Ms
+}
+
+/** Runs `fn` after earlier calls to this paced host have finished and the minimum gap has passed. */
+async function paced<T>(host: string, spec: (typeof HOST_PACE)[string], fn: () => Promise<T>): Promise<T> {
+  const gate = hostGate(host)
+  let release!: () => void
+  const prev = gate.tail
+  gate.tail = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await prev
+  try {
+    const wait = gate.nextAt - Date.now()
+    if (wait > 0) await sleep(wait)
+    try {
+      const result = await fn()
+      gate.nextAt = Date.now() + spec.minIntervalMs
+      return result
+    } catch (err) {
+      const e = toScrapeError(err)
+      gate.nextAt = Date.now() + (e.errorClass === 'blocked' && e.status === 429 ? spec.on429Ms : spec.minIntervalMs)
+      throw err
+    }
+  } finally {
+    release()
+  }
+}
 
 /**
  * Workday (and Cloudflare in front of it) blocks datacenter IPs outright, whatever the pace. Set
@@ -75,58 +130,67 @@ async function readCapped(res: Response): Promise<string> {
 
 export async function httpFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
   const retries = options.retries ?? 2
-  let attempt = 0
-  let waitedOutRateLimit = false
+  const host = new URL(url).hostname
+  const spec = HOST_PACE[host]
+  const maxInlineWait = spec ? spec.on429Ms : MAX_INLINE_RETRY_AFTER_MS
+  const max429 = spec?.max429Retries ?? 1
   const proxy = proxyUrlFor(url)
   const doFetch = (u: string, init: RequestInit) => (proxy ? proxiedFetch(proxy, u, init) : fetch(u, init))
-  for (;;) {
-    try {
-      const isJsonBody = options.body !== undefined && typeof options.body !== 'string'
-      const res = await doFetch(url, {
-        method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
-        redirect: 'follow',
-        headers: {
-          'User-Agent': USER_AGENT,
-          'Accept-Language': 'en-US,en;q=0.9',
-          ...(isJsonBody ? { 'Content-Type': 'application/json' } : {}),
-          ...options.headers,
-        },
-        body:
-          options.body === undefined
-            ? undefined
-            : isJsonBody
-              ? JSON.stringify(options.body)
-              : (options.body as string),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 25_000),
-      })
-      const body = options.method === 'HEAD' ? '' : await readCapped(res)
-      const response: FetchResponse = {
-        status: res.status,
-        url: res.url || url,
-        body,
-        contentType: res.headers.get('content-type') ?? '',
-      }
-      if (!res.ok && !options.allowHttpErrors) {
-        const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'))
-        if (res.status === 429 && !waitedOutRateLimit && retryAfterMs !== undefined && retryAfterMs <= MAX_INLINE_RETRY_AFTER_MS) {
-          waitedOutRateLimit = true
-          await sleep(retryAfterMs + Math.random() * 500)
-          continue
+
+  const run = async () => {
+    let attempt = 0
+    let rateLimitTries = 0
+    for (;;) {
+      try {
+        const isJsonBody = options.body !== undefined && typeof options.body !== 'string'
+        const res = await doFetch(url, {
+          method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
+          redirect: 'follow',
+          headers: {
+            'User-Agent': USER_AGENT,
+            'Accept-Language': 'en-US,en;q=0.9',
+            ...(isJsonBody ? { 'Content-Type': 'application/json' } : {}),
+            ...options.headers,
+          },
+          body:
+            options.body === undefined
+              ? undefined
+              : isJsonBody
+                ? JSON.stringify(options.body)
+                : (options.body as string),
+          signal: AbortSignal.timeout(options.timeoutMs ?? 25_000),
+        })
+        const body = options.method === 'HEAD' ? '' : await readCapped(res)
+        const response: FetchResponse = {
+          status: res.status,
+          url: res.url || url,
+          body,
+          contentType: res.headers.get('content-type') ?? '',
         }
-        throw new ScrapeError(
-          errorClassForStatus(res.status, body.slice(0, 5000)),
-          `HTTP ${res.status} from ${new URL(url).host}`,
-          { status: res.status, retryAfterMs },
-        )
+        if (!res.ok && !options.allowHttpErrors) {
+          const retryAfterMs = retryWaitMs(res.headers.get('retry-after'), host)
+          if (res.status === 429 && retryAfterMs && retryAfterMs <= maxInlineWait && rateLimitTries < max429) {
+            rateLimitTries += 1
+            await sleep(retryAfterMs + Math.random() * 500)
+            continue
+          }
+          throw new ScrapeError(
+            errorClassForStatus(res.status, body.slice(0, 5000)),
+            `HTTP ${res.status} from ${new URL(url).host}`,
+            { status: res.status, retryAfterMs },
+          )
+        }
+        return response
+      } catch (err) {
+        const scrapeError = toScrapeError(err)
+        if (!scrapeError.retryable || attempt >= retries) throw scrapeError
+        attempt += 1
+        await sleep(1000 * 2 ** attempt + Math.random() * 500)
       }
-      return response
-    } catch (err) {
-      const scrapeError = toScrapeError(err)
-      if (!scrapeError.retryable || attempt >= retries) throw scrapeError
-      attempt += 1
-      await sleep(1000 * 2 ** attempt + Math.random() * 500)
     }
   }
+
+  return spec ? paced(host, spec, run) : run()
 }
 
 export async function fetchJson<T = unknown>(url: string, options: FetchOptions = {}): Promise<{ data: T; raw: string }> {

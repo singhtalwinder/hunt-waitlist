@@ -39,15 +39,38 @@ const CDX_ROOT = 'https://index.commoncrawl.org'
 const CDX_PAUSE_MS = 600
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Vendor hosts to list, and the ATS each one is. Add a vendor here and the rest follows. */
-export const BOARD_HOSTS: { method: AtsMethod; patterns: string[] }[] = [
+/** How to split a Common Crawl query that is too big for one request. Path = first letter of the slug (`jobs.lever.co/a…`); host = first letter of the subdomain (`s*.jobs.personio.de`). */
+export type BoardShard = 'path' | 'host'
+
+export function shardUrl(pattern: string, letter: string, mode: BoardShard = 'path'): string {
+  if (mode === 'host') return pattern.replace(/^\*/, `${letter}*`)
+  return `${pattern.replace(/\*$/, '')}${letter}`
+}
+
+/**
+ * Vendor hosts to list, and the ATS each one is. Add a vendor here and the rest follows.
+ *
+ * Greenhouse/Lever/Ashby/Workable are US-heavy. Personio, Teamtailor, Recruitee, SmartRecruiters and Pinpoint
+ * are how European (and many UK) companies actually post jobs; they are crawled on their own schedule so they
+ * don't starve behind the US vendors.
+ */
+export const BOARD_HOSTS: { method: AtsMethod; patterns: string[]; shard?: BoardShard }[] = [
   { method: 'greenhouse', patterns: ['job-boards.greenhouse.io/*', 'boards.greenhouse.io/*', 'job-boards.eu.greenhouse.io/*'] },
   { method: 'lever', patterns: ['jobs.lever.co/*', 'jobs.eu.lever.co/*'] },
   { method: 'ashby', patterns: ['jobs.ashbyhq.com/*'] },
   { method: 'workable', patterns: ['apply.workable.com/*'] },
+  { method: 'smartrecruiters', patterns: ['jobs.smartrecruiters.com/*', 'careers.smartrecruiters.com/*'] },
+  { method: 'personio', patterns: ['*.jobs.personio.de/*', '*.jobs.personio.com/*'], shard: 'host' },
+  { method: 'teamtailor', patterns: ['*.teamtailor.com/*'], shard: 'host' },
+  { method: 'recruitee', patterns: ['*.recruitee.com/*'], shard: 'host' },
+  { method: 'pinpoint', patterns: ['*.pinpointhq.com/*'], shard: 'host' },
 ]
 
 export const BOARD_METHODS = BOARD_HOSTS.map((h) => h.method)
+/** The original Common Crawl pass: US-centric vendors that already fill most of the index. */
+export const CORE_BOARD_METHODS = ['greenhouse', 'lever', 'ashby', 'workable'] as const satisfies readonly AtsMethod[]
+/** Vendors used heavily in Europe and the UK. Mined on a separate schedule. */
+export const EUROPE_BOARD_METHODS = ['personio', 'teamtailor', 'recruitee', 'smartrecruiters', 'pinpoint'] as const satisfies readonly AtsMethod[]
 
 // ---------------------------------------------------------------------------
 // Common Crawl
@@ -162,21 +185,18 @@ export async function fetchCommonCrawlBoards(options: CrawlOptions = {}): Promis
       for (const pattern of host.patterns) {
         queries += 1
         const before = found.size
-        let complete = false
         try {
-          const { pages, read } = await readQuery(crawl, { url: pattern }, found, methods, maxPages, log)
-          complete = read === pages
+          await readQuery(crawl, { url: pattern }, found, methods, maxPages, log)
         } catch (err) {
-          log(`  ${crawl} ${pattern}: ${String((err as Error).message).slice(0, 100)}`)
-        }
-        if (!complete) {
           // The whole query is too heavy for the public index (it times out): read it in pieces by first letter.
-          log(`  ${crawl} ${pattern}: incomplete, reading it in pieces`)
-          const base = pattern.replace(/\*$/, '')
+          log(`  ${crawl} ${pattern}: ${String((err as Error).message).slice(0, 100)}; reading it in pieces`)
+          const mode = host.shard ?? 'path'
           let ok = 0
           for (const shard of SHARDS) {
             try {
-              await readQuery(crawl, { url: `${base}${shard}`, matchType: 'prefix' }, found, methods, maxPages, log)
+              const url = shardUrl(pattern, shard, mode)
+              // Host wildcards are already a glob (`s*.jobs.personio.de/*`); path shards are a prefix (`jobs.lever.co/a`).
+              await readQuery(crawl, mode === 'host' ? { url } : { url, matchType: 'prefix' }, found, methods, maxPages, log)
               ok += 1
             } catch {
               // Most letters are small; a failing one costs only its slice.
@@ -213,18 +233,21 @@ export function nameFromSlug(slug: string): string {
   return titleCase(decodeURIComponent(slug))
 }
 
-/** The company name the vendor reports for a board, when it reports one. */
-async function boardName(recipe: Recipe): Promise<string | null> {
-  const slug = recipe.atsSlug!
-  if (recipe.method === 'greenhouse') return greenhouseBoardName(slug)
-  if (recipe.method === 'workable') {
-    try {
-      const { data } = await fetchJson<{ name?: string }>(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}`, { retries: 1, timeoutMs: 15_000 })
-      return typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 80) : null
-    } catch {
-      return null
-    }
+/** Company name already in the board JSON (Workable's widget). Avoids a second request that burns the rate limit. */
+export function nameFromSnapshot(snapshot: string): string | null {
+  try {
+    const name = (JSON.parse(snapshot) as { name?: unknown }).name
+    return typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : null
+  } catch {
+    return null
   }
+}
+
+/** The company name the vendor reports for a board, when it reports one. */
+async function boardName(recipe: Recipe, snapshot?: string): Promise<string | null> {
+  const fromSnapshot = snapshot ? nameFromSnapshot(snapshot) : null
+  if (fromSnapshot) return fromSnapshot
+  if (recipe.method === 'greenhouse') return greenhouseBoardName(recipe.atsSlug!)
   return null
 }
 
@@ -248,12 +271,24 @@ export function domainFromJobUrls(jobs: { url: string; applyUrl: string | null }
 
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
+const GENERIC_TLDS = ['com', 'io', 'ai', 'co']
+/** TLDs that actually belong to companies on this vendor, tried first. `.com`/`.io` still follow for global names. */
+const TLDS_BY_METHOD: Partial<Record<AtsMethod, string[]>> = {
+  personio: ['de', 'at', 'ch', 'fr', 'nl', 'com', 'io'],
+  teamtailor: ['se', 'no', 'fi', 'dk', 'com', 'io'],
+  recruitee: ['nl', 'de', 'fr', 'pl', 'com', 'io'],
+  smartrecruiters: ['com', 'de', 'fr', 'co.uk', 'nl'],
+  pinpoint: ['co.uk', 'ie', 'com', 'io'],
+}
+
 /** Domains a board's company plausibly lives at, most likely first. */
-export function guessDomains(slug: string): string[] {
-  const base = decodeURIComponent(slug).toLowerCase().replace(/[^a-z0-9-]/g, '')
+export function guessDomains(slug: string, method?: AtsMethod): string[] {
+  const decoded = decodeURIComponent(slug).toLowerCase()
+  const base = decoded.replace(/[^a-z0-9-]/g, '')
   const labels = [...new Set([base.replace(/-/g, ''), base])].filter((l) => l.length >= 3)
-  const asDomain = /^[a-z0-9-]+\.[a-z]{2,}$/i.test(decodeURIComponent(slug)) ? [decodeURIComponent(slug).toLowerCase()] : []
-  return [...asDomain, ...labels.flatMap((l) => ['com', 'io', 'ai', 'co'].map((tld) => `${l}.${tld}`))]
+  const asDomain = /^[a-z0-9-]+(?:\.[a-z]{2,}){1,2}$/i.test(decoded) ? [decoded] : []
+  const tlds = method && TLDS_BY_METHOD[method] ? TLDS_BY_METHOD[method]! : [...GENERIC_TLDS, 'de', 'fr', 'co.uk', 'nl', 'com.sg', 'jp', 'in']
+  return [...asDomain, ...labels.flatMap((l) => tlds.map((tld) => `${l}.${tld}`))]
 }
 
 /**
@@ -300,9 +335,12 @@ async function resolveBoardDomain(recipe: Recipe, name: string, hasRealName: boo
     }
   }
 
-  for (const guess of guessDomains(recipe.atsSlug!)) {
-    const domain = await vouchedDomain(guess, recipe, names, true)
-    if (domain) return { domain, how: 'site check' }
+  const guesses = guessDomains(recipe.atsSlug!, recipe.method as AtsMethod)
+  for (const part of chunk(guesses, 4)) {
+    const settled = await mapLimit(part, 4, (guess) => vouchedDomain(guess, recipe, names, true))
+    for (const s of settled) {
+      if (s.status === 'fulfilled' && s.value) return { domain: s.value, how: 'site check' }
+    }
   }
   return null
 }
@@ -339,8 +377,11 @@ export type Assessment =
 /** Fetches the board, checks it is worth tracking, and finds the company behind it. Never throws. */
 export async function assessBoard(recipe: Recipe): Promise<Assessment> {
   let jobs: ExtractedJob[]
+  let snapshot = ''
   try {
-    jobs = validateJobs((await runExtractor(recipe)).jobs).valid
+    const extracted = await runExtractor(recipe)
+    snapshot = extracted.snapshot
+    jobs = validateJobs(extracted.jobs).valid
   } catch (err) {
     const e = toScrapeError(err)
     // A timeout or 5xx says nothing about the board: leave it unrecorded so the next run tries again.
@@ -352,7 +393,7 @@ export async function assessBoard(recipe: Recipe): Promise<Assessment> {
   // A board with no openings right now is kept: the scrape gate makes watching it nearly free.
   if (jobs.length && !isInMarket(q)) return { kind: 'rejected', reason: `None of the ${jobs.length} roles has a usable location` }
 
-  const reported = await boardName(recipe)
+  const reported = await boardName(recipe, snapshot)
   const name = reported ?? nameFromSlug(recipe.atsSlug!)
   const resolved = await resolveBoardDomain(recipe, name, !!reported, jobs)
   if (!resolved) return { kind: 'rejected', reason: 'Could not find the company website for this board' }
@@ -454,6 +495,8 @@ export interface BoardRunReport {
   attached: number
   rejected: number
   transient: number
+  /** Workable boards left untouched because the host was throttling. */
+  skipped: number
 }
 
 /** Placeholder rows written recently enough that the board need not be looked at again. */
@@ -485,7 +528,7 @@ export interface BoardRunOptions {
 export async function runBoardDiscovery(db: ServiceClient, options: BoardRunOptions = {}): Promise<BoardRunReport> {
   const log = options.log ?? noop
   const boards = options.boards ?? (await fetchCommonCrawlBoards({ ...options.crawl, log }))
-  const report: BoardRunReport = { found: boards.size, alreadyTracked: 0, recentlyProbed: 0, probed: 0, active: 0, attached: 0, rejected: 0, transient: 0 }
+  const report: BoardRunReport = { found: boards.size, alreadyTracked: 0, recentlyProbed: 0, probed: 0, active: 0, attached: 0, rejected: 0, transient: 0, skipped: 0 }
 
   const known = options.knownBoards ?? (await knownBoardKeys(db))
   const fresh = [...boards].filter(([key]) => !known.has(key)).map(([, recipe]) => recipe)
@@ -499,22 +542,44 @@ export async function runBoardDiscovery(db: ServiceClient, options: BoardRunOpti
     .sort((a, b) => a.sort - b.sort)
     .slice(0, options.limit ?? 1000)
     .map((x) => x.recipe)
-  log(`boards: ${boards.size} found, ${report.alreadyTracked} already tracked, ${report.recentlyProbed} probed recently, ${due.length} to do, taking ${queue.length}`)
+  const rest = queue.filter((r) => r.method !== 'workable')
+  const workable = queue.filter((r) => r.method === 'workable')
+  log(`boards: ${boards.size} found, ${report.alreadyTracked} already tracked, ${report.recentlyProbed} probed recently, ${due.length} to do, taking ${queue.length} (${rest.length} other, ${workable.length} workable)`)
 
-  let done = 0
   const started = Date.now()
-  await mapLimit(queue, options.concurrency ?? 8, async (recipe) => {
-    if (options.maxMs && Date.now() - started > options.maxMs) return
-    try {
-      const result = await activateBoard(db, recipe)
-      report.probed += 1
-      report[result.outcome] += 1
-    } catch (err) {
-      report.transient += 1
-      log(`  ${recipe.method}:${recipe.atsSlug} failed: ${String((err as Error)?.message ?? err).slice(0, 120)}`)
-    }
-    if (++done % 50 === 0) log(`  ${done}/${queue.length} · active ${report.active} · attached ${report.attached} · rejected ${report.rejected} · transient ${report.transient}`)
-  })
+  let done = 0
+  const timedOut = () => !!(options.maxMs && Date.now() - started > options.maxMs)
+
+  const probe = async (recipes: Recipe[], concurrency: number, stopOnThrottle: boolean) => {
+    let streak = 0
+    let throttled = false
+    await mapLimit(recipes, concurrency, async (recipe) => {
+      if (timedOut() || throttled) {
+        report.skipped += 1
+        return
+      }
+      try {
+        const result = await activateBoard(db, recipe)
+        report.probed += 1
+        report[result.outcome] += 1
+        if (stopOnThrottle && result.outcome === 'transient' && /HTTP 429/.test(result.reason)) {
+          streak += 1
+          if (streak >= 8) {
+            throttled = true
+            log(`  ${recipe.method} still 429 after pacing; leaving the rest for later`)
+          }
+        } else streak = 0
+      } catch (err) {
+        report.transient += 1
+        log(`  ${recipe.method}:${recipe.atsSlug} failed: ${String((err as Error)?.message ?? err).slice(0, 120)}`)
+      }
+      if (++done % 50 === 0) log(`  ${done}/${queue.length} · active ${report.active} · attached ${report.attached} · rejected ${report.rejected} · transient ${report.transient}`)
+    })
+  }
+
+  // Greenhouse/Ashby/Lever can run wide. Workable throttles the whole IP, so one-at-a-time, and stop if it stays 429.
+  await probe(rest, options.concurrency ?? 8, false)
+  await probe(workable, 1, true)
   log(`boards: ${JSON.stringify(report)}`)
   return report
 }

@@ -9,6 +9,7 @@ import { addCandidates, evaluateCandidate, knownBoardKeys, scanOutboundLinks, ty
 import { mapLimit } from '../http'
 import { candidatePriority, dedupeByLabel, domainLabel } from './links'
 import { industryBoost, type IndustryCounts } from '../industry'
+import { regionBoost, type RegionCounts } from '../location'
 import { fetchA16z, fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
 
 export type Log = (message: string) => void
@@ -199,19 +200,28 @@ export interface EvaluateReport {
 
 /** How many active companies each industry has: what discovery steers against. */
 export async function activeIndustryCounts(db: ServiceClient): Promise<IndustryCounts> {
-  const rows = await selectAll<{ industry: string | null }>((from, to) => db.from('companies').select('industry').eq('status', 'active').order('id').range(from, to))
-  const counts: IndustryCounts = {}
+  return (await activeCoverage(db)).industry
+}
+
+async function activeCoverage(db: ServiceClient): Promise<{ industry: IndustryCounts; region: RegionCounts }> {
+  const rows = await selectAll<{ industry: string | null; region: string | null }>((from, to) =>
+    db.from('companies').select('industry, region').eq('status', 'active').order('id').range(from, to),
+  )
+  const industry: IndustryCounts = {}
+  const region: RegionCounts = {}
   for (const r of rows) {
-    const key = r.industry ?? 'unclassified'
-    counts[key] = (counts[key] ?? 0) + 1
+    const i = r.industry ?? 'unclassified'
+    industry[i] = (industry[i] ?? 0) + 1
+    const g = r.region ?? 'unknown'
+    region[g] = (region[g] ?? 0) + 1
   }
-  return counts
+  return { industry, region }
 }
 
 /**
  * Evaluates the best-supported unevaluated candidates first: sources that say "hiring", then
- * most-linked-to, and an extra push for industries we have few companies in so the queue doesn't
- * keep feeding the one we already have plenty of.
+ * most-linked-to, an extra push for industries we have few companies in, and another for Europe
+ * and the rest of the world so a US-first insert order doesn't keep those regions at the back of the queue.
  */
 export async function evaluateQueue(
   db: ServiceClient,
@@ -220,33 +230,44 @@ export async function evaluateQueue(
   const log = options.log ?? noop
   const limit = options.limit ?? 150
   const base = () => {
-    const q = db.from('companies').select('id, domain, discovered_from, industry').eq('status', 'candidate').is('evaluated_at', null)
+    const q = db.from('companies').select('id, domain, discovered_from, industry, region').eq('status', 'candidate').is('evaluated_at', null)
     return options.from ? q.eq('discovered_from', options.from) : q
   }
 
-  let pool: { id: string; domain: string; discovered_from: string; industry: string | null }[]
+  let pool: { id: string; domain: string; discovered_from: string; industry: string | null; region: string | null }[]
   if (options.from) {
+    // An ad-hoc run of one source should see the whole batch, not the mixed-industry slice used for the scheduled queue.
     const { data, error } = await base().limit(Math.max(limit, options.pool ?? limit))
     if (error) throw error
     pool = data ?? []
   } else {
     // One query can only see so many rows, and a pool taken in insertion order would never reach a late
-    // batch of hospital or bank candidates. Pull the known-industry ones separately so they always get a look.
-    const half = Math.floor((options.pool ?? 800) / 2)
-    const [targeted, rest] = await Promise.all([
-      base().not('industry', 'is', null).neq('industry', 'software_internet').limit(half),
-      base().or('industry.is.null,industry.eq.software_internet').limit(half),
+    // batch of hospital, bank, or non-US candidates. Pull those separately so they always get a look.
+    const slice = Math.floor((options.pool ?? 800) / 3)
+    const [geo, targeted, rest] = await Promise.all([
+      base().in('region', ['eu', 'other']).limit(slice),
+      base().not('industry', 'is', null).neq('industry', 'software_internet').limit(slice),
+      base().or('industry.is.null,industry.eq.software_internet').limit(slice),
     ])
+    if (geo.error) throw geo.error
     if (targeted.error) throw targeted.error
     if (rest.error) throw rest.error
-    pool = [...(targeted.data ?? []), ...(rest.data ?? [])]
+    const seen = new Set<string>()
+    pool = [...(geo.data ?? []), ...(targeted.data ?? []), ...(rest.data ?? [])].filter((c) => {
+      if (seen.has(c.id)) return false
+      seen.add(c.id)
+      return true
+    })
   }
   const inbound = await inboundLinkCounts(db, pool.map((c) => c.domain))
-  const coverage = await activeIndustryCounts(db)
+  const coverage = await activeCoverage(db)
   const queue = pool
     .map((c) => ({
       ...c,
-      priority: candidatePriority({ discovered_from: c.discovered_from, inboundLinks: inbound.get(c.domain) ?? 0 }) + industryBoost(c.industry, coverage),
+      priority:
+        candidatePriority({ discovered_from: c.discovered_from, inboundLinks: inbound.get(c.domain) ?? 0 }) +
+        industryBoost(c.industry, coverage.industry) +
+        regionBoost(c.region, coverage.region),
     }))
     .sort((a, b) => b.priority - a.priority)
     .slice(0, limit)

@@ -1,7 +1,7 @@
 import { logger, schedules, task } from '@trigger.dev/sdk'
 import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
-import { runBoardDiscovery } from '@/lib/engine/discovery/boards'
+import { CORE_BOARD_METHODS, EUROPE_BOARD_METHODS, runBoardDiscovery } from '@/lib/engine/discovery/boards'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '@/lib/engine/discovery/run'
 import { fetchA16z, ycRegion } from '@/lib/engine/discovery/sources'
 import { rootDomain } from '@/lib/engine/text'
@@ -127,8 +127,38 @@ export const discoverBoards = schedules.task({
   queue: { concurrencyLimit: 1 },
   run: async () =>
     guarded('discover-boards', async (db) => {
-      const summary = await runBoardDiscovery(db, { limit: 20_000, concurrency: 6, maxMs: 55 * 60_000, crawl: { crawls: 1 }, log })
+      const summary = await runBoardDiscovery(db, {
+        limit: 20_000,
+        concurrency: 6,
+        maxMs: 55 * 60_000,
+        crawl: { crawls: 1, methods: CORE_BOARD_METHODS },
+        log,
+      })
       logger.info('Board discovery finished', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * The European ATS vendors (Personio, Teamtailor, Recruitee, SmartRecruiters, Pinpoint), listed the same way.
+ * Separate from the US-centric pass so those hosts get a full hour instead of starving behind Greenhouse.
+ */
+export const discoverBoardsEu = schedules.task({
+  id: 'discover-boards-eu',
+  cron: '0 8 * * *',
+  machine: 'medium-1x',
+  maxDuration: 5400,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-eu', async (db) => {
+      const summary = await runBoardDiscovery(db, {
+        limit: 20_000,
+        concurrency: 6,
+        maxMs: 55 * 60_000,
+        crawl: { crawls: 1, methods: EUROPE_BOARD_METHODS },
+        log,
+      })
+      logger.info('EU board discovery finished', { ...summary })
       return summary
     }),
 })

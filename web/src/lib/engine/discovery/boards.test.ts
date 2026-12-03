@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from '../types'
-import { collectBoards, domainFromJobUrls, guessDomains, nameFromSlug, parseCdxLines, placeholderDomain, siteVouchesFor } from './boards'
+import { collectBoards, domainFromJobUrls, guessDomains, nameFromSlug, nameFromSnapshot, parseCdxLines, placeholderDomain, shardUrl, siteVouchesFor } from './boards'
 
 const board = (method: Recipe['method'], atsSlug: string): Recipe => ({ method, atsSlug, config: {} })
 
@@ -19,6 +19,11 @@ describe('Common Crawl board listing', () => {
         'https://boards.greenhouse.io/embed/job_board?for=airbnb',
         'https://jobs.lever.co/Acme/0b1c2d3e/apply',
         'https://jobs.ashbyhq.com/cursor',
+        'https://acme.jobs.personio.de/job/1',
+        'https://foodora.teamtailor.com/jobs/1',
+        'https://channable.recruitee.com/o/role',
+        'https://jobs.smartrecruiters.com/Ubisoft2/123',
+        'https://cazoo.pinpointhq.com/en/postings/1',
         'https://apply.workable.com/zeta/j/ABC123/',
         'https://apply.workable.com/j/ABC123',
         'https://jobs.lever.co/robots.txt',
@@ -28,7 +33,18 @@ describe('Common Crawl board listing', () => {
       boards,
     )
     const keys = [...boards.keys()].sort()
-    expect(keys).toEqual(['ashby:cursor', 'greenhouse:airbnb', 'greenhouse:stripe', 'lever:acme', 'workable:zeta'])
+    expect(keys).toEqual([
+      'ashby:cursor',
+      'greenhouse:airbnb',
+      'greenhouse:stripe',
+      'lever:acme',
+      'personio:acme',
+      'pinpoint:cazoo',
+      'recruitee:channable',
+      'smartrecruiters:ubisoft2',
+      'teamtailor:foodora',
+      'workable:zeta',
+    ])
   })
 
   it('keeps only the vendors it was asked for', () => {
@@ -54,6 +70,12 @@ describe('naming a board', () => {
     expect(nameFromSlug('acme-corp')).toBe('Acme Corp')
     expect(nameFromSlug('acme_labs')).toBe('Acme Labs')
     expect(nameFromSlug('cursor')).toBe('Cursor')
+  })
+
+  it('reads the company name already in a Workable widget payload', () => {
+    expect(nameFromSnapshot('{"name":"Hugging Face","jobs":[]}')).toBe('Hugging Face')
+    expect(nameFromSnapshot('{"jobs":[]}')).toBeNull()
+    expect(nameFromSnapshot('<html>')).toBeNull()
   })
 })
 
@@ -88,6 +110,13 @@ describe('finding the company website', () => {
     expect(guesses).toContain('acmecorp.com')
     expect(guesses).toContain('acme-corp.io')
     expect(guessDomains('ab')).toEqual([])
+    expect(guessDomains('acme', 'personio')).toContain('acme.de')
+    expect(guessDomains('acme', 'teamtailor')).toContain('acme.se')
+  })
+
+  it('splits an oversized crawl by slug path or by subdomain', () => {
+    expect(shardUrl('jobs.lever.co/*', 'a')).toBe('jobs.lever.co/a')
+    expect(shardUrl('*.jobs.personio.de/*', 's', 'host')).toBe('s*.jobs.personio.de/*')
   })
 
   it('tries a slug that is already a domain first', () => {

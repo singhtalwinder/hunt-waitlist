@@ -22,14 +22,31 @@ export function regionForCountry(code: string): MarketRegion | null {
   return COUNTRY_CODES.has(c) ? 'other' : null
 }
 
+export type RegionCounts = Partial<Record<string, number>>
+
+/**
+ * Extra evaluation priority for a candidate in a region we have too few companies in. The US is never
+ * boosted: it already dominates the index. Unknown is not boosted either (that would just promote boards
+ * we haven't placed yet). Europe and the rest of the world ('other', which includes Asia) are.
+ */
+export function regionBoost(region: string | null | undefined, active: RegionCounts): number {
+  if (region !== 'eu' && region !== 'other') return 0
+  const total = Object.values(active).reduce<number>((n, v) => n + (v ?? 0), 0)
+  if (total < 50) return 2
+  const share = (active[region] ?? 0) / total
+  if (share < 0.12) return 4
+  if (share < 0.2) return 2
+  return 0
+}
+
 const COUNTRY_NAMES: [RegExp, string][] = [
   [/\b(united states|u\.s\.a?\.?|usa|america)\b/i, 'US'],
   [/\b(united kingdom|great britain|england|scotland|wales|northern ireland|u\.k\.)\b/i, 'GB'],
-  [/\bgermany|deutschland\b/i, 'DE'], [/\bfrance\b/i, 'FR'], [/\b(netherlands|holland|the netherlands)\b/i, 'NL'],
-  [/\bireland\b/i, 'IE'], [/\bspain|españa\b/i, 'ES'], [/\bportugal\b/i, 'PT'], [/\bitaly|italia\b/i, 'IT'],
-  [/\bsweden|sverige\b/i, 'SE'], [/\bdenmark\b/i, 'DK'], [/\bfinland\b/i, 'FI'], [/\bnorway\b/i, 'NO'],
-  [/\bpoland|polska\b/i, 'PL'], [/\b(czech republic|czechia)\b/i, 'CZ'], [/\baustria\b/i, 'AT'],
-  [/\bswitzerland|schweiz|suisse\b/i, 'CH'], [/\bbelgium\b/i, 'BE'], [/\bluxembourg\b/i, 'LU'],
+  [/\bgermany|deutschland|allemagne\b/i, 'DE'], [/\bfrance|frankreich\b/i, 'FR'], [/\b(netherlands|holland|the netherlands|niederlande|pays-bas)\b/i, 'NL'],
+  [/\bireland|irland|irlande\b/i, 'IE'], [/\bspain|españa|spanien|espagne\b/i, 'ES'], [/\bportugal\b/i, 'PT'], [/\bitaly|italia|italien|italie\b/i, 'IT'],
+  [/\bsweden|sverige|schweden|suède\b/i, 'SE'], [/\bdenmark|dänemark|danemark\b/i, 'DK'], [/\bfinland|finnland\b/i, 'FI'], [/\bnorway|norwegen\b/i, 'NO'],
+  [/\bpoland|polska|polen|pologne\b/i, 'PL'], [/\b(czech republic|czechia|tschechien)\b/i, 'CZ'], [/\baustria|österreich|osterreich|autriche\b/i, 'AT'],
+  [/\bswitzerland|schweiz|suisse\b/i, 'CH'], [/\bbelgium|belgien|belgique\b/i, 'BE'], [/\bluxembourg\b/i, 'LU'],
   [/\bgreece\b/i, 'GR'], [/\bromania\b/i, 'RO'], [/\bbulgaria\b/i, 'BG'], [/\bhungary\b/i, 'HU'],
   [/\bcroatia\b/i, 'HR'], [/\bestonia\b/i, 'EE'], [/\blatvia\b/i, 'LV'], [/\blithuania\b/i, 'LT'],
   [/\bslovakia\b/i, 'SK'], [/\bslovenia\b/i, 'SI'], [/\bcyprus\b/i, 'CY'], [/\bmalta\b/i, 'MT'], [/\biceland\b/i, 'IS'],
@@ -37,7 +54,7 @@ const COUNTRY_NAMES: [RegExp, string][] = [
   [/\bbrazil|brasil\b/i, 'BR'], [/\b(?<!new )(mexico|méxico)\b/i, 'MX'], [/\bisrael\b/i, 'IL'], [/\bchina\b/i, 'CN'],
   [/\bphilippines\b/i, 'PH'], [/\bargentina\b/i, 'AR'], [/\bcolombia\b/i, 'CO'], [/\bsouth africa\b/i, 'ZA'],
   [/\bunited arab emirates|uae|dubai\b/i, 'AE'], [/\bturkey|türkiye\b/i, 'TR'], [/\bukraine\b/i, 'UA'],
-  [/\bserbia\b/i, 'RS'], [/\bkorea\b/i, 'KR'], [/\bnew zealand\b/i, 'NZ'], [/\bhong kong\b/i, 'HK'],
+  [/\bserbia\b/i, 'RS'], [/\bkorea\b/i, 'KR'], [/\bnew zealand\b/i, 'NZ'], [/\bhong kong\b/i, 'HK'], [/\btaiwan\b/i, 'TW'],
 ]
 
 const CITIES: [RegExp, string][] = [
@@ -85,9 +102,16 @@ const CITIES: [RegExp, string][] = [
   [/\b(bogot[aá]|medell[ií]n)\b/i, 'CO'],
   [/\b(santiago de chile)\b/i, 'CL'],
   [/\b(lima)\b(?=,? (peru|pe)\b)/i, 'PE'],
-  [/\b(tokyo|osaka|yokohama)\b/i, 'JP'],
-  [/\b(seoul|busan)\b/i, 'KR'],
+  [/\b(tokyo|osaka|yokohama|nagoya|fukuoka|kyoto)\b/i, 'JP'],
+  [/東京|大阪|横浜|名古屋|福岡|京都/, 'JP'],
+  [/\b(seoul|busan|incheon)\b/i, 'KR'],
+  [/서울|부산|인천/, 'KR'],
   [/\b(shanghai|beijing|shenzhen|guangzhou|hangzhou)\b/i, 'CN'],
+  [/上海|北京|深圳|广州|杭州/, 'CN'],
+  [/\b(taipei|kaohsiung|taichung)\b/i, 'TW'],
+  [/台北|高雄|台中/, 'TW'],
+  [/\b(kowloon)\b/i, 'HK'],
+  [/香港/, 'HK'],
   [/\b(dubai|abu dhabi)\b/i, 'AE'],
   [/\b(riyadh|jeddah)\b/i, 'SA'],
   [/\b(lagos|abuja)\b/i, 'NG'],

@@ -3,9 +3,10 @@ import { jobContentHash, planDiff, type ExistingJob } from './diff'
 import { backoffHours, BLOCKED_RETRY_HOURS, MAX_BACKOFF_HOURS, nextHealth } from './health'
 import { normalizeEmploymentType } from './normalize'
 import { errorClassForStatus, parseRetryAfter, toScrapeError } from './errors'
+import { retryWaitMs } from './http'
 import { decideDelist, redirectedToListing } from './verify'
 import type { ExtractedJob } from './types'
-import { isFreshJob } from './validate'
+import { isFreshJob, MAX_JOB_AGE_DAYS } from './validate'
 
 function job(n: number, overrides: Partial<ExtractedJob> = {}): ExtractedJob {
   return {
@@ -121,20 +122,21 @@ describe('isFreshJob', () => {
     expect(isFreshJob('not-a-date', now)).toBe(true)
   })
 
-  it('keeps jobs posted within 28 days', () => {
+  it('keeps jobs posted within 56 days', () => {
     expect(isFreshJob('2026-11-15T00:00:00.000Z', now)).toBe(true)
+    expect(isFreshJob('2026-10-15T00:00:00.000Z', now)).toBe(true)
     expect(isFreshJob(new Date(now).toISOString(), now)).toBe(true)
   })
 
-  it('drops jobs older than 28 days', () => {
+  it('drops jobs older than 56 days', () => {
     expect(isFreshJob('2017-01-01T00:00:00.000Z', now)).toBe(false)
-    expect(isFreshJob('2026-10-31T00:00:00.000Z', now)).toBe(false)
+    expect(isFreshJob('2026-10-03T00:00:00.000Z', now)).toBe(false)
     expect(isFreshJob('2026-09-01T00:00:00.000Z', now)).toBe(false)
   })
 
-  it('keeps jobs exactly at the 28-day boundary', () => {
-    expect(isFreshJob(new Date(now - 28 * 864e5).toISOString(), now)).toBe(true)
-    expect(isFreshJob(new Date(now - 28 * 864e5 - 1).toISOString(), now)).toBe(false)
+  it('keeps jobs exactly at the 56-day boundary', () => {
+    expect(isFreshJob(new Date(now - MAX_JOB_AGE_DAYS * 864e5).toISOString(), now)).toBe(true)
+    expect(isFreshJob(new Date(now - MAX_JOB_AGE_DAYS * 864e5 - 1).toISOString(), now)).toBe(false)
   })
 })
 
@@ -262,5 +264,13 @@ describe('block detection', () => {
     expect(parseRetryAfter('Wed, 21 Oct 2026 07:28:30 GMT', Date.parse('Wed, 21 Oct 2026 07:28:00 GMT'))).toBe(30_000)
     expect(parseRetryAfter(null)).toBeUndefined()
     expect(parseRetryAfter('soon')).toBeUndefined()
+    expect(parseRetryAfter('0')).toBeUndefined()
+  })
+
+  it('waits 30s on Workable 429s that send Retry-After: 0', () => {
+    expect(retryWaitMs('0', 'apply.workable.com')).toBe(30_000)
+    expect(retryWaitMs(null, 'apply.workable.com')).toBe(30_000)
+    expect(retryWaitMs('12', 'apply.workable.com')).toBe(12_000)
+    expect(retryWaitMs('0', 'boards-api.greenhouse.io')).toBeUndefined()
   })
 })
