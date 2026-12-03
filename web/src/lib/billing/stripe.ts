@@ -1,6 +1,6 @@
 import Stripe from 'stripe'
 import { billingEnabled } from '@/lib/env'
-import type { ServiceClient } from '@/lib/supabase/service'
+import { createServiceClient, type ServiceClient } from '@/lib/supabase/service'
 
 /** Free accounts see this many matches (in the app and in the weekly email) once billing is on. */
 export const FREE_MATCH_LIMIT = 3
@@ -39,13 +39,27 @@ export async function hasFullAccess(db: ServiceClient, userId: string): Promise<
   return !!data?.status && ACTIVE.has(data.status)
 }
 
-export async function getOrCreateCustomer(db: ServiceClient, userId: string, email: string): Promise<string> {
+export async function getOrCreateCustomer(db: ServiceClient, userId: string, email: string, name?: string | null): Promise<string> {
   const { data } = await db.from('subscriptions').select('stripe_customer_id').eq('user_id', userId).maybeSingle()
   if (data?.stripe_customer_id) return data.stripe_customer_id
-  const customer = await stripe().customers.create({ email, metadata: { user_id: userId } }, { idempotencyKey: `customer:${userId}` })
+  const customer = await stripe().customers.create(
+    { email, name: name?.trim() || undefined, metadata: { user_id: userId } },
+    { idempotencyKey: `customer:${userId}` },
+  )
   const { error } = await db.from('subscriptions').upsert({ user_id: userId, stripe_customer_id: customer.id }, { onConflict: 'user_id' })
   if (error) throw error
   return customer.id
+}
+
+/** Creates a Stripe Customer as soon as Hunt has a confirmed user. Never throws — signup must not depend on Stripe. */
+export async function ensureStripeCustomer(user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }): Promise<void> {
+  if (!process.env.STRIPE_SECRET_KEY || !user.email) return
+  const name = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : undefined
+  try {
+    await getOrCreateCustomer(createServiceClient(), user.id, user.email, name)
+  } catch (err) {
+    console.error('ensureStripeCustomer failed', err)
+  }
 }
 
 /** Webhooks can arrive out of order, so every event re-reads the subscription and writes its current state. */

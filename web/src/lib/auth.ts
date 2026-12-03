@@ -1,7 +1,9 @@
 import 'server-only'
 import type { User } from '@supabase/supabase-js'
 import { notFound, redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { cache } from 'react'
+import { ensureStripeCustomer } from '@/lib/billing/stripe'
 import { adminEmails } from '@/lib/env'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -11,6 +13,7 @@ export const getUser = cache(async (): Promise<User | null> => {
   const {
     data: { user },
   } = await supabase.auth.getUser()
+  if (user) after(() => ensureStripeCustomer(user))
   return user
 })
 

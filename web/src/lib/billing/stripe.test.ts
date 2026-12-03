@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type Stripe from 'stripe'
-import { subscriptionIdFromCheckout, subscriptionIdFromInvoice } from './stripe'
+import { ensureStripeCustomer, subscriptionIdFromCheckout, subscriptionIdFromInvoice } from './stripe'
 
 describe('subscriptionIdFromCheckout', () => {
   it('returns the subscription after a paid checkout', () => {
@@ -23,5 +23,15 @@ describe('subscriptionIdFromInvoice', () => {
 
   it('returns null when the invoice is not from a subscription', () => {
     expect(subscriptionIdFromInvoice({ parent: null } as Stripe.Invoice)).toBeNull()
+  })
+})
+
+describe('ensureStripeCustomer', () => {
+  it('does nothing when Stripe is not configured', async () => {
+    const previous = process.env.STRIPE_SECRET_KEY
+    delete process.env.STRIPE_SECRET_KEY
+    await expect(ensureStripeCustomer({ id: 'user-1', email: 'a@b.c' })).resolves.toBeUndefined()
+    if (previous === undefined) delete process.env.STRIPE_SECRET_KEY
+    else process.env.STRIPE_SECRET_KEY = previous
   })
 })
