@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { billingReady, getOrCreateCustomer, stripe } from '@/lib/billing/stripe'
+import { billingReady, CHECKOUT_INTEGRATION, getOrCreateCustomer, stripe } from '@/lib/billing/stripe'
 import { siteUrl } from '@/lib/env'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -14,11 +14,18 @@ export async function POST(req: NextRequest) {
   const customer = await getOrCreateCustomer(createServiceClient(), user.id, user.email)
   const session = await stripe().checkout.sessions.create({
     mode: 'subscription',
+    ui_mode: 'hosted_page',
     customer,
     line_items: [{ price: process.env.STRIPE_PRICE_ID!, quantity: 1 }],
-    subscription_data: { metadata: { user_id: user.id } },
+    subscription_data: {
+      metadata: { user_id: user.id },
+      billing_mode: { type: 'flexible' },
+    },
     client_reference_id: user.id,
     allow_promotion_codes: true,
+    billing_address_collection: 'auto',
+    customer_update: { address: 'auto', name: 'auto' },
+    integration_identifier: CHECKOUT_INTEGRATION,
     success_url: `${siteUrl()}/app/settings?billing=success`,
     cancel_url: `${siteUrl()}/app/settings?billing=cancelled`,
   })

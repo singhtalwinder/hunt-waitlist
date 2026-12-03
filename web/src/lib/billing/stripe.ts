@@ -5,6 +5,9 @@ import type { ServiceClient } from '@/lib/supabase/service'
 /** Free accounts see this many matches (in the app and in the weekly email) once billing is on. */
 export const FREE_MATCH_LIMIT = 3
 
+/** Labels Checkout Sessions in the Dashboard so we can compare this upgrade flow. */
+export const CHECKOUT_INTEGRATION = 'hunt-pro-upgrade-xwntbqra'
+
 const ACTIVE = new Set(['active', 'trialing', 'past_due'])
 
 let client: Stripe | null = null
@@ -12,6 +15,17 @@ export function stripe(): Stripe {
   if (!process.env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not set')
   client ??= new Stripe(process.env.STRIPE_SECRET_KEY)
   return client
+}
+
+export function subscriptionIdFromInvoice(invoice: Stripe.Invoice): string | null {
+  const sub = invoice.parent?.subscription_details?.subscription
+  if (!sub) return null
+  return typeof sub === 'string' ? sub : sub.id
+}
+
+export function subscriptionIdFromCheckout(session: Stripe.Checkout.Session): string | null {
+  if (session.mode !== 'subscription' || session.payment_status === 'unpaid' || !session.subscription) return null
+  return typeof session.subscription === 'string' ? session.subscription : session.subscription.id
 }
 
 export function billingReady(): boolean {

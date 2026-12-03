@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import type Stripe from 'stripe'
-import { stripe, syncSubscription } from '@/lib/billing/stripe'
+import { stripe, subscriptionIdFromCheckout, subscriptionIdFromInvoice, syncSubscription } from '@/lib/billing/stripe'
 import { createServiceClient } from '@/lib/supabase/service'
 
 export async function POST(req: NextRequest) {
@@ -17,11 +17,16 @@ export async function POST(req: NextRequest) {
 
   const db = createServiceClient()
   switch (event.type) {
-    case 'checkout.session.completed': {
-      const session = event.data.object
-      if (session.mode === 'subscription' && session.subscription) {
-        await syncSubscription(db, typeof session.subscription === 'string' ? session.subscription : session.subscription.id)
-      }
+    case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded': {
+      const subscriptionId = subscriptionIdFromCheckout(event.data.object)
+      if (subscriptionId) await syncSubscription(db, subscriptionId)
+      break
+    }
+    case 'invoice.paid':
+    case 'invoice.payment_failed': {
+      const subscriptionId = subscriptionIdFromInvoice(event.data.object)
+      if (subscriptionId) await syncSubscription(db, subscriptionId)
       break
     }
     case 'customer.subscription.created':
