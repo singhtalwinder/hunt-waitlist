@@ -4,6 +4,39 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { suggestTitles } from '@/app/app/actions'
 
+const DISPLAY = 12
+
+function filterTitles(titles: string[], query: string, limit: number): string[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return titles.slice(0, limit)
+  return titles
+    .filter((t) => t.toLowerCase().includes(q))
+    .sort((a, b) => Number(b.toLowerCase().startsWith(q)) - Number(a.toLowerCase().startsWith(q)) || a.localeCompare(b))
+    .slice(0, limit)
+}
+
+let corpus: string[] = []
+let corpusLoad: Promise<string[]> | null = null
+
+function loadCorpus(): Promise<string[]> {
+  if (corpus.length) return Promise.resolve(corpus)
+  if (corpusLoad) return corpusLoad
+  corpusLoad = suggestTitles('')
+    .then((titles) => {
+      if (titles.length) corpus = titles
+      return titles
+    })
+    .finally(() => {
+      corpusLoad = null
+    })
+  return corpusLoad
+}
+
+/** Start loading collected titles before the picker is on screen, so the list is ready when they reach it. */
+export function prefetchTitles() {
+  void loadCorpus()
+}
+
 /**
  * Pick several job titles from the ones we have collected, searching as you type. Anything not in the list can
  * still be added as typed, since the point is what they want, not only what is open today.
@@ -27,8 +60,8 @@ export function TitlePicker({
   const listId = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<string[]>([])
-  const [loading, setLoading] = useState(false)
+  const [options, setOptions] = useState<string[]>(() => (minChars === 0 ? corpus.slice(0, DISPLAY) : []))
+  const [loading, setLoading] = useState(!corpus.length)
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -41,30 +74,55 @@ export function TitlePicker({
   const rows = ready
     ? [...options.map((title) => ({ title, custom: false })), ...(canAddTyped ? [{ title: typed, custom: true }] : [])]
     : []
-  const showList = open && ready
+  const showList = ready && (size === 'lg' || open)
 
-  // Debounced search while the list is open. Empty query (when allowed) shows the most common titles.
   useEffect(() => {
-    if (!open || !ready) {
+    let cancelled = false
+    void loadCorpus().then((titles) => {
+      if (cancelled || query.trim()) return
+      if (titles.length) setOptions(filterTitles(titles, '', DISPLAY))
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+    // Load once so the list is ready on first focus; typing is handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Keep a local copy of collected titles and filter it as they type, so the list never waits on the network.
+  useEffect(() => {
+    if (!showList) {
       latest.current++
-      setOptions([])
       setLoading(false)
       return
     }
+    const apply = (titles: string[]) => {
+      setOptions(filterTitles(titles, query, DISPLAY))
+      setActive(0)
+    }
+    if (corpus.length) {
+      apply(corpus)
+      setLoading(false)
+    }
+
+    const local = corpus.length ? filterTitles(corpus, query, DISPLAY) : []
+    const needServer = !corpus.length || (!!typed && local.length < 5)
+    if (!needServer) return
+
     const id = ++latest.current
     const timer = setTimeout(
       async () => {
         setLoading(true)
-        const found = await suggestTitles(query).catch(() => [] as string[])
+        const found = typed ? await suggestTitles(query).catch(() => [] as string[]) : await loadCorpus().catch(() => [] as string[])
         if (id !== latest.current) return
-        setOptions(found)
-        setActive(0)
+        apply(found.length ? found : corpus)
         setLoading(false)
       },
-      query ? 200 : 0,
+      corpus.length ? 120 : 0,
     )
     return () => clearTimeout(timer)
-  }, [query, open, ready])
+  }, [query, showList])
 
   useEffect(() => {
     if (!open) return
@@ -96,7 +154,7 @@ export function TitlePicker({
     } else if (e.key === 'Enter') {
       // Never submit the profile form from here.
       e.preventDefault()
-      const row = open ? rows[active] : undefined
+      const row = showList ? rows[active] : undefined
       if (row) toggle(row.title)
       else if (typed) toggle(typed)
     } else if (e.key === 'Escape') {
@@ -157,7 +215,7 @@ export function TitlePicker({
               : 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground'
           }
         />
-        <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${showList ? 'rotate-180' : ''}`} />
+        {size !== 'lg' && <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${showList ? 'rotate-180' : ''}`} />}
       </div>
 
       {showList && (
@@ -165,7 +223,11 @@ export function TitlePicker({
           id={listId}
           role="listbox"
           aria-multiselectable="true"
-          className="absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
+          className={
+            size === 'lg'
+              ? 'relative mt-3 max-h-72 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1'
+              : 'absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg'
+          }
         >
           {!query && options.length > 0 && <li className="px-3 pb-1 pt-2 text-xs uppercase tracking-wide text-gray-400">Common titles right now</li>}
           {rows.map((r, i) => {

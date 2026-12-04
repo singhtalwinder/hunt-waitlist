@@ -20,18 +20,21 @@ const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`
 /**
  * Posts the PDF to Hunt, which writes it to Storage. Direct browser uploads to supabase.co fail as
  * "Failed to fetch" on some networks (the phone can load Hunt, but not Frankfurt). `onUploaded` and
- * `onSkip` are plain client callbacks so onboarding moves on immediately; without them (the profile page)
- * the page just re-renders. With `current`, the uploaded PDF is shown with options to view, replace or remove it.
+ * `onSkip` are plain client callbacks so onboarding moves on immediately — the request keeps running
+ * while they answer questions. Without them (the profile page) the page waits, then re-renders. With
+ * `current`, the uploaded PDF is shown with options to view, replace or remove it.
  */
 export function ResumeUpload({
   compact = false,
   current = null,
   onUploaded,
+  onUploadError,
   onSkip,
 }: {
   compact?: boolean
   current?: CurrentResume | null
   onUploaded?: () => void
+  onUploadError?: (message: string) => void
   onSkip?: () => void
 }) {
   const router = useRouter()
@@ -39,11 +42,14 @@ export function ResumeUpload({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const [handingOff, setHandingOff] = useState(false)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
+  const sent = useRef(false)
   const input = useRef<HTMLInputElement>(null)
 
   const pick = (f: File | undefined) => {
     setError(null)
+    sent.current = false
     if (!f) return
     if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) return setError('Please upload a PDF. Export from Word or Google Docs with “Save as PDF”.')
     if (f.size > RESUME_MAX_BYTES) return setError('That file is over 5 MB. Try exporting a smaller PDF.')
@@ -56,23 +62,40 @@ export function ResumeUpload({
     if (input.current) input.current.value = ''
   }
 
-  const upload = () =>
-    file &&
+  const upload = () => {
+    if (!file || sent.current) return
+    const data = new FormData()
+    data.append('file', file)
+    const fail = (message: string) => {
+      sent.current = false
+      setHandingOff(false)
+      setError(message)
+      onUploadError?.(message)
+    }
+    // Onboarding can move on as soon as the request is in flight: reading the PDF takes longer than
+    // the questions, so waiting here only taught people to skip the upload.
+    if (onUploaded) {
+      sent.current = true
+      setHandingOff(true)
+      void submitResume(data)
+        .then((res) => {
+          if (!res.ok) fail(res.message)
+        })
+        .catch(() => fail('Upload failed. Check your connection and try again.'))
+      onUploaded()
+      return
+    }
     start(async () => {
-      const data = new FormData()
-      data.append('file', file)
       try {
         const res = await submitResume(data)
         if (!res.ok) return setError(res.message)
       } catch {
         return setError('Upload failed. Check your connection and try again.')
       }
-      if (onUploaded) onUploaded()
-      else {
-        clearFile()
-        router.refresh()
-      }
+      clearFile()
+      router.refresh()
     })
+  }
 
   const remove = () =>
     start(async () => {
@@ -205,8 +228,8 @@ export function ResumeUpload({
       {error && <p className="fade-up mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       {file && (
-        <Button onClick={upload} disabled={pending} className="fade-up mt-4 h-11 w-full rounded-full text-base font-semibold transition-transform duration-200 ease-[var(--ease-out-expo)] active:scale-[0.98]">
-          {pending ? 'Uploading…' : current ? 'Replace resume' : 'Continue'}
+        <Button onClick={upload} disabled={pending || handingOff} className="fade-up mt-4 h-11 w-full rounded-full text-base font-semibold transition-transform duration-200 ease-[var(--ease-out-expo)] active:scale-[0.98]">
+          {pending || handingOff ? 'Uploading…' : current ? 'Replace resume' : 'Continue'}
         </Button>
       )}
 
@@ -225,7 +248,7 @@ export function ResumeUpload({
               </div>
               <button
                 type="button"
-                disabled={pending}
+                disabled={pending || handingOff}
                 onClick={onSkip}
                 className="group flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-gray-200 bg-gray-50 px-4 py-3 text-left transition-[border-color,background-color,transform] duration-200 ease-[var(--ease-out-expo)] hover:border-gray-300 hover:bg-gray-100 active:scale-[0.99] disabled:opacity-50"
               >

@@ -255,11 +255,12 @@ export async function suggestPaths(input: z.input<typeof suggestSchema>): Promis
   }
 }
 
-/** Job titles from the roles we've collected, for the "titles you want" picker. Empty query returns the most common. */
+/** Job titles from the roles we've collected, for the "titles you want" picker. Empty query returns a corpus the picker can filter instantly. */
 export async function suggestTitles(query: string): Promise<string[]> {
   await requireUser()
   try {
-    return await searchJobTitles(createServiceClient(), typeof query === 'string' ? query : '')
+    const q = typeof query === 'string' ? query : ''
+    return await searchJobTitles(createServiceClient(), q, q.trim() ? 12 : 80)
   } catch (err) {
     console.error('suggest titles failed', err)
     return []

@@ -89,8 +89,8 @@ export function CountryPicker({
         }}
         className={
           size === 'lg'
-            ? 'flex min-h-12 w-full cursor-text flex-wrap items-center gap-1.5 rounded-xl border-2 border-gray-200 bg-white px-3 py-2 transition-colors duration-200 focus-within:border-primary'
-            : 'flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
+            ? 'relative flex min-h-12 w-full cursor-text flex-wrap items-center gap-1.5 rounded-xl border-2 border-gray-200 bg-white py-2 pl-3 pr-10 transition-colors duration-200 focus-within:border-primary'
+            : 'relative flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent py-1.5 pl-2 pr-8 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
         }
       >
         {value.map((id) => (
@@ -131,7 +131,9 @@ export function CountryPicker({
               : 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground'
           }
         />
-        <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <span className={`pointer-events-none absolute inset-y-0 flex items-center ${size === 'lg' ? 'right-3' : 'right-2.5'}`}>
+          <ChevronDown className={`size-4 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </span>
       </div>
 
       {showSuggestion && suggested && (

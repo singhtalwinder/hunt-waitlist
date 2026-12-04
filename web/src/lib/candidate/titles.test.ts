@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTitle, rankTitles } from './titles'
+import { cleanTitle, filterTitles, rankTitles } from './titles'
 
 describe('cleanTitle', () => {
   it('drops tags, locations and trailing detail', () => {
@@ -59,5 +59,16 @@ describe('rankTitles', () => {
     expect(out).toContain('Software Engineer')
     expect(out).toContain('Casting Melter')
     expect(out.join(' ')).not.toMatch(/shift|fellowship/i)
+  })
+})
+
+describe('filterTitles', () => {
+  const titles = ['Software Engineer', 'Senior Software Engineer', 'Staff Engineer', 'Product Manager', 'Engineering Manager']
+  it('returns the most common first when the query is empty', () => {
+    expect(filterTitles(titles, '', 3)).toEqual(['Software Engineer', 'Senior Software Engineer', 'Staff Engineer'])
+  })
+  it('puts prefix matches first without another database trip', () => {
+    expect(filterTitles(titles, 'eng', 10)[0]).toBe('Engineering Manager')
+    expect(filterTitles(titles, 'staff', 10)).toEqual(['Staff Engineer'])
   })
 })

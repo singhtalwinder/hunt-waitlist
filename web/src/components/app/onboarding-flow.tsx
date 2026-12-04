@@ -50,7 +50,7 @@ import { OptionList } from './chips'
 import { CountryPicker } from './country-picker'
 import { LanguagePicker } from './language-picker'
 import { SalaryField } from './salary-field'
-import { TitlePicker } from './title-picker'
+import { prefetchTitles, TitlePicker } from './title-picker'
 import { EducationEditor, ExperienceEditor } from './history-editor'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
@@ -82,6 +82,8 @@ const POLL_MS = 2000
 /** A read that takes this long died with its function; stop waiting and let them fill in the profile. */
 const GIVE_UP_MS = 120_000
 const TIMEOUT_MESSAGE = 'Reading your resume took too long. Try again below, or fill in your profile yourself.'
+/** Brief pause after they hand us a PDF, then the questions — the file keeps uploading in the background. */
+const RESUME_HANDOFF_MS = 700
 
 type Option = { id: string; label: string }
 type Common = { prompt: string; hint?: string; section: string; optional?: boolean; when?: (a: Answers) => boolean }
@@ -272,8 +274,10 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const [yearsExperience, setYearsExperience] = useState<number | null>(() => initial.parse.profile?.yearsExperience ?? null)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
+  const [resumeHandoff, setResumeHandoff] = useState(false)
   const autoRetried = useRef(false)
   const seenSteps = useRef(new Set<string>())
+  const handoffTimer = useRef<number | null>(null)
   // Which way the last move went, so a screen slides in from the side you are heading toward.
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
   const go = (to: number) => {
@@ -281,6 +285,10 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     setStep(to)
   }
   const enter = direction === 'back' ? 'step-enter-back' : 'step-enter-forward'
+
+  useEffect(() => {
+    prefetchTitles()
+  }, [])
 
   const readAgain = () => {
     setRetrying(true)
@@ -313,6 +321,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
       if (data?.parse_status === 'failed') return setParse({ status: 'failed', profile: null, error: data.parse_error })
       if (Date.now() > deadline) setParse({ status: 'failed', profile: null, error: TIMEOUT_MESSAGE })
     }
+    void tick()
     const id = setInterval(tick, POLL_MS)
     return () => {
       stopped = true
@@ -445,7 +454,35 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     const nextStep = collectingHistory && step >= historyCount ? step - historyCount : 0
     setHasResume(true)
     setParse({ status: 'pending', profile: null, error: null })
+    if (step < 0) {
+      setResumeHandoff(true)
+      handoffTimer.current = window.setTimeout(() => {
+        handoffTimer.current = null
+        setResumeHandoff(false)
+        go(nextStep)
+      }, RESUME_HANDOFF_MS)
+      return
+    }
     go(nextStep)
+  }
+
+  const resumeFailed = (message: string) => {
+    if (handoffTimer.current) {
+      window.clearTimeout(handoffTimer.current)
+      handoffTimer.current = null
+    }
+    setResumeHandoff(false)
+    setParse({ status: 'failed', profile: null, error: message })
+  }
+
+  if (resumeHandoff) {
+    return (
+      <div className={`${enter} py-10 text-center`}>
+        <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
+        <h1 className="font-hunt text-2xl font-bold text-black">Got it</h1>
+        <p className="mt-3 text-gray-600">We&apos;ll read your resume while you answer a few questions.</p>
+      </div>
+    )
   }
 
   if (step < 0) {
@@ -459,6 +496,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         </div>
         <ResumeUpload
           onUploaded={takeResume}
+          onUploadError={resumeFailed}
           onSkip={() => {
             capture('resume_skipped')
             setParse({ status: 'idle', profile: emptyProfile(), error: null })
@@ -561,7 +599,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover:translate-x-1" />
             </button>
           </div>
-          <ResumeInstead onUploaded={takeResume} />
+          <ResumeInstead onUploaded={takeResume} onUploadError={resumeFailed} />
         </div>
       </>
     )
@@ -634,6 +672,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
                   setHasResume(true)
                   setParse({ status: 'pending', profile: null, error: null })
                 }}
+                onUploadError={resumeFailed}
               />
             </div>
           </div>
@@ -750,7 +789,6 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             <TitlePicker
               autoFocus
               size="lg"
-              minChars={4}
               value={answers.targetRoles}
               onChange={(v) => setAnswers((a) => ({ ...a, targetRoles: v }))}
               placeholder={q.placeholder}
@@ -819,7 +857,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-enabled:group-hover:translate-x-1" />
           </button>
         </div>
-        {collectingHistory && <ResumeInstead onUploaded={takeResume} />}
+        {collectingHistory && <ResumeInstead onUploaded={takeResume} onUploadError={resumeFailed} />}
       </div>
     </>
   )
@@ -872,7 +910,7 @@ function ProgressBar({ current, total }: { current: number; total: number }) {
 }
 
 /** Same upload control as the first screen, offered again so typing a history is never a trap. */
-function ResumeInstead({ onUploaded }: { onUploaded: () => void }) {
+function ResumeInstead({ onUploaded, onUploadError }: { onUploaded: () => void; onUploadError?: (message: string) => void }) {
   return (
     <div className="mt-8">
       <div className="mb-3 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
@@ -881,7 +919,7 @@ function ResumeInstead({ onUploaded }: { onUploaded: () => void }) {
         <span className="h-px flex-1 bg-gray-200" />
       </div>
       <p className="mb-3 text-center text-sm text-gray-500">Have a resume? We&apos;ll read it and fill this in.</p>
-      <ResumeUpload compact onUploaded={onUploaded} />
+      <ResumeUpload compact onUploaded={onUploaded} onUploadError={onUploadError} />
     </div>
   )
 }

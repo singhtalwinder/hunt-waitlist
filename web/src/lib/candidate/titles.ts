@@ -113,20 +113,43 @@ export function rankTitles(raw: string[], query: string, limit: number, minCount
     .map(([, e]) => [...e.forms.entries()].sort((a, b) => b[1] - a[1])[0][0])
 }
 
-const POPULAR_TTL_MS = 10 * 60 * 1000
-let popular: { at: number; titles: string[] } | null = null
+const CORPUS_TTL_MS = 10 * 60 * 1000
+/** Unique cleaned titles kept in memory so typing never waits on a table scan. */
+const CORPUS_SIZE = 400
+let corpus: { at: number; titles: string[] } | null = null
 
-/** Titles from the jobs we've collected. With no query: the most common ones right now. */
+/** Filter an already-cleaned title list. Prefix matches come first, same as `rankTitles`. */
+export function filterTitles(titles: string[], query: string, limit: number): string[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return titles.slice(0, limit)
+  return titles
+    .filter((t) => t.toLowerCase().includes(q))
+    .sort((a, b) => Number(b.toLowerCase().startsWith(q)) - Number(a.toLowerCase().startsWith(q)) || a.localeCompare(b))
+    .slice(0, limit)
+}
+
+async function loadTitleCorpus(db: ServiceClient): Promise<string[]> {
+  if (corpus && Date.now() - corpus.at < CORPUS_TTL_MS) return corpus.titles
+  const { data } = await db.from('jobs').select('title').eq('status', 'active').order('first_seen_at', { ascending: false }).limit(4000)
+  const titles = rankTitles((data ?? []).map((r) => r.title), '', CORPUS_SIZE, 1)
+  corpus = { at: Date.now(), titles }
+  return titles
+}
+
+/**
+ * Titles from the jobs we've collected. Empty query: the most common ones, enough of them that the picker
+ * can filter locally as they type. A typed query is answered from that list; the slow ILIKE scan is only a
+ * fallback when the corpus has almost nothing for the query.
+ */
 export async function searchJobTitles(db: ServiceClient, query: string, limit = 12): Promise<string[]> {
   const q = query.trim().slice(0, 60)
-  if (!q) {
-    if (popular && Date.now() - popular.at < POPULAR_TTL_MS) return popular.titles.slice(0, limit)
-    const { data } = await db.from('jobs').select('title').eq('status', 'active').order('first_seen_at', { ascending: false }).limit(4000)
-    const titles = rankTitles((data ?? []).map((r) => r.title), '', 30, 2)
-    popular = { at: Date.now(), titles }
-    return titles.slice(0, limit)
-  }
+  const titles = await loadTitleCorpus(db)
+  if (!q) return titles.slice(0, limit)
+  const fromCorpus = filterTitles(titles, q, limit)
+  if (fromCorpus.length >= 6) return fromCorpus
   const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`)
-  const { data } = await db.from('jobs').select('title').eq('status', 'active').ilike('title', `%${escaped}%`).limit(1500)
-  return rankTitles((data ?? []).map((r) => r.title), q, limit)
+  const { data } = await db.from('jobs').select('title').eq('status', 'active').ilike('title', `%${escaped}%`).limit(400)
+  const extra = rankTitles((data ?? []).map((r) => r.title), q, limit)
+  const seen = new Set(fromCorpus.map((t) => t.toLowerCase()))
+  return [...fromCorpus, ...extra.filter((t) => !seen.has(t.toLowerCase()))].slice(0, limit)
 }
