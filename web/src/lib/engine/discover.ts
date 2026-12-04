@@ -141,12 +141,12 @@ export async function evaluateCandidate(
     const known = valid.filter((j) => parseLocation(j.location, { countryCodes: j.countryCodes, workplace: j.workplace }).inRegion !== null).length
     const mostlyUnlocated = valid.length > 0 && known / valid.length < 0.5
     let sampledRegion: MarketRegion | null = null
-    const home = companyMarketRegion(company)
-    const early = evaluationPlacement(q, home)
+    const companyRegion = companyMarketRegion(company)
+    const early = evaluationPlacement(q, companyRegion)
     if (mostlyUnlocated && !early.placed) {
       sampledRegion = report.detection.region ?? (await sampleJobRegion(valid.map((j) => j.url), { useLlm: options.allowAgent }).catch(() => null))?.region ?? null
     }
-    const place = evaluationPlacement(q, home, sampledRegion)
+    const place = evaluationPlacement(q, companyRegion, sampledRegion)
     region = place.region ?? company.region
     isTech = q.techShare >= TECH_LABEL_SHARE
     await saveDetection(db, companyId, report.detection, report.discoveredPages)

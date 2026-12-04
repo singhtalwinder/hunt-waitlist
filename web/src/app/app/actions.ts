@@ -16,9 +16,6 @@ import { track } from '@/lib/analytics/track'
 import { createServiceClient } from '@/lib/supabase/service'
 import { dispatchMatch, runInline } from '@/lib/trigger/dispatch'
 
-// Inline matching (and resume parse) run in this process after the response; they need the same budget as the matches page.
-export const maxDuration = 120
-
 export type ActionResult = { ok: boolean; message: string }
 
 /**
