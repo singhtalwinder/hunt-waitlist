@@ -13,9 +13,11 @@
  *   npm run ops -- regions             re-derive countries/regions/in_region for every job marked out of region (run after widening the markets)
  *   npm run ops -- countries           fill in every company's country (from its roles, else its domain) for the markets page
  *   npm run ops -- facts [limit]       read postings nobody has read yet (languages, time zone, visa stance); 600 per batch, repeats until `limit` (default 3000)
+ *   npm run ops -- titles [limit]      label job titles the word rules cannot place (title_profiles); 1000 per batch (the API row cap), repeats until `limit` (default 5000)
  */
 import { closeBrowser } from '../src/lib/engine/browser'
-import { roleFamilyFromTitle } from '../src/lib/engine/classify'
+import { profileFromTitle, storedFamily } from '../src/lib/engine/title-profile'
+import { labelPendingTitles } from '../src/lib/engine/titles/label'
 import { mapLimit } from '../src/lib/engine/http'
 import { classifyIndustry } from '../src/lib/engine/industry'
 import { scrapeCompany } from '../src/lib/engine/scrape'
@@ -143,7 +145,7 @@ if (command === 'enrich') {
   let changed = 0
   for (const part of chunk(jobs, 500)) {
     const updates = part.flatMap((j) => {
-      const family = roleFamilyFromTitle(j.title)
+      const family = storedFamily(profileFromTitle(j.title))
       return family !== j.role_family ? [{ id: j.id, role_family: family }] : []
     })
     await mapLimit(updates, 10, async (u) => {
@@ -215,7 +217,16 @@ if (command === 'enrich') {
     console.log(`picked ${stats.picked} · saved ${stats.saved} · failed ${stats.failed} · tokens in ${stats.tokens.input} out ${stats.tokens.output}`)
     if (stats.picked < 600 || stats.saved === 0) break
   }
+} else if (command === 'titles') {
+  const cap = Number(arg) || 5000
+  let done = 0
+  while (done < cap) {
+    const stats = await labelPendingTitles(db, { limit: Math.min(1000, cap - done), concurrency: 6 })
+    done += stats.picked
+    console.log(`picked ${stats.picked} · by rules ${stats.byRules} · labelled ${stats.labelled} · failed ${stats.failed} · tokens in ${stats.tokens.input} out ${stats.tokens.output}${stats.lastError ? ` · ${stats.lastError}` : ''}`)
+    if (stats.picked < 1000 || stats.labelled + stats.byRules === 0) break
+  }
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit]')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit] | titles [limit]')
   process.exit(1)
 }

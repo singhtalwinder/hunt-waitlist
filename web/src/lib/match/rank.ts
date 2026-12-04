@@ -68,7 +68,9 @@ const JUDGE = [
   '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
   'Judge fit against where the candidate wants to go as well as where they have been. Their history shows what they can do;',
   '"Aiming for", "Wants" and "Wants to spend their time on" show what they want next. A role that uses their strengths and moves them towards that goal beats a lateral move.',
-  'If they want something meaningfully different or more scope, do not mark a job down for lacking direct experience in it when their skills clearly transfer; say what the gap is under stretches.',
+  'If they want more scope, that means more responsibility in the kind of work they already do or the titles they are aiming for, not a different occupation. A hands-on engineering CTO is skip for an operations director even if leadership could transfer. Management titles (GM, country/city manager, MD) are the same kind of work as operations leadership; a functional C-level (CTO, CPO, CMO, CFO) is a different skillset.',
+  'A posting that requires a specialist craft (software, data, security, clinical, legal) is skip unless their history or skills show that craft. Years of experience the posting asks for above what they have is skip.',
+  'If they are aiming for specific titles, skip a job that is a different occupation from those titles and from their history. Stretch is for a real gap inside the same kind of work, not a career they have not started.',
   'If they are changing careers, weigh transferable skills and the direction they are heading above the title on their last job. Say plainly under stretches what they would have to learn.',
   'Organisation types they like are a preference, not a rule. Use what you know about the named company and what the description says (size, funding, research, public sector). A mismatch lowers the score a little and belongs under stretches; if you cannot tell, treat it as unknown.',
   'Visa: where they live is separate from where they want to work, and jobs outside the countries they want are already filtered out. If they need sponsorship, only mark a job down when the description clearly says it does not sponsor or requires existing work authorisation.',
@@ -105,6 +107,7 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
     prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',
     prefs.notes ? `Their notes: ${prefs.notes}` : '',
+    profile.education.length ? `Education: ${profile.education.map((e) => [e.degree, e.school].filter(Boolean).join(', ')).join('; ')}` : '',
   ]
     .filter(Boolean)
     .join('\n')

@@ -7,12 +7,12 @@ export type Seniority = (typeof SENIORITIES)[number]
 
 const SENIORITY_RULES: [RegExp, Seniority][] = [
   [/\b(intern(ship)?|werkstudent|working student|co-?op|placement|apprentice(ship)?|summer analyst)\b/i, 'intern'],
-  [/\b(chief|cto|ceo|cfo|coo|cpo|ciso|cmo|founder|vp|vice president|svp|evp|general manager)\b/i, 'executive'],
+  [/\b(chief|cto|ceo|cfo|coo|cpo|ciso|cmo|founder|vp|vice president|svp|evp|general manager|managing director)\b/i, 'executive'],
   [/\b(director|head of)\b/i, 'director'],
   [/\bprincipal|distinguished|fellow\b/i, 'principal'],
   [/\bstaff\b/i, 'staff'],
   // People managers only: "Product Manager" and "Account Manager" are individual contributor roles in tech.
-  [/\b(engineering|software|development|data science|design|people|team) manager\b|^manager,|\bmanager of\b|\bteam lead\b|\bmanaging director\b/i, 'manager'],
+  [/\b(engineering|software|development|data science|design|people|team) manager\b|^manager,|\bmanager of\b|\bteam lead\b/i, 'manager'],
   [/\b(senior|sr\.?|snr|lead|expert|iii|iv)\b/i, 'senior'],
   [/\b(junior|jr\.?|graduate|grad|entry[- ]level|new grad|early career|associate|trainee|i)\b(?!\.)/i, 'junior'],
 ]
@@ -21,10 +21,18 @@ const SENIORITY_RULES: [RegExp, Seniority][] = [
  * Null when the title carries no level signal. Many companies (Stripe, for one) never put levels in
  * titles, and guessing "mid" would hide those jobs from senior candidates.
  */
+/** "Manager" in a title that is an IC job (Product Manager, Account Manager), not people leadership. */
+export const IC_MANAGER =
+  /\b(product|account|accounts|program|project|community|campaign|customer success|success|property|office|brand|product marketing|relationship|portfolio|partner|partnership|content|social media|category) managers?\b/i
+
 export function seniorityFromTitle(title: string): Seniority | null {
   for (const [re, level] of SENIORITY_RULES) if (re.test(title)) return level
   if (/\b(mid[- ]?(level|senior)?|intermediate|ii|level 2|l[34])\b/i.test(title)) return 'mid'
-  return multilingualSeniority(title)
+  const multi = multilingualSeniority(title)
+  if (multi) return multi
+  if (/\b(supervisor|superintendent)\b/i.test(title)) return 'manager'
+  if (/\bmanagers?\b/i.test(title) && !IC_MANAGER.test(title)) return 'manager'
+  return null
 }
 
 /**
@@ -65,7 +73,7 @@ export type RoleFamily = (typeof ROLE_FAMILIES)[number]
  * pattern avoids words that also appear in software titles ("driver", "server", "retail", "host").
  */
 const FAMILY_RULES: [RegExp, RoleFamily][] = [
-  [/\b(security|appsec|infosec|penetration|soc analyst|threat|detection and response|offensive)\b/i, 'security'],
+  [/\b(security|appsec|infosec|penetration|soc analyst|threat|detection and response|offensive|ciso|chief information security)\b/i, 'security'],
   [/\b(machine learning|ml|ai|artificial intelligence|deep learning|llm|nlp|computer vision|research scientist|applied scientist|ml ops|mlops)\b/i, 'ml_ai'],
   [/\b(data (engineer|scientist|analyst|architect|platform)|analytics|business intelligence|bi (developer|analyst)|statistician|quantitative|data science|database administrator|dba)\b/i, 'data'],
   [/\b(devops|sre|site reliability|infrastructure|platform engineer|cloud engineer|systems engineer|network engineer|kubernetes|reliability|sysadmin|systems? administrator|it (support|technician|administrator|specialist|analyst)|help ?desk|service desk|desktop support)\b/i, 'infrastructure'],
@@ -85,6 +93,15 @@ const FAMILY_RULES: [RegExp, RoleFamily][] = [
   [/\b(technician|mechanic|electrician|plumber|welder|machinist|assembler|assembly|fitter|millwright|carpenter|painter|mason|bricklayer|roofer|cnc|machine operator|production (worker|associate|lead|supervisor|operator)|maintenance|installer|lineman|boilermaker|pipefitter|tradesperson|foreman|superintendent|estimator|plant (operator|manager)|groundskeeper|janitor|custodian|cleaner|handyman|laborer|labourer|inspector|diesel|sheet metal|tool and die|press operator|glazier|surveyor|upholster\w*|tailor|butcher)\b/i, 'skilled_trades'],
   [/\b(cashier|barista|bartender|waiter|waitress|food server|restaurant server|hostess|restaurant host|busser|dishwasher|line cook|cook|chef|sous chef|kitchen|restaurant|store (manager|associate|clerk|team|leader|supervisor|operations)|retail (associate|sales|assistant|advisor|consultant|manager|supervisor|banker|specialist|team)|sales associate|sales assistant|shop assistant|stock (associate|clerk|room)|merchandis\w*|shift (lead|supervisor|manager)|team member|crew member|front desk|guest (service|experience|relations)|concierge|hotel|housekeep\w*|room attendant|bellhop|valet|lifeguard|fitness (instructor|trainer)|personal trainer|stylist|esthetician|cosmetolog\w*|barber|baker|pastry|food (service|runner|prep)|catering|flight attendant|gate agent|ticket agent|cabin crew|tour guide|casino dealer|checkout|grocery|deli)\b/i, 'retail_hospitality'],
   [/\b(journalist|reporter|editor|editorial|producer|videographer|photographer|film|cinematograph\w*|screenwriter|writer|broadcast\w*|presenter|podcast|audio engineer|sound (engineer|designer)|animator|illustrator|motion (designer|graphics)|art director|creative director|publisher|curator|translator|interpreter|vfx|game (designer|artist|writer)|narrative designer)\b/i, 'media'],
+  // C-level and VP titles never contain "engineer", so they used to land in "other" and skip the family filter.
+  [/\b(cto|chief technology officer|chief technical officer|vp of engineering|vice president of engineering|head of engineering)\b/i, 'engineering'],
+  [/\b(cpo|chief product officer)\b/i, 'product'],
+  [/\b(cio|chief information officer)\b/i, 'infrastructure'],
+  [/\b(cmo|chief marketing officer)\b/i, 'marketing'],
+  [/\b(cfo|chief financial officer)\b/i, 'finance'],
+  [/\b(community manager|campaign manager|brand manager)\b/i, 'marketing'],
+  [/\b(commercial|revenue) (director|manager|head|lead|vp|vice president)|head of (commercial|revenue)\b/i, 'sales'],
+  [/\b(p\s*&\s*l|profit and loss|general management|business unit)\b/i, 'operations'],
   [/\b(software|engineer|engineering manager|developer|programmer|frontend|front-end|backend|back-end|full[- ]?stack|mobile|ios|android|qa|test automation|sdet|firmware|embedded)\b/i, 'engineering'],
   [/\b(product designer|ux|ui|user experience|user interface|visual designer|interaction designer|design(er)?|researcher, ux|brand designer)\b/i, 'design'],
   [/\b(account executive|sales|business development|bdr|sdr|account manager|partnerships|realtor|real estate agent|leasing (agent|consultant)|insurance agent)\b/i, 'sales'],
@@ -100,6 +117,21 @@ export function roleFamilyFromTitle(title: string): RoleFamily {
   if (early) return early
   for (const [re, family] of FAMILY_RULES) if (re.test(title)) return family
   return multilingualFamily(title) ?? 'other'
+}
+
+/** Distinct families from job or target titles, skipping "other". History we cannot place does not count. */
+export function familiesFromTitles(titles: readonly string[], max = 3): RoleFamily[] {
+  const seen = new Set<RoleFamily>()
+  const out: RoleFamily[] = []
+  for (const title of titles) {
+    if (!title.trim()) continue
+    const family = roleFamilyFromTitle(title)
+    if (family === 'other' || seen.has(family)) continue
+    seen.add(family)
+    out.push(family)
+    if (out.length >= max) break
+  }
+  return out
 }
 
 /** Canonical skill name → pattern. Patterns use explicit boundaries because of names like C++ and .NET. */

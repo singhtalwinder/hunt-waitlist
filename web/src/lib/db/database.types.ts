@@ -962,6 +962,36 @@ export type Database = {
         }
         Relationships: []
       }
+      title_profiles: {
+        Row: {
+          confidence: string
+          family: string
+          labelled_at: string
+          model: string
+          seniority: string | null
+          shape: string
+          title_key: string
+        }
+        Insert: {
+          confidence: string
+          family: string
+          labelled_at?: string
+          model: string
+          seniority?: string | null
+          shape: string
+          title_key: string
+        }
+        Update: {
+          confidence?: string
+          family?: string
+          labelled_at?: string
+          model?: string
+          seniority?: string | null
+          shape?: string
+          title_key?: string
+        }
+        Relationships: []
+      }
       waitlist: {
         Row: {
           created_at: string
@@ -1051,6 +1081,10 @@ export type Database = {
           title: string
         }[]
       }
+      titles_needing_profile: {
+        Args: { p_limit?: number }
+        Returns: { title: string }[]
+      }
       market_health: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1120,10 +1154,13 @@ export type Database = {
         Args: {
           p_candidate_id: string
           p_countries?: string[]
+          p_employment_types?: string[]
           p_exclude_company_ids?: string[]
           p_languages?: string[]
           p_limit?: number
+          p_max_years?: number
           p_regions?: string[]
+          p_role_families?: string[]
           p_scope_regions?: string[]
           p_seniorities?: string[]
           p_since?: string

@@ -3,6 +3,7 @@
  * requires, the time zone a remote role is tied to, and whether it sponsors visas. They apply the same way in every
  * country, and a posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
  */
+import type { TitleProfile } from '@/lib/engine/title-profile'
 import { canonicalLanguage, canonicalLanguages } from '@/lib/languages'
 import { timezoneFor } from '@/lib/time/local'
 
@@ -15,6 +16,14 @@ export interface JobSignals {
   role_family?: string | null
   seniority?: string | null
   confidence?: string | null
+  /** Minimum years the posting asks for. Missing until the job has been read. */
+  years_min?: number | null
+  /** Must-have skills from the posting. Empty until the job has been read. */
+  required_skills?: string[] | null
+  clearance?: string | null
+  travel?: string | null
+  on_call?: boolean | null
+  manages_people?: boolean | null
 }
 
 export interface CandidateSignals {
@@ -24,6 +33,14 @@ export interface CandidateSignals {
   needsSponsorship: boolean
   /** UTC offset range, in hours, of where they live. null when unknown. */
   utcRange: [number, number] | null
+  /** Total years of professional experience. null when they never said. */
+  yearsExperience: number | null
+  /** Canonical skill names from the resume. Used to gate specialist craft a posting requires. */
+  skills?: string[]
+  /** Role families matching is considering for this person. */
+  families?: string[]
+  /** How each title they aim for reads (rules, or the model's label). Missing means "read them from the words". */
+  targetProfiles?: TitleProfile[]
 }
 
 // ---- time zones ------------------------------------------------------------------------------------------------
@@ -155,7 +172,15 @@ export const MAX_ZONE_GAP_HOURS = 4
 // ---- the checks -------------------------------------------------------------------------------------------------
 
 export function candidateSignals(
-  input: { languages: readonly string[]; homeCountry: string | null; sponsorship: string | null },
+  input: {
+    languages: readonly string[]
+    homeCountry: string | null
+    sponsorship: string | null
+    yearsExperience?: number | null
+    skills?: readonly string[] | null
+    families?: readonly string[] | null
+    targetProfiles?: readonly TitleProfile[] | null
+  },
   now = new Date(),
 ): CandidateSignals {
   const home = input.homeCountry && input.homeCountry.toUpperCase() !== 'OTHER' ? input.homeCountry.toUpperCase() : null
@@ -164,6 +189,10 @@ export function candidateSignals(
     homeCountry: home,
     needsSponsorship: input.sponsorship === 'yes',
     utcRange: candidateUtcRange(home, now),
+    yearsExperience: input.yearsExperience ?? null,
+    skills: input.skills ? [...input.skills] : undefined,
+    families: input.families ? [...input.families] : undefined,
+    targetProfiles: input.targetProfiles ? [...input.targetProfiles] : undefined,
   }
 }
 

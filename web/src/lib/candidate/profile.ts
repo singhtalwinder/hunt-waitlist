@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
+import { familiesFromTitles, ROLE_FAMILIES, SENIORITIES, type RoleFamily } from '@/lib/engine/classify'
+import { familyFromProfile, profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
 import { currencyForCountry, isCurrency } from '@/lib/currency'
 import { regionForCountry } from '@/lib/engine/location'
 
@@ -276,10 +277,14 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
 const MANAGEMENT_LEVELS: readonly string[] = ['manager', 'director', 'executive']
 export const isManagementLevel = (level: string | null) => !!level && MANAGEMENT_LEVELS.includes(level)
 
-/** Hands-on drops the management rungs; leading a team adds the first one. Open leaves the levels as they are. */
+/** Hands-on drops the management rungs; leading a team adds manager and director. Open leaves the levels as they are. */
 export function applyTrack(levels: Preferences['seniorities'], track: Preferences['track']): Preferences['seniorities'] {
   if (track === 'ic') return levels.filter((l) => !isManagementLevel(l))
-  if (track === 'management' && levels.length && !levels.includes('manager')) return [...levels, 'manager']
+  if (track === 'management' && levels.length) {
+    const out = [...levels]
+    for (const level of ['manager', 'director'] as const) if (!out.includes(level)) out.push(level)
+    return out
+  }
   return levels
 }
 
@@ -445,9 +450,71 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   return parsed.success ? parsed.data : base
 }
 
+/**
+ * Families matching actually filters on: saved prefs, then titles they are aiming for, then history when
+ * nothing was saved (skip-resume). A career switch uses the target titles, not the old field.
+ */
+function familiesFromRoleTitles(titles: readonly string[], labelled?: ReadonlyMap<string, TitleProfile>): RoleFamily[] {
+  const out = [...familiesFromTitles(titles)]
+  for (const title of titles) {
+    const mapped = familyFromProfile(labelled?.get(titleKey(title)) ?? profileFromTitle(title))
+    if (mapped && mapped !== 'other' && !out.includes(mapped)) out.push(mapped)
+  }
+  return out
+}
+
+/**
+ * Levels matching actually filters on: saved prefs, plus the seniority of titles they are aiming for,
+ * plus director when they asked to lead people. Empty still means "any".
+ */
+export function wantedSeniorities(prefs: Preferences): Preferences['seniorities'] {
+  const levels = new Set<Preferences['seniorities'][number]>(prefs.seniorities)
+  for (const title of prefs.targetRoles) {
+    const s = profileFromTitle(title).seniority
+    if (s) levels.add(s)
+  }
+  if (prefs.track === 'management' && (levels.size || prefs.targetRoles.length)) {
+    levels.add('manager')
+    levels.add('director')
+  }
+  if (prefs.direction === 'more-scope') {
+    const ladder = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal'] as const
+    const mgmt = ['manager', 'director', 'executive'] as const
+    for (const s of [...levels]) {
+      const i = ladder.indexOf(s as (typeof ladder)[number])
+      if (i >= 0 && i < ladder.length - 1) levels.add(ladder[i + 1])
+      const j = mgmt.indexOf(s as (typeof mgmt)[number])
+      if (j >= 0 && j < mgmt.length - 1) levels.add(mgmt[j + 1])
+    }
+  }
+  return [...levels]
+}
+
+/** The titles that say what kind of work a candidate does or wants: what they aim for, and their latest roles. */
+export function candidateTitles(profile: ResumeProfile, prefs: Pick<Preferences, 'targetRoles'>): string[] {
+  const titles = [...prefs.targetRoles, ...profile.experience.slice(0, 3).map((e) => e.title)]
+  return [...new Set(titles.map((t) => t.trim()).filter(Boolean))]
+}
+
+/** `labelled` is the model's reading of titles the rules could not place (`resolveTitleProfiles`). */
+export function wantedRoleFamilies(profile: ResumeProfile, prefs: Preferences, labelled?: ReadonlyMap<string, TitleProfile>): RoleFamily[] {
+  const fromTargets = familiesFromRoleTitles(prefs.targetRoles, labelled)
+  if (prefs.careerChange === 'switch' && fromTargets.length) return fromTargets
+  const listed = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
+  const fromHistory = listed.length ? [] : familiesFromRoleTitles(profile.experience.map((e) => e.title), labelled)
+  const seen = new Set<RoleFamily>()
+  const out: RoleFamily[] = []
+  for (const family of [...listed, ...fromTargets, ...fromHistory]) {
+    if (family === 'other' || seen.has(family)) continue
+    seen.add(family)
+    out.push(family)
+  }
+  return out
+}
+
 /** The text a candidate is embedded from; mirrors the job embedding text so cosine distance is meaningful. */
 export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preferences): string {
-  const families = (prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies).map((f) => ROLE_FAMILY_LABELS[f])
+  const families = wantedRoleFamilies(profile, prefs).map((f) => ROLE_FAMILY_LABELS[f])
   const recent = profile.experience.slice(0, 3).map((e) => `${e.title} at ${e.company}${e.highlights.length ? `: ${e.highlights.join('; ')}` : ''}`)
   return [
     profile.headline,
@@ -457,6 +524,9 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
     profile.languages.length ? `Languages: ${profile.languages.join(', ')}` : '',
     ...recent,
     prefs.targetRoles.length ? `Aiming for: ${prefs.targetRoles.join(', ')}` : '',
+    prefs.direction ? `Direction: ${DIRECTIONS.find((d) => d.id === prefs.direction)?.label}` : '',
+    prefs.track ? `Track: ${TRACKS.find((t) => t.id === prefs.track)?.label}` : '',
+    prefs.strengths.length ? `Spends time on: ${prefs.strengths.map((s) => STRENGTHS.find((o) => o.id === s)?.label ?? s).join(', ')}` : '',
     prefs.careerChange === 'switch' ? 'Changing career into a new field' : '',
     prefs.companyTypes.length ? `Organisations: ${prefs.companyTypes.map((t) => COMPANY_TYPES.find((o) => o.id === t)?.label ?? t).join(', ')}` : '',
     prefs.notes ? `Wants: ${prefs.notes}` : '',

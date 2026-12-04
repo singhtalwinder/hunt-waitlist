@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractSalary, extractSkills, roleFamilyFromTitle, seniorityFromTitle } from './classify'
+import { extractSalary, extractSkills, familiesFromTitles, roleFamilyFromTitle, seniorityFromTitle } from './classify'
 
 describe('seniorityFromTitle', () => {
   it.each([
@@ -21,6 +21,8 @@ describe('seniorityFromTitle', () => {
     ['Product Manager, Payments', null],
     ['Senior Product Manager', 'senior'],
     ['Account Manager', null],
+    ['Country Manager', 'manager'],
+    ['Site Manager', 'manager'],
     ['Manager, Account Executives', 'manager'],
   ])('%s → %s', (title, expected) => {
     expect(seniorityFromTitle(title)).toBe(expected)
@@ -59,8 +61,23 @@ describe('roleFamilyFromTitle', () => {
     ['Clinical Research Associate', 'science'],
     ['Social Worker', 'social_services'],
     ['News Reporter', 'media'],
+    ['Site CTO', 'engineering'],
+    ['Chief Technology Officer', 'engineering'],
+    ['Field CTO', 'engineering'],
+    ['CISO', 'security'],
+    ['Chief Product Officer', 'product'],
+    ['Chief Financial Officer', 'finance'],
+    ['Community Manager', 'marketing'],
+    ['Commercial Director', 'sales'],
+    ['Head of Commercial', 'sales'],
   ])('%s → %s', (title, expected) => {
     expect(roleFamilyFromTitle(title)).toBe(expected)
+  })
+})
+
+describe('familiesFromTitles', () => {
+  it('collects distinct families from titles and skips ones it cannot place', () => {
+    expect(familiesFromTitles(['Director of Operations', 'Managing Director', 'Site CTO'])).toEqual(['operations', 'engineering'])
   })
 })
 

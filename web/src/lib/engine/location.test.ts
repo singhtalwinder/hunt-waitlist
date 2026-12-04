@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { companyMarketRegion, parseLocation, regionBoost } from './location'
+import { companyCountry, companyMarketRegion, isPlaceholderLocation, parseLocation, regionBoost } from './location'
 
 describe('parseLocation', () => {
   const cases: [string, Partial<ReturnType<typeof parseLocation>>][] = [
@@ -116,5 +116,18 @@ describe('companyMarketRegion', () => {
     expect(companyMarketRegion({ region: 'unknown', hq_country: 'DE' })).toBe('eu')
     expect(companyMarketRegion({ region: 'unknown', country: 'IN' })).toBe('other')
     expect(companyMarketRegion({ region: 'unknown' })).toBeNull()
+  })
+
+  it('reads the HQ country first', () => {
+    expect(companyCountry({ hq_country: 'IL', country: 'US' })).toBe('IL')
+    expect(companyCountry({ hq_country: null, country: 'IL' })).toBe('IL')
+    expect(companyCountry({})).toBeNull()
+  })
+
+  it('treats HQ and blank locations as placeholders', () => {
+    expect(isPlaceholderLocation('HQ')).toBe(true)
+    expect(isPlaceholderLocation('Headquarters')).toBe(true)
+    expect(isPlaceholderLocation('')).toBe(true)
+    expect(isPlaceholderLocation('Hong Kong')).toBe(false)
   })
 })

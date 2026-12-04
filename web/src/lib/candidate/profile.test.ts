@@ -8,7 +8,39 @@ import {
   onboardingNeedsSalary,
   readProfile,
   resumeSupplies,
+  wantedRoleFamilies,
+  wantedSeniorities,
 } from './profile'
+
+describe('wantedRoleFamilies', () => {
+  it('uses saved families, then target titles, then history when nothing was saved', () => {
+    const ops = { ...emptyProfile(), roleFamilies: ['operations' as const], experience: [{ title: 'Managing Director', company: 'Acme', start: null, end: null, highlights: [] }] }
+    expect(wantedRoleFamilies(ops, { ...defaultPreferences(ops), roleFamilies: ['operations'], targetRoles: ['Site CTO'] })).toEqual(['operations', 'engineering'])
+    expect(wantedRoleFamilies(ops, { ...defaultPreferences(ops), roleFamilies: [], targetRoles: [], careerChange: 'switch' })).toEqual(['operations'])
+    const typed = { ...emptyProfile(), experience: [{ title: 'Director of Operations', company: 'Acme', start: null, end: null, highlights: [] }] }
+    expect(wantedRoleFamilies(typed, { ...defaultPreferences(), targetRoles: ['Managing Director'] })).toEqual(['operations'])
+  })
+})
+
+describe('wantedSeniorities', () => {
+  it('adds director when they want to lead, and the level of titles they typed', () => {
+    const base = defaultPreferences()
+    expect(wantedSeniorities({ ...base, seniorities: ['mid', 'senior', 'staff'], track: 'management' })).toEqual(
+      expect.arrayContaining(['mid', 'senior', 'staff', 'manager', 'director']),
+    )
+    expect(wantedSeniorities({ ...base, seniorities: ['senior'], targetRoles: ['Director of Operations', 'Managing Director'] })).toEqual(
+      expect.arrayContaining(['senior', 'director', 'executive']),
+    )
+    expect(wantedSeniorities({ ...base, seniorities: ['manager'], direction: 'more-scope' })).toEqual(expect.arrayContaining(['manager', 'director']))
+  })
+})
+
+describe('wantedRoleFamilies', () => {
+  it('on a career switch, prefers the titles they are heading for', () => {
+    const ops = { ...emptyProfile(), roleFamilies: ['operations' as const] }
+    expect(wantedRoleFamilies(ops, { ...defaultPreferences(ops), roleFamilies: ['operations'], targetRoles: ['Backend Engineer'], careerChange: 'switch' })).toEqual(['engineering'])
+  })
+})
 
 describe('hasProfileContent', () => {
   it('treats the blank profile every new account starts with as empty', () => {

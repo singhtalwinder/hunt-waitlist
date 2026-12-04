@@ -1,7 +1,7 @@
 import { PageExit } from '@/components/motion/page-transition'
 
-/** Fallback for anything directly under /app (onboarding, the /app redirect) so clicks never sit on a blank screen. */
-export default function AppLoading() {
+/** Fallback for onboarding only. A loading file next to the /app layout would also cover matches and flash before the matches skeleton. */
+export default function OnboardingLoading() {
   return (
     <PageExit>
       <div className="mx-auto max-w-2xl animate-pulse space-y-6 px-4 py-7 sm:px-5" aria-busy="true">

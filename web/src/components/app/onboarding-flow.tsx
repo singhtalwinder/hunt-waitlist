@@ -2,9 +2,11 @@
 
 import { ArrowLeft, ArrowRight, Check, Loader2, Minus, Plus } from 'lucide-react'
 import { isRedirectError } from 'next/dist/client/components/redirect-error'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import posthog from 'posthog-js'
 import { completeOnboarding, retryParse, type SaveProfileInput } from '@/app/app/actions'
+import { setAppNavForced } from '@/app/app/nav'
 import { capture } from '@/components/app/track-once'
 import { Input } from '@/components/ui/input'
 import {
@@ -28,6 +30,7 @@ import {
   STRENGTHS,
   STRICTNESS,
   TRACKS,
+  wantedRoleFamilies,
   WORKPLACE_LABELS,
   WORKPLACE_PREFS,
   type Preferences,
@@ -52,6 +55,7 @@ import { LanguagePicker } from './language-picker'
 import { SalaryField } from './salary-field'
 import { prefetchTitles, TitlePicker } from './title-picker'
 import { EducationEditor, ExperienceEditor } from './history-editor'
+import { MatchesSkeleton } from './matches-skeleton'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
@@ -423,8 +427,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const reviewPreferences: Preferences = {
     ...initial.preferences,
     ...resolved,
-    // Kind of work is inferred from history, not asked.
-    roleFamilies: initial.preferences.roleFamilies.length ? initial.preferences.roleFamilies : fallback.roleFamilies,
+    // Kind of work is inferred from history and the titles they are aiming for, not asked.
+    roleFamilies: wantedRoleFamilies(reviewProfile, {
+      ...initial.preferences,
+      ...resolved,
+      targetRoles: answers.targetRoles.length ? answers.targetRoles : initial.preferences.targetRoles,
+    }),
     seniorities: applyCareerChange(applyTrack(initial.preferences.seniorities.length ? initial.preferences.seniorities : fallback.seniorities, answers.track), answers.careerChange),
     // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
     targetRoles: answers.targetRoles.length ? answers.targetRoles : initial.preferences.targetRoles,
@@ -605,17 +613,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
-  if (finishing) {
-    return (
-      <div className={`${enter} py-10 text-center`}>
-        <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
-        <h1 className="font-hunt text-2xl font-bold text-black">Finding your matches…</h1>
-        <p className="mt-3 text-gray-600">
-          {hasResume ? 'We have what we need from your resume and your answers.' : 'We have what we need from your background and your answers.'}
-        </p>
-      </div>
-    )
-  }
+  if (finishing) return <FindingMatchesOverlay />
 
   if (questionsDone) {
     if (parse.status === 'pending') {
@@ -860,6 +858,42 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         {collectingHistory && <ResumeInstead onUploaded={takeResume} onUploadError={resumeFailed} />}
       </div>
     </>
+  )
+}
+
+/** Header height, so the skeleton sits in the same place it will on the matches page. */
+function useHeaderHeight() {
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    const header = document.querySelector('header')
+    if (!header) return
+    const update = () => setTop(header.getBoundingClientRect().height)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
+  return top
+}
+
+/**
+ * Shown the moment onboarding can be saved, in the matches layout (nav, list column, job pane).
+ * The save then redirects onto the same skeleton, so there is no plain "finding matches" screen in between.
+ */
+function FindingMatchesOverlay() {
+  const top = useHeaderHeight()
+  useLayoutEffect(() => {
+    setAppNavForced(true)
+    return () => setAppNavForced(false)
+  }, [])
+  if (typeof document === 'undefined') return null
+  return createPortal(
+    <div className="fixed inset-x-0 bottom-0 z-10 overflow-y-auto bg-[#faf9f7]" style={{ top }}>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8">
+        <MatchesSkeleton />
+      </div>
+    </div>,
+    document.body,
   )
 }
 

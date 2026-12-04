@@ -8,6 +8,21 @@ export function isMarketRegion(value: string | null | undefined): value is Marke
   return value === 'us' || value === 'uk' || value === 'eu' || value === 'other'
 }
 
+/** ISO country the company is in: HQ first, then the stored country. */
+export function companyCountry(company: { hq_country?: string | null; country?: string | null }): string | null {
+  for (const raw of [company.hq_country, company.country]) {
+    const code = (raw ?? '').trim().toUpperCase()
+    if (code && regionForCountry(code)) return code
+  }
+  return null
+}
+
+/** Listing locations that name no place ("HQ", "Office", blank). Enrichment fills these from the company. */
+export function isPlaceholderLocation(raw: string | null | undefined): boolean {
+  const text = (raw ?? '').trim()
+  return !text || /^(hq|headquarters|head office|office|n\/?a|tbd|none|unknown|-)$/i.test(text)
+}
+
 /** The company's home market: stored region first, then HQ / country if we only have those. */
 export function companyMarketRegion(company: {
   region?: string | null

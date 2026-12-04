@@ -1,7 +1,7 @@
 import { PageExit } from '@/components/motion/page-transition'
 
-/** Shown the instant a link is clicked, for profile and settings (matches has its own). */
-export default function MainLoading() {
+/** Shown the instant Profile is opened. Lives on this route so it does not cover the matches skeleton. */
+export default function ProfileLoading() {
   return (
     <PageExit>
       <div className="mx-auto max-w-2xl animate-pulse space-y-6" aria-busy="true">

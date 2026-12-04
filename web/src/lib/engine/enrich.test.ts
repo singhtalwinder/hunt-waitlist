@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickJobsToDescribe, shouldEnrichJob } from './enrich'
+import { deriveFields, pickJobsToDescribe, shouldEnrichJob } from './enrich'
 import { DETAIL_DESCRIPTION_METHODS, listingOmitsDescription } from './extract'
 import { SOURCE_METHODS } from './types'
 
@@ -21,6 +21,37 @@ describe('pickJobsToDescribe', () => {
     expect(pickJobsToDescribe(unenriched, backfill, 4).map((j) => j.id)).toEqual(['n1', 'n2', 'b1', 'b2'])
     expect(pickJobsToDescribe(unenriched, [], 4).map((j) => j.id)).toEqual(['n1', 'n2', 'n3'])
     expect(pickJobsToDescribe([], backfill, 2).map((j) => j.id)).toEqual(['n1', 'b1'])
+  })
+})
+
+describe('deriveFields', () => {
+  const job = {
+    id: '1',
+    company_id: 'c',
+    url: 'https://jobs.example.com/1',
+    external_id: null,
+    title: 'Site CTO',
+    description: '7-8+ years of hands-on software engineering. Ship production code.',
+    location_raw: 'HQ',
+    countries: [] as string[],
+    workplace: 'unknown',
+    employment_type: 'full_time',
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+  }
+
+  it('treats a HQ listing as on-site in the company country, and reads CTO as engineering', () => {
+    expect(deriveFields(job, { region: 'other', country: 'IL' })).toMatchObject({
+      countries: ['IL'],
+      workplace: 'onsite',
+      role_family: 'engineering',
+      seniority: 'executive',
+    })
+  })
+
+  it('does not pin a remote role to HQ', () => {
+    expect(deriveFields({ ...job, workplace: 'remote' }, { region: 'other', country: 'IL' }).workplace).toBe('remote')
   })
 })
 

@@ -1,9 +1,11 @@
 import { track } from '@/lib/analytics/track'
 import { aiConfigured, fastModelId, smartModelId } from '@/lib/ai/models'
 import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
-import { candidateCurrency, readPreferences, readProfile } from '@/lib/candidate/profile'
+import { candidateCurrency, candidateTitles, readPreferences, readProfile, wantedRoleFamilies, wantedSeniorities } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { chunk, selectAll } from '@/lib/db/paginate'
+import { profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
+import { resolveTitleProfiles } from '@/lib/engine/titles/label'
 import type { Insert } from '@/lib/db/types'
 import type { ServiceClient } from '@/lib/supabase/service'
 import {
@@ -16,14 +18,14 @@ import {
   type JobScore,
   type RankJob,
 } from './rank'
-import { heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, type MatchableJob } from './score'
+import { heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
 import { candidateSignals } from './signals'
 
 const SHORTLIST = 80
 const MAX_RANKED = 30
 const JOB_COLUMNS_PLAIN =
-  'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name)'
-const JOB_COLUMNS = `${JOB_COLUMNS_PLAIN}, job_facts(languages, timezone_limit, visa_sponsorship, role_family, seniority, confidence)`
+  'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name, industry)'
+const JOB_COLUMNS = `${JOB_COLUMNS_PLAIN}, job_facts(languages, timezone_limit, visa_sponsorship, role_family, seniority, years_min, required_skills, clearance, travel, on_call, manages_people, confidence)`
 
 export interface MatchOptions {
   /** 'profile' replaces every match still in "For you" (the old ones were scored against a stale profile). Saved, applied and dismissed ones stay. */
@@ -47,7 +49,7 @@ function salaryText(j: { salary_min: number | null; salary_max: number | null; s
   return formatSalary(j.salary_min, j.salary_max, j.salary_currency, target, rates)
 }
 
-type JobRow = MatchableJob & { location_raw: string | null; description: string | null; companies: { name: string } | null }
+type JobRow = MatchableJob & { location_raw: string | null; description: string | null; companies: { name: string; industry?: string | null } | null }
 
 export async function matchCandidate(db: ServiceClient, candidateId: string, options: MatchOptions): Promise<MatchResult> {
   const { data: c, error } = await db
@@ -60,8 +62,23 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, explained: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
   if (!profile || !c.onboarding_completed_at) return result
   const prefs = readPreferences(c.preferences, profile)
+  // The titles they aim for and their latest roles, read by rules and, for the ones the rules cannot place (another
+  // language, an unusual title), by the model once. A failure just leaves those titles unread.
+  const titleReadings = await resolveTitleProfiles(db, candidateTitles(profile, prefs), { label: aiConfigured() }).catch(() => new Map<string, TitleProfile>())
+  const families = wantedRoleFamilies(profile, prefs, titleReadings)
+  const targetProfiles = prefs.targetRoles.map((t) => titleReadings.get(titleKey(t)) ?? profileFromTitle(t))
+  const seniorities = wantedSeniorities(prefs)
+  const matchPrefs = { ...prefs, roleFamilies: families, seniorities }
   const rates = await getRates()
-  const who = candidateSignals({ languages: profile.languages, homeCountry: prefs.homeCountry, sponsorship: prefs.sponsorship })
+  const who = candidateSignals({
+    languages: profile.languages,
+    homeCountry: prefs.homeCountry,
+    sponsorship: prefs.sponsorship,
+    yearsExperience: profile.yearsExperience,
+    skills: profile.skills,
+    families,
+    targetProfiles,
+  })
   const currency = candidateCurrency(prefs)
 
   // Embed here, on the worker, so the Next.js request only has to enqueue. First-run matching used to embed in
@@ -96,7 +113,11 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       p_limit: SHORTLIST,
       p_regions: prefs.regions,
       p_workplaces: prefs.workplaces,
-      p_seniorities: prefs.seniorities.length ? prefs.seniorities : undefined,
+      p_seniorities: seniorities.length ? seniorities : undefined,
+      p_role_families: families.length ? families : undefined,
+      p_employment_types: prefs.employmentTypes.length ? prefs.employmentTypes : undefined,
+      p_max_years:
+        profile.yearsExperience != null ? profile.yearsExperience + (prefs.strictness === 'strict' ? 0 : YEARS_SLACK) : undefined,
       // By country inside the shortlist, so a candidate in Singapore isn't shortlisted against every job in the rest of the world.
       p_countries: prefs.workCountries.length ? prefs.workCountries : undefined,
       p_scope_regions: prefs.workCountries.length ? scopeRegionsFor(prefs.workCountries) : undefined,
@@ -122,7 +143,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     jobs = (
       await fetchJobs((columns) => {
         let q = db.from('jobs').select(columns).eq('status', 'active').eq('in_region', true).overlaps('regions', prefs.regions)
-        if (prefs.roleFamilies.length) q = q.in('role_family', prefs.roleFamilies)
+        if (families.length) q = q.in('role_family', [...families, 'other'])
         if (since) q = q.gte('first_seen_at', since)
         return q.order('first_seen_at', { ascending: false }).limit(600)
       })
@@ -130,10 +151,13 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     result.mode = 'filter'
   }
 
+  // What the model made of the titles the rules cannot place: a cache lookup only, never a model call per job.
+  const jobReadings = await resolveTitleProfiles(db, jobs.map((j) => j.title), { label: false }).catch(() => new Map<string, TitleProfile>())
   const candidates = jobs
+    .map((j) => ({ ...j, title_profile: jobReadings.get(titleKey(j.title)) ?? null }))
     .map((j) => withFacts(j))
-    .filter((j) => passesHardFilters(j, prefs, rates, who))
-    .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, prefs, similarity.get(j.id) ?? null) }))
+    .filter((j) => passesHardFilters(j, matchPrefs, rates, who))
+    .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, matchPrefs, similarity.get(j.id) ?? null) }))
     .sort((a, b) => b.heuristic.score - a.heuristic.score)
     .slice(0, SHORTLIST)
   result.shortlisted = candidates.length
@@ -158,7 +182,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   const ranked = new Map<string, JobScore>()
   const explanations = new Map<string, JobExplanation>()
   if (input.length) {
-    const scored = await Promise.allSettled(chunk(input, RANK_CHUNK).map((part) => scoreJobs(profile, prefs, part)))
+    const scored = await Promise.allSettled(chunk(input, RANK_CHUNK).map((part) => scoreJobs(profile, matchPrefs, part)))
     for (const part of scored) {
       if (part.status === 'fulfilled') {
         for (const [id, s] of part.value) ranked.set(id, s)
@@ -171,7 +195,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     const toExplain = pickJobsToExplain(input, ranked)
     if (toExplain.length) {
       try {
-        for (const [id, e] of await explainJobs(profile, prefs, toExplain)) explanations.set(id, e)
+        for (const [id, e] of await explainJobs(profile, matchPrefs, toExplain)) explanations.set(id, e)
       } catch {
         result.llmFailures += 1
         // Order is already decided; missing blurbs are better than holding the list for a retry.
@@ -222,7 +246,8 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
 
 function unwrapFacts(job: JobRow): JobRow {
   const f = job.job_facts as unknown
-  return Array.isArray(f) ? { ...job, job_facts: f[0] ?? null } : job
+  const facts = Array.isArray(f) ? f[0] ?? null : job.job_facts
+  return { ...job, job_facts: facts, industry: job.industry ?? job.companies?.industry ?? null }
 }
 
 /** Prefers the facts join; an older database without `job_facts` still has to produce a first list. */

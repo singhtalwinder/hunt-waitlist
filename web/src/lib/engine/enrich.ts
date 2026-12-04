@@ -3,10 +3,11 @@ import { chunk } from '@/lib/db/paginate'
 import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
-import { extractSalary, extractSkills, roleFamilyFromTitle, seniorityFromTitle } from './classify'
+import { extractSalary, extractSkills } from './classify'
+import { profileFromTitle, storedFamily } from './title-profile'
 import { describeJob, DETAIL_DESCRIPTION_METHODS, listingOmitsDescription } from './extract'
 import { mapLimit } from './http'
-import { parseLocation, type MarketRegion } from './location'
+import { companyCountry, companyMarketRegion, isPlaceholderLocation, parseLocation } from './location'
 import { normalizeEmploymentType } from './normalize'
 import { recipeFromSource } from './scrape'
 import { htmlToText } from './text'
@@ -74,26 +75,36 @@ export function shouldEnrichJob(job: { description: string | null }, method: str
   return attempt === 'ok'
 }
 
+export type CompanyPlace = { region?: string | null; country?: string | null; hq_country?: string | null }
+
 /** Pure: everything we can derive from a job's own fields. */
-export function deriveFields(job: JobForEnrich, companyRegion: string | null): Update<'jobs'> {
-  const loc = parseLocation(job.location_raw, { countryCodes: job.countries, workplace: job.workplace as Workplace })
+export function deriveFields(job: JobForEnrich, company: CompanyPlace | string | null = null): Update<'jobs'> {
+  const place: CompanyPlace = typeof company === 'string' || company == null ? { region: company } : company
+  const homeCountry = job.workplace === 'remote' ? null : companyCountry(place)
+  const countryCodes = [
+    ...job.countries,
+    ...(isPlaceholderLocation(job.location_raw) && homeCountry && !job.countries.length ? [homeCountry] : []),
+  ]
+  const loc = parseLocation(job.location_raw, { countryCodes, workplace: job.workplace as Workplace })
   let regions = loc.regions
   let inRegion = loc.inRegion
   // No location at all: assume the company's home market rather than dropping the job.
   if (inRegion === null) {
-    const home = companyRegion && ['us', 'uk', 'eu', 'other'].includes(companyRegion) ? (companyRegion as MarketRegion) : null
+    const home = companyMarketRegion(place)
     regions = home ? [home] : []
     inRegion = !!home
   }
   const salary = job.salary_min || job.salary_max ? null : extractSalary(job.description)
+  const title = profileFromTitle(job.title)
   return {
     countries: loc.countries,
     regions,
     workplace: loc.workplace,
     remote_scope: loc.remoteScope,
     in_region: inRegion,
-    seniority: seniorityFromTitle(job.title),
-    role_family: roleFamilyFromTitle(job.title),
+    seniority: title.seniority,
+    // Only what the rules are sure of. An unsure title stays 'other' and is labelled by the model (`title_profiles`).
+    role_family: storedFamily(title),
     skills: extractSkills(job.title, job.description),
     employment_type: job.employment_type ?? normalizeEmploymentType(job.description?.match(/\b(full[- ]time|part[- ]time|contract|internship|temporary)\b/i)?.[0]),
     ...(salary ? { salary_min: salary.min, salary_max: salary.max, salary_currency: salary.currency } : {}),
@@ -217,8 +228,8 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
   stats.described = describe.described
 
   const companyIds = [...new Set(jobs.map((j) => j.company_id))]
-  const { data: companies } = await db.from('companies').select('id, region').in('id', companyIds)
-  const regionByCompany = new Map((companies ?? []).map((c) => [c.id, c.region]))
+  const { data: companies } = await db.from('companies').select('id, region, country, hq_country').in('id', companyIds)
+  const placeByCompany = new Map((companies ?? []).map((c) => [c.id, { region: c.region, country: c.country, hq_country: c.hq_country }]))
 
   await mapLimit(jobs, 10, async (job) => {
     const method = describe.sourceByCompany.get(job.company_id)?.method
@@ -231,7 +242,7 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
       return
     }
     try {
-      const fields = deriveFields(job, regionByCompany.get(job.company_id) ?? null)
+      const fields = deriveFields(job, placeByCompany.get(job.company_id) ?? null)
       const { error: updateError } = await db
         .from('jobs')
         .update({

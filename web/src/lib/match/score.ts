@@ -1,8 +1,9 @@
 import { convertAmount, type Rates } from '@/lib/currency'
 import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
-import type { Seniority } from '@/lib/engine/classify'
+import type { RoleFamily, Seniority } from '@/lib/engine/classify'
 import { mergeRoleFamily, mergeSeniority } from '@/lib/engine/facts/merge'
 import { regionForCountry } from '@/lib/engine/location'
+import { familyFromProfile, profileFromTitle, profilesFromTitles, skillsetFits, titlesCompatible, type TitleProfile } from '@/lib/engine/title-profile'
 import { passesSignals, type CandidateSignals, type JobSignals } from './signals'
 
 export interface MatchableJob {
@@ -21,6 +22,11 @@ export interface MatchableJob {
   salary_min: number | null
   salary_max: number | null
   salary_currency: string | null
+  /** Company industry, when we have classified the employer. */
+  industry?: string | null
+  description?: string | null
+  /** The model's reading of the title when the rules could not place it (`title_profiles`). Filled in by matching. */
+  title_profile?: TitleProfile | null
   /** What the posting's text says about languages, hours and visas (`job_facts`). Missing until the job has been read. */
   job_facts?: JobSignals | null
 }
@@ -40,18 +46,18 @@ export type Explanation = {
 const LADDER: Seniority[] = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal']
 
 /**
- * Whether a job is somewhere they want to work. On-site and hybrid jobs need to be in one of the countries. Remote
- * jobs open to the whole world always pass; ones limited to a region pass when that region holds a wanted country,
- * and ones limited to specific countries when one of them is wanted. A job that doesn't say where never counts out.
+ * Whether a job is somewhere they want to work. On-site, hybrid, and jobs that never said how they work must
+ * name one of the countries — a blank location is not worldwide. Remote jobs open to the whole world pass;
+ * ones limited to a region pass when that region holds a wanted country.
  */
 export function inWantedCountries(job: Pick<MatchableJob, 'workplace' | 'countries' | 'remote_scope'>, want: string[]): boolean {
   if (!want.length) return true
   const countries = job.countries ?? []
   const listed = countries.some((c) => want.includes(c))
-  if (job.workplace === 'onsite' || job.workplace === 'hybrid') return !countries.length || listed
-  if (!job.remote_scope || job.remote_scope === 'global') return true
   if (listed) return true
-  if (job.remote_scope === 'other') return !countries.length
+  if (job.workplace !== 'remote') return false
+  if (!job.remote_scope || job.remote_scope === 'global') return true
+  if (job.remote_scope === 'other') return false
   // "Europe" and "EMEA" listings include the UK in practice.
   return want.some((c) => {
     const region = regionForCountry(c)
@@ -87,13 +93,88 @@ export function withFacts<T extends MatchableJob>(job: T): T {
   return family === job.role_family && seniority === job.seniority ? job : { ...job, role_family: family, seniority }
 }
 
-/** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
+/** Years a posting may ask above what they have before we hide it. Strict mode allows none. */
+export const YEARS_SLACK = 2
+
+const INDUSTRY_AVOID: Partial<Record<Preferences['avoid'][number], readonly string[]>> = {
+  finance: ['financial_services', 'insurance'],
+  healthcare: ['healthcare_providers', 'pharma_biotech', 'medical_devices'],
+  defense: ['aerospace_defense'],
+}
+const CRYPTO = /\b(crypto|web3|blockchain|defi|\bnfts?\b)/i
+const GAMBLING = /\b(gambling|casino|betting|i[- ]?gaming|sportsbook)\b/i
+
+/** Dealbreakers they ticked in onboarding, applied only when the listing or employer actually says so. */
+function passesAvoid(job: MatchableJob, avoid: Preferences['avoid']): boolean {
+  if (avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
+  const facts = job.job_facts
+  if (avoid.includes('oncall') && facts?.on_call === true) return false
+  if (avoid.includes('travel') && facts?.travel === 'frequent') return false
+  if (avoid.includes('clearance') && facts?.clearance === 'required') return false
+  if (avoid.includes('finance') && (job.role_family === 'finance' || INDUSTRY_AVOID.finance?.includes(job.industry ?? ''))) return false
+  if (avoid.includes('healthcare') && (job.role_family === 'healthcare' || INDUSTRY_AVOID.healthcare?.includes(job.industry ?? ''))) return false
+  if (avoid.includes('defense') && INDUSTRY_AVOID.defense?.includes(job.industry ?? '')) return false
+  if (avoid.includes('crypto') || avoid.includes('gambling')) {
+    const text = `${job.title} ${job.description ?? ''}`
+    if (avoid.includes('crypto') && CRYPTO.test(text)) return false
+    if (avoid.includes('gambling') && GAMBLING.test(text)) return false
+  }
+  return true
+}
+
+/**
+ * What a job is, as best we know, from the most reliable source down: the words of the title when they are sure; the
+ * family we hold for it (read by rules at ingest, or from the posting text via `job_facts`); the model's label for
+ * the title (`title_profiles`); else unsure. A `low` answer means "we do not know", never "other".
+ */
+export function jobProfile(job: Pick<MatchableJob, 'title' | 'role_family' | 'title_profile'>): TitleProfile {
+  const fromWords = profileFromTitle(job.title)
+  if (fromWords.confidence === 'high') return fromWords
+  if (job.role_family && job.role_family !== 'other') return profileFromTitle(job.title, job.role_family)
+  return job.title_profile ?? fromWords
+}
+
+/** The family of the work if we are sure of it, else null. A generalist (GM, Country Manager) counts as operations. */
+export function jobFamily(job: Pick<MatchableJob, 'title' | 'role_family' | 'title_profile'>): RoleFamily | null {
+  return familyFromProfile(jobProfile(job))
+}
+
+/**
+ * Whether a job title is the kind of role they asked for. Titles are grouped by shape (hands-on, function manager,
+ * generalist P&L, functional C-level) rather than listed by name — Country Manager fits an ops director; a CTO does not.
+ * Empty targets mean "no title constraint"; a title we cannot read never rules a job out.
+ */
+export function titleFitsTargets(jobTitle: string, targets: readonly string[], jobFamilyOverride?: string | null): boolean {
+  return titlesCompatible(profileFromTitle(jobTitle, jobFamilyOverride), profilesFromTitles(targets))
+}
+
+/** Rules a job must pass before it's worth a model call. A job whose kind of work we cannot read passes this gate and goes to the ranker. */
 export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?: Rates, who?: CandidateSignals): boolean {
   if (!passesSignals(job, who)) return false
-  if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
+  const profile = jobProfile(job)
+  if (prefs.roleFamilies.length && profile.confidence === 'high') {
+    const family = familyFromProfile(profile)
+    if (family) {
+      if (!prefs.roleFamilies.includes(family as never)) return false
+    } else if (prefs.targetRoles.length && !titlesCompatible(profile, who?.targetProfiles ?? profilesFromTitles(prefs.targetRoles))) {
+      return false
+    }
+  }
+  if (who?.skills || who?.families) {
+    // Only a job we are sure about is held to a specialist family; one we cannot read can still be held to the craft skills it lists.
+    const family = familyFromProfile(profile) ?? 'other'
+    if (!skillsetFits({ family, requiredSkills: job.job_facts?.required_skills }, { families: who.families ?? prefs.roleFamilies, skills: who.skills })) {
+      return false
+    }
+  }
   // Titles only say "manager" for people managers (never "Product Manager"), so this is safe to filter on.
   if (prefs.track === 'ic' && isManagementLevel(job.seniority)) return false
+  if (prefs.track === 'management') {
+    if (job.job_facts?.manages_people === false) return false
+    if (job.seniority && LADDER.includes(job.seniority as Seniority)) return false
+  }
   if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
+  if (!passesAvoid(job, prefs.avoid)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
   if (!inWantedCountries(job, prefs.workCountries)) return false
@@ -101,7 +182,10 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?:
     const type = job.employment_type === 'temporary' ? 'contract' : job.employment_type
     if (!prefs.employmentTypes.includes(type as never)) return false
   }
-  if (prefs.avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
+  if (who?.yearsExperience != null && job.job_facts?.years_min != null) {
+    const slack = prefs.strictness === 'strict' ? 0 : YEARS_SLACK
+    if (job.job_facts.years_min > who.yearsExperience + slack) return false
+  }
   if (prefs.minSalary && prefs.salaryCurrency && job.salary_currency) {
     // Compare in their currency; a job in a currency we have no rate for is left alone.
     const listed = job.salary_max ?? job.salary_min
@@ -136,7 +220,8 @@ function seniorityFit(jobLevel: string | null, profile: ResumeProfile, prefs: Pr
 export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null) {
   const skills = skillOverlap(job.skills, profile.skills)
   const wanted = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
-  const family = !job.role_family || !wanted.length ? 0.5 : wanted.includes(job.role_family as never) ? 1 : 0
+  const familyKey = jobFamily(job)
+  const family = !familyKey || !wanted.length ? 0.5 : wanted.includes(familyKey as never) ? 1 : 0
   const level = seniorityFit(job.seniority, profile, prefs)
   const sim = similarity === null ? 0.5 : Math.min(1, Math.max(0, (similarity - 0.45) / 0.35))
   const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skills.ratio) + 0.2 * family + 0.15 * level))

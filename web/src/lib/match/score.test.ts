@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
-import { heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
   id: 'j1',
@@ -31,8 +31,20 @@ const prefs = { ...defaultPreferences(profile), regions: ['uk' as const, 'eu' as
 describe('passesHardFilters', () => {
   it('passes a job that fits', () => expect(passesHardFilters(job(), prefs)).toBe(true))
   it('drops other role families but keeps unknown ones', () => {
-    expect(passesHardFilters(job({ role_family: 'sales' }), prefs)).toBe(false)
+    expect(passesHardFilters(job({ title: 'Account Executive', role_family: 'sales' }), prefs)).toBe(false)
+    expect(passesHardFilters(job({ role_family: 'other' }), prefs)).toBe(true)
     expect(passesHardFilters(job({ role_family: null }), prefs)).toBe(true)
+  })
+  it('never drops a job just because we cannot read its title', () => {
+    expect(passesHardFilters(job({ title: 'Mystery Role', role_family: 'other' }), prefs)).toBe(true)
+    expect(passesHardFilters(job({ title: 'Mystery Role', role_family: 'other' }), { ...prefs, targetRoles: ['Backend Engineer'] }, undefined, undefined)).toBe(true)
+  })
+  it('uses the model label for a title the rules cannot place', () => {
+    const label = (family: string, confidence: 'high' | 'low') => ({ family: family as never, shape: 'ic' as const, seniority: null, confidence })
+    const sure = { title: 'Conseiller juridique', role_family: 'other', title_profile: label('legal', 'high') }
+    expect(passesHardFilters(job(sure), prefs)).toBe(false)
+    expect(passesHardFilters(job({ ...sure, title_profile: label('legal', 'low') }), prefs)).toBe(true)
+    expect(passesHardFilters(job({ ...sure, title_profile: label('engineering', 'high') }), prefs)).toBe(true)
   })
   it('drops jobs outside chosen regions unless remote-global', () => {
     expect(passesHardFilters(job({ regions: ['us'] }), prefs)).toBe(false)
@@ -47,13 +59,14 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ employment_type: 'contract' }), prefs)).toBe(true)
     expect(passesHardFilters(job({ employment_type: 'contract' }), { ...prefs, avoid: ['contract'] })).toBe(false)
   })
-  it('keeps on-site and hybrid roles to the countries they want, and keeps unlisted ones', () => {
+  it('keeps on-site and hybrid roles to the countries they want, and drops ones that named none', () => {
     const uk = { ...prefs, workCountries: ['GB'] }
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), uk)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'hybrid', countries: ['DE'] }), uk)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), uk)).toBe(true)
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB', 'DE'] }), uk)).toBe(true)
-    expect(passesHardFilters(job({ workplace: 'onsite', countries: [] }), uk)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: [] }), uk)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'unknown', countries: [] }), uk)).toBe(false)
   })
   it('places remote roles by what they are open to', () => {
     const us = { ...prefs, workCountries: ['US'] }
@@ -61,6 +74,7 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'us', countries: ['US'] }), us)).toBe(true)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), us)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'other', countries: ['BR'] }), us)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'other', countries: [] }), us)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: [] }), us)).toBe(true)
     // Europe-wide listings include the UK.
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), { ...prefs, workCountries: ['GB'] })).toBe(true)
@@ -75,9 +89,9 @@ describe('passesHardFilters', () => {
   it('never shortlists out a job the country rule would accept (SQL prefilter mirrors it)', () => {
     // The same rule as the country clause in shortlist_jobs (migration 20261204000029).
     const sqlPrefilter = (j: { workplace: string | null; countries: string[]; remote_scope: string | null }, want: string[]) => {
-      if (!want.length || !j.countries.length || j.countries.some((c) => want.includes(c))) return true
+      if (!want.length || j.countries.some((c) => want.includes(c))) return true
       const scopes = scopeRegionsFor(want)
-      return !['onsite', 'hybrid'].includes(j.workplace ?? 'unknown') && (j.remote_scope === null || j.remote_scope === 'global' || scopes.includes(j.remote_scope))
+      return j.workplace === 'remote' && (j.remote_scope === null || j.remote_scope === 'global' || scopes.includes(j.remote_scope))
     }
     const wants = [[], ['SG'], ['IN', 'JP'], ['US'], ['GB'], ['DE', 'FR'], ['BR'], ['AE', 'ZA'], ['US', 'SG']]
     const countryLists = [[], ['SG'], ['IN'], ['JP', 'KR'], ['US'], ['GB'], ['DE'], ['BR'], ['AE'], ['ZA', 'NG']]
@@ -96,12 +110,14 @@ describe('passesHardFilters', () => {
   it('drops other markets from a Singapore candidate shortlist before the 80 are chosen', () => {
     const want = ['SG']
     const prefilter = (countries: string[], remote_scope: string | null, workplace: string) =>
-      !countries.length || countries.includes('SG') || (!['onsite', 'hybrid'].includes(workplace) && (remote_scope === null || remote_scope === 'global' || scopeRegionsFor(want).includes(remote_scope)))
+      countries.includes('SG') || (workplace === 'remote' && (remote_scope === null || remote_scope === 'global' || scopeRegionsFor(want).includes(remote_scope)))
     expect(prefilter(['IN'], null, 'onsite')).toBe(false)
     expect(prefilter(['BR'], 'other', 'remote')).toBe(false)
     expect(prefilter(['SG'], null, 'onsite')).toBe(true)
     expect(prefilter(['JP', 'SG'], 'other', 'remote')).toBe(true)
-    expect(prefilter([], 'other', 'remote')).toBe(true)
+    expect(prefilter([], null, 'remote')).toBe(true)
+    expect(prefilter([], 'other', 'remote')).toBe(false)
+    expect(prefilter([], null, 'unknown')).toBe(false)
   })
   it('lists the region-wide remote jobs a country can take, never the rest-of-world bucket', () => {
     expect(scopeRegionsFor(['SG', 'IN'])).toEqual([])
@@ -142,7 +158,66 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ seniority: 'staff' }), ic)).toBe(true)
     expect(passesHardFilters(job({ seniority: null }), ic)).toBe(true)
     expect(passesHardFilters(job({ seniority: 'manager' }), { ...prefs, seniorities: [], track: 'either' as const })).toBe(true)
+    const mgmt = { ...prefs, seniorities: [], track: 'management' as const }
+    expect(passesHardFilters(job({ seniority: 'senior' }), mgmt)).toBe(false)
+    expect(passesHardFilters(job({ seniority: 'director' }), mgmt)).toBe(true)
   })
+  it('applies onboarding dealbreakers when the listing actually says so', () => {
+    const facts = (over: Record<string, unknown>) => ({ languages: [] as string[], timezone_limit: null, visa_sponsorship: 'unknown', ...over })
+    expect(passesHardFilters(job({ job_facts: facts({ on_call: true }) }), { ...prefs, avoid: ['oncall'] })).toBe(false)
+    expect(passesHardFilters(job({ job_facts: facts({ travel: 'frequent' }) }), { ...prefs, avoid: ['travel'] })).toBe(false)
+    expect(passesHardFilters(job({ job_facts: facts({ clearance: 'required' }) }), { ...prefs, avoid: ['clearance'] })).toBe(false)
+    expect(passesHardFilters(job({ industry: 'financial_services' }), { ...prefs, avoid: ['finance'] })).toBe(false)
+    expect(passesHardFilters(job({ title: 'Protocol Engineer', description: 'Build our L2 blockchain' }), { ...prefs, avoid: ['crypto'] })).toBe(false)
+    expect(passesHardFilters(job({ job_facts: facts({ on_call: true }) }), prefs)).toBe(true)
+  })
+  it('drops jobs that ask for more years than they have', () => {
+    const facts = (years_min: number) => ({ languages: [] as string[], timezone_limit: null, visa_sponsorship: 'unknown', years_min })
+    const who = { languages: [] as string[], homeCountry: null, needsSponsorship: false, utcRange: null, yearsExperience: 6 }
+    expect(passesHardFilters(job({ job_facts: facts(10) }), prefs, undefined, who)).toBe(false)
+    expect(passesHardFilters(job({ job_facts: facts(7) }), prefs, undefined, who)).toBe(true)
+    expect(passesHardFilters(job({ job_facts: facts(10) }), { ...prefs, strictness: 'strict' as const }, undefined, who)).toBe(false)
+    expect(passesHardFilters(job({ job_facts: facts(7) }), prefs)).toBe(true)
+  })
+
+  it('keeps generalist leadership in the same field, and drops a different occupation', () => {
+    const aiming = { ...prefs, roleFamilies: ['operations' as const], targetRoles: ['Director of Operations', 'Managing Director'] }
+    expect(titleFitsTargets('General Manager', aiming.targetRoles)).toBe(true)
+    expect(titleFitsTargets('Country Manager', aiming.targetRoles)).toBe(true)
+    expect(titleFitsTargets('City Manager', aiming.targetRoles)).toBe(true)
+    expect(titleFitsTargets('Ocean Procurement Manager', aiming.targetRoles, 'operations')).toBe(true)
+    expect(titleFitsTargets('Head of Operations', aiming.targetRoles)).toBe(true)
+    expect(titleFitsTargets('Site CTO', aiming.targetRoles, 'engineering')).toBe(false)
+    expect(titleFitsTargets('Engineering Manager', aiming.targetRoles)).toBe(false)
+    expect(titleFitsTargets('Chief Marketing Officer', aiming.targetRoles)).toBe(false)
+    expect(passesHardFilters(job({ title: 'General Manager', role_family: 'operations' }), aiming)).toBe(true)
+    expect(passesHardFilters(job({ title: 'Country Manager', role_family: 'other' }), aiming)).toBe(true)
+    expect(passesHardFilters(job({ title: 'Site CTO', role_family: 'engineering' }), aiming)).toBe(false)
+    expect(passesHardFilters(job({ title: 'Site CTO', role_family: 'other' }), aiming)).toBe(false)
+  })
+
+  it('drops a posting whose required skillset the candidate does not have', () => {
+    const aiming = { ...prefs, roleFamilies: ['operations' as const], targetRoles: ['Director of Operations', 'Managing Director'] }
+    const who = {
+      languages: [] as string[],
+      homeCountry: null,
+      needsSponsorship: false,
+      utcRange: null as [number, number] | null,
+      yearsExperience: 8,
+      families: ['operations'],
+      skills: ['Logistics'],
+    }
+    const facts = (required_skills: string[]) => ({
+      languages: [] as string[],
+      timezone_limit: null,
+      visa_sponsorship: 'unknown',
+      required_skills,
+    })
+    expect(passesHardFilters(job({ title: 'General Manager', role_family: 'other', job_facts: facts([]) }), aiming, undefined, who)).toBe(true)
+    expect(passesHardFilters(job({ title: 'Head of Operations', role_family: 'operations', job_facts: facts(['Python', 'Kubernetes']) }), aiming, undefined, who)).toBe(false)
+    expect(passesHardFilters(job({ title: 'Site CTO', role_family: 'engineering', job_facts: facts(['Python']) }), aiming, undefined, who)).toBe(false)
+  })
+
   it('drops jobs that clearly pay below the minimum', () => {
     const p = { ...prefs, minSalary: 100_000, salaryCurrency: 'GBP' as const }
     expect(passesHardFilters(job({ salary_max: 70_000, salary_currency: 'GBP' }), p)).toBe(false)
@@ -189,7 +264,7 @@ describe('preferences', () => {
 
   it('applies the career track to levels', () => {
     expect(applyTrack(['manager', 'director', 'senior', 'staff'], 'ic')).toEqual(['senior', 'staff'])
-    expect(applyTrack(['mid', 'senior', 'staff'], 'management')).toEqual(['mid', 'senior', 'staff', 'manager'])
+    expect(applyTrack(['mid', 'senior', 'staff'], 'management')).toEqual(['mid', 'senior', 'staff', 'manager', 'director'])
     expect(applyTrack(['mid', 'senior'], 'either')).toEqual(['mid', 'senior'])
     expect(applyTrack([], 'management')).toEqual([])
   })

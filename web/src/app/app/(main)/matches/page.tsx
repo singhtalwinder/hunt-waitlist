@@ -7,6 +7,8 @@ import type { MatchCardData } from '@/components/app/match-card'
 import { AddEmployer } from '@/components/app/add-employer'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
+import { MatchesSkeleton } from '@/components/app/matches-skeleton'
+import { RefreshPoller } from '@/components/app/refresh-poller'
 import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
@@ -169,6 +171,23 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           ? 'Only roles you are clearly qualified for.'
           : 'Strong fits first, then a few worth stretching for.'
       : TABS.find((t) => t.id === tab)?.label
+
+  // Same skeleton as loading.tsx, so the wait after onboarding does not swap to a plain "finding matches" card.
+  if (stillMatching && !matchStalled) {
+    return (
+      <PageExit>
+        <div>
+          <TrackOnce
+            name="matches_checked"
+            onceKey="hunt.matches_checked"
+            properties={{ returning: !welcome, unseen: unseenCount }}
+          />
+          <RefreshPoller everyMs={4000} maxTimes={90} />
+          <MatchesSkeleton />
+        </div>
+      </PageExit>
+    )
+  }
 
   return (
     <PageExit>
