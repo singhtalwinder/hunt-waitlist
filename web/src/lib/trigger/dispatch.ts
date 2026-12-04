@@ -6,6 +6,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { parseResumeTask } from '@/trigger/candidate'
 import type { matchCandidateTask } from '@/trigger/match'
 import type { detectSource } from '@/trigger/detect'
+import type { evaluateCandidatesNow } from '@/trigger/discover'
 import type { browserScrape, scrapeCompanyTask, scrapeNow } from '@/trigger/scrape'
 
 /**
@@ -54,6 +55,15 @@ export async function dispatchDetect(companyId: string) {
     'detect-source',
     { companyId, reason: 'manual' },
     { idempotencyKey: `manual-detect:${companyId}:${Math.floor(Date.now() / 60_000)}` },
+  )
+}
+
+/** Picks up unevaluated candidates without waiting for the three-hour cron. */
+export async function dispatchEvaluateNow() {
+  return tasks.trigger<typeof evaluateCandidatesNow>(
+    'evaluate-candidates-now',
+    { round: 1 },
+    { idempotencyKey: `eval-now:${Math.floor(Date.now() / 60_000)}` },
   )
 }
 

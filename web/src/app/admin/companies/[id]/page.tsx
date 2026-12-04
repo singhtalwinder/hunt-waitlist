@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { SNAPSHOT_BUCKET } from '@/lib/engine/snapshot'
 import { SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
-import { redetect, rerunScrape, reviewCandidate, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
+import { redetect, requeueCandidates, rerunScrape, reviewCandidate, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
 
 const JOB_PAGE_SIZE = 50
 
@@ -73,6 +73,7 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
           <ActionForm action={redetect} fields={{ companyId: id }} label="Re-detect source" />
           {company.status === 'candidate' ? (
             <>
+              <ActionForm action={requeueCandidates} fields={{ companyId: id }} label="Re-queue evaluation" />
               <ActionForm action={reviewCandidate} fields={{ companyId: id, decision: 'approve' }} label="Approve" variant="default" />
               <ActionForm action={reviewCandidate} fields={{ companyId: id, decision: 'reject' }} label="Reject" variant="ghost" />
             </>
@@ -121,8 +122,20 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="mb-3 text-sm font-semibold text-slate-700">Recipe</h2>
-          <ActionForm action={updateRecipe} fields={{ companyId: id }} label="Save recipe" variant="secondary">
+          <h2 className="mb-3 text-sm font-semibold text-slate-700">
+            {company.status === 'candidate' ? 'Job source — confirm or correct' : 'Recipe'}
+          </h2>
+          {company.status === 'candidate' && (
+            <p className="mb-3 text-xs text-slate-500">
+              ATS slug is the board name in the URL, e.g. greenhouse.io/<strong>stripe</strong> or jobs.ashbyhq.com/<strong>cursor</strong>. Saving as approved starts scraping.
+            </p>
+          )}
+          <ActionForm
+            action={updateRecipe}
+            fields={{ companyId: id, ...(company.status === 'candidate' ? { activate: 'true' } : {}) }}
+            label={company.status === 'candidate' ? 'Save & approve' : 'Save recipe'}
+            variant={company.status === 'candidate' ? 'default' : 'secondary'}
+          >
             <div className="grid w-full gap-2 text-sm">
               <select name="method" defaultValue={source?.method ?? 'greenhouse'} className="h-8 rounded-md border border-slate-200 bg-white px-2">
                 {SOURCE_METHODS.map((m) => (

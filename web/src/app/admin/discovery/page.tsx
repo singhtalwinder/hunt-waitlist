@@ -1,41 +1,74 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/admin/action-form'
 import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
+import { Input } from '@/components/ui/input'
+import { SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
-import { reviewCandidate } from '../actions'
+import { requeueCandidates, reviewCandidate, updateRecipe } from '../actions'
 
 const PAGE_SIZE = 50
 const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'outbound_link', 'ats_probe', 'manual']
 const VIEWS = ['review', 'unevaluated', 'rejected'] as const
+const KINDS = ['guess', 'timeout', 'unreadable', 'empty', 'unsupported'] as const
 type View = (typeof VIEWS)[number]
+type Kind = (typeof KINDS)[number]
 
-type Search = { view?: string; from?: string; page?: string }
+type Search = { view?: string; from?: string; kind?: string; page?: string }
 
 function href(current: Search, patch: Partial<Search>): string {
   const next = { ...current, ...patch }
   const params = new URLSearchParams()
   if (next.view && next.view !== 'review') params.set('view', next.view)
   if (next.from) params.set('from', next.from)
+  if (next.kind) params.set('kind', next.kind)
   if (next.page && next.page !== '1') params.set('page', next.page)
   const s = params.toString()
   return s ? `/admin/discovery?${s}` : '/admin/discovery'
+}
+
+function reviewKind(reason: string | null | undefined): Kind | 'other' {
+  if (!reason) return 'other'
+  if (reason.startsWith('Source is a guess')) return 'guess'
+  if (reason.startsWith('Evaluation error:')) return 'timeout'
+  if (reason.includes('no adapter yet')) return 'unsupported'
+  if (reason.startsWith('Job source found but no open roles') || reason.startsWith('Careers page says there are no open roles')) return 'empty'
+  if (reason.startsWith('No readable job source') || reason.startsWith('Careers page found')) return 'unreadable'
+  return 'other'
+}
+
+function applyKind<T extends { like: (col: string, val: string) => T; or: (val: string) => T }>(q: T, kind: Kind): T {
+  if (kind === 'guess') return q.like('review_reason', 'Source is a guess%')
+  if (kind === 'timeout') return q.like('review_reason', 'Evaluation error:%')
+  if (kind === 'unsupported') return q.like('review_reason', '%no adapter yet%')
+  if (kind === 'empty') return q.or('review_reason.like.Job source found but no open roles%,review_reason.like.Careers page says there are no open roles%')
+  return q.or('review_reason.like.No readable job source%,review_reason.like.Careers page found%')
+}
+
+const KIND_LABEL: Record<Kind, string> = {
+  guess: 'Guessed ATS',
+  timeout: 'Timed out',
+  unreadable: 'Unreadable board',
+  empty: 'No open roles',
+  unsupported: 'Unsupported ATS',
 }
 
 export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/discovery'>) {
   const search = (await searchParams) as Search
   const view: View = VIEWS.includes(search.view as View) ? (search.view as View) : 'review'
   const from = SOURCES.includes(search.from ?? '') ? search.from : undefined
+  const kind = KINDS.includes(search.kind as Kind) ? (search.kind as Kind) : undefined
   const page = Math.max(1, Number(search.page) || 1)
   const db = createServiceClient()
 
   const list = () => {
     let q = db
       .from('companies')
-      .select('id, name, domain, website, region, industry, review_reason, discovered_from, evaluated_at, company_sources(method, ats_slug, confidence)', { count: 'exact' })
+      .select('id, name, domain, website, region, industry, review_reason, discovered_from, evaluated_at, careers_url, company_sources(method, ats_slug, confidence, url)', { count: 'exact' })
     if (view === 'rejected') q = q.eq('status', 'rejected').not('evaluated_at', 'is', null)
     else if (view === 'unevaluated') q = q.eq('status', 'candidate').is('evaluated_at', null)
     else q = q.eq('status', 'candidate').not('evaluated_at', 'is', null)
     if (from) q = q.eq('discovered_from', from)
+    if (kind && view === 'review') q = applyKind(q, kind)
     return q.order('evaluated_at', { ascending: false, nullsFirst: true }).range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
   }
 
@@ -48,11 +81,18 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
     return q
   }
 
-  const [{ data: rows, count }, { count: reviewCount }, { count: unevaluatedCount }, { count: rejectedCount }, { data: recent }] = await Promise.all([
+  const countKind = (k: Kind) => {
+    let q = db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'candidate').not('evaluated_at', 'is', null)
+    if (from) q = q.eq('discovered_from', from)
+    return applyKind(q, k)
+  }
+
+  const [{ data: rows, count }, { count: reviewCount }, { count: unevaluatedCount }, { count: rejectedCount }, { count: timeoutCount }, { data: recent }] = await Promise.all([
     list(),
     countView('review'),
     countView('unevaluated'),
     countView('rejected'),
+    countKind('timeout'),
     db
       .from('companies')
       .select('id, name, domain, review_reason, evaluated_at')
@@ -63,7 +103,7 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
   ])
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE))
   const tab = (v: View, label: string, n: number | null) => (
-    <Link href={href(search, { view: v, page: undefined })} className={`rounded-full px-3 py-1 ${view === v ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
+    <Link href={href({ ...search, kind: undefined }, { view: v, page: undefined })} className={`rounded-full px-3 py-1 ${view === v ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
       {label}
       {n != null ? ` · ${n}` : ''}
     </Link>
@@ -73,14 +113,32 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
     <>
       <PageHeader
         title="Review"
-        description="Companies the pipeline found but isn't sure about. Approve to start scraping, reject to drop."
-      />
+        description="Confirm or correct the job source, then approve. Timeouts can go back on the evaluation queue."
+      >
+        {view === 'review' && !!timeoutCount && (
+          <ActionForm
+            action={requeueCandidates}
+            fields={{ scope: 'timeouts' }}
+            label={`Re-queue ${timeoutCount} timeouts`}
+            variant="default"
+            confirm={`Put ${timeoutCount} timed-out companies back on the evaluation queue?`}
+          />
+        )}
+      </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         {tab('review', 'Needs review', reviewCount)}
         {tab('unevaluated', 'Not evaluated yet', unevaluatedCount)}
         {tab('rejected', 'Rejected', rejectedCount)}
-        <form className="ml-auto flex items-center gap-2" action="/admin/discovery">
+        <form className="ml-auto flex flex-wrap items-center gap-2" action="/admin/discovery">
           {view !== 'review' && <input type="hidden" name="view" value={view} />}
+          <select name="kind" defaultValue={kind ?? ''} className="h-8 rounded-md border border-slate-200 bg-white px-2" disabled={view !== 'review'}>
+            <option value="">any reason</option>
+            {KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
           <select name="from" defaultValue={from ?? ''} className="h-8 rounded-md border border-slate-200 bg-white px-2">
             <option value="">any source</option>
             {SOURCES.map((s) => (
@@ -94,11 +152,17 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
       </div>
 
       <Table
-        head={['Company', 'Source', view === 'unevaluated' ? 'Waiting on' : 'Why it needs a look', 'Found via', 'Evaluated', '']}
+        head={['Company', 'Why it needs a look', 'Job source']}
         empty={view === 'review' ? 'Nothing to review.' : view === 'unevaluated' ? 'Every candidate has been evaluated.' : 'No rejected companies.'}
       >
         {(rows ?? []).map((c) => {
-          const source = (Array.isArray(c.company_sources) ? c.company_sources[0] : c.company_sources) as { method: string; ats_slug: string | null; confidence: number } | null
+          const source = (Array.isArray(c.company_sources) ? c.company_sources[0] : c.company_sources) as {
+            method: string
+            ats_slug: string | null
+            confidence: number
+            url: string | null
+          } | null
+          const rowKind = reviewKind(c.review_reason)
           return (
             <tr key={c.id}>
               <Td>
@@ -108,34 +172,57 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
                 <div className="text-xs text-slate-500">
                   <a href={c.website ?? `https://${c.domain}`} target="_blank" rel="noreferrer" className="hover:underline">
                     {c.domain} ↗
-                  </a>{' '}
-                  · {c.region}
-                  {c.industry ? ` · ${c.industry}` : ''}
+                  </a>
+                  {c.careers_url && (
+                    <>
+                      {' · '}
+                      <a href={c.careers_url} target="_blank" rel="noreferrer" className="hover:underline">
+                        careers ↗
+                      </a>
+                    </>
+                  )}
+                  {' · '}
+                  <Pill value={c.discovered_from} />
                 </div>
               </Td>
-              <Td className="text-xs">
-                {source ? (
-                  <>
-                    {source.method}
-                    {source.ats_slug && `:${source.ats_slug}`}
-                    <div className="text-slate-500">{Math.round(source.confidence * 100)}% confidence</div>
-                  </>
-                ) : (
-                  <span className="text-slate-400">none</span>
-                )}
+              <Td className="max-w-md text-xs text-slate-600">
+                {view === 'unevaluated' ? 'Waiting for the next evaluation run' : c.review_reason}
+                <div className="mt-1 text-slate-400">{ago(c.evaluated_at)}</div>
               </Td>
-              <Td className="max-w-sm text-xs text-slate-600">{view === 'unevaluated' ? 'Waiting for the next evaluation run' : c.review_reason}</Td>
               <Td>
-                <Pill value={c.discovered_from} />
-              </Td>
-              <Td className="whitespace-nowrap text-slate-500">{ago(c.evaluated_at)}</Td>
-              <Td>
-                {view !== 'unevaluated' && (
-                  <div className="flex gap-1">
-                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'approve' }} label="Approve" variant="default" />
-                    {view === 'review' && <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'reject' }} label="Reject" variant="ghost" />}
+                {view === 'review' && rowKind === 'guess' ? (
+                  <div className="space-y-2">
+                    <ActionForm action={updateRecipe} fields={{ companyId: c.id, activate: 'true' }} label="Confirm ATS" variant="default">
+                      <select name="method" defaultValue={source?.method ?? 'greenhouse'} className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs">
+                        {SOURCE_METHODS.map((m) => (
+                          <option key={m}>{m}</option>
+                        ))}
+                      </select>
+                      <Input name="atsSlug" defaultValue={source?.ats_slug ?? ''} placeholder="ATS slug" className="h-8 w-32" />
+                      <Input name="url" defaultValue={source?.url ?? ''} placeholder="or board URL" className="h-8 w-48" />
+                    </ActionForm>
+                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'reject' }} label="Reject" variant="ghost" />
                   </div>
-                )}
+                ) : view === 'review' && (rowKind === 'timeout' || rowKind === 'empty') ? (
+                  <div className="flex flex-wrap gap-1">
+                    <ActionForm action={requeueCandidates} fields={{ companyId: c.id }} label="Re-queue" variant="default" />
+                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'reject' }} label="Reject" variant="ghost" />
+                  </div>
+                ) : view === 'review' && rowKind === 'unreadable' ? (
+                  <div className="space-y-2">
+                    <ActionForm action={requeueCandidates} fields={{ companyId: c.id }} label="Save URL & re-queue" variant="default">
+                      <Input name="careersUrl" defaultValue={c.careers_url ?? ''} placeholder="https://…/careers" className="h-8 w-64" />
+                    </ActionForm>
+                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'reject' }} label="Reject" variant="ghost" />
+                  </div>
+                ) : view === 'review' ? (
+                  <div className="flex flex-wrap gap-1">
+                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'approve' }} label="Approve anyway" variant="secondary" />
+                    <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'reject' }} label="Reject" variant="ghost" />
+                  </div>
+                ) : view !== 'unevaluated' ? (
+                  <ActionForm action={reviewCandidate} fields={{ companyId: c.id, decision: 'approve' }} label="Approve" variant="default" />
+                ) : null}
               </Td>
             </tr>
           )

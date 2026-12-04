@@ -4,9 +4,9 @@ import { refresh } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { DOMAIN_UNVERIFIED, type Update } from '@/lib/db/types'
 import { rootDomain } from '@/lib/engine/text'
-import { SOURCE_METHODS } from '@/lib/engine/types'
+import { isAtsMethod, SOURCE_METHODS } from '@/lib/engine/types'
 import { createServiceClient } from '@/lib/supabase/service'
-import { dispatchDetect, dispatchScrape, dispatchScrapeNow } from '@/lib/trigger/dispatch'
+import { dispatchDetect, dispatchEvaluateNow, dispatchScrape, dispatchScrapeNow } from '@/lib/trigger/dispatch'
 
 export type ActionResult = { ok: boolean; message: string }
 
@@ -72,6 +72,13 @@ export async function updateRecipe(_: ActionResult | null, fd: FormData): Promis
   const companyId = field(fd, 'companyId')
   const method = field(fd, 'method')
   if (!(SOURCE_METHODS as readonly string[]).includes(method)) return fail('Unknown method')
+  const atsSlug = field(fd, 'atsSlug') || null
+  const url = field(fd, 'url') || null
+  const careersUrl = field(fd, 'careersUrl')
+  if (isAtsMethod(method) && method !== 'workday' && method !== 'oracle' && !atsSlug && !url) {
+    return fail('Enter the ATS slug (e.g. stripe) or a board URL')
+  }
+  if (!isAtsMethod(method) && !url) return fail('Enter the jobs page URL')
   let config: Record<string, unknown> = {}
   const rawConfig = field(fd, 'config')
   if (rawConfig) {
@@ -82,26 +89,58 @@ export async function updateRecipe(_: ActionResult | null, fd: FormData): Promis
     }
   }
   const db = createServiceClient()
+  const now = new Date().toISOString()
   const { error } = await db.from('company_sources').upsert(
     {
       company_id: companyId,
       method,
-      ats_slug: field(fd, 'atsSlug') || null,
-      url: field(fd, 'url') || null,
+      ats_slug: atsSlug,
+      url,
       config: config as never,
       confidence: 1,
-      detected_at: new Date().toISOString(),
+      detected_at: now,
       failures: 0,
     },
     { onConflict: 'company_id' },
   )
   if (error) return fail(error.message)
-  await db
+  const activate = field(fd, 'activate') === 'true'
+  const { error: companyError } = await db
     .from('companies')
-    .update({ health: 'healthy', consecutive_failures: 0, next_scrape_at: new Date().toISOString() })
+    .update({
+      health: 'healthy',
+      consecutive_failures: 0,
+      next_scrape_at: now,
+      ...(careersUrl ? { careers_url: careersUrl } : {}),
+      ...(activate ? { status: 'active', review_reason: 'Approved by admin', evaluated_at: now } : {}),
+    })
     .eq('id', companyId)
+  if (companyError) return fail(companyError.message)
+  if (activate && triggerReady()) await dispatchScrape(companyId, method)
   refresh()
+  if (activate) return ok(triggerReady() ? `Approved ${method}${atsSlug ? `:${atsSlug}` : ''}; scrape queued` : `Approved ${method}${atsSlug ? `:${atsSlug}` : ''}`)
   return ok('Recipe saved; it will run on the next schedule tick')
+}
+
+/** Puts candidates back on the evaluation queue. Timeouts usually succeed on a second pass; a careers URL is stored first when provided. */
+export async function requeueCandidates(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  await requireAdmin()
+  const companyId = field(fd, 'companyId')
+  const scope = field(fd, 'scope')
+  const careersUrl = field(fd, 'careersUrl')
+  const db = createServiceClient()
+  const patch = { evaluated_at: null, review_reason: null, ...(careersUrl ? { careers_url: careersUrl } : {}) }
+  let q = db.from('companies').update(patch).eq('status', 'candidate')
+  if (companyId) q = q.eq('id', companyId)
+  else if (scope === 'timeouts') q = q.like('review_reason', 'Evaluation error:%')
+  else return fail('Nothing to re-queue')
+  const { data, error } = await q.select('id')
+  if (error) return fail(error.message)
+  const n = data?.length ?? 0
+  if (!n) return fail('No matching companies')
+  if (triggerReady()) await dispatchEvaluateNow().catch(() => null)
+  refresh()
+  return ok(n === 1 ? 'Re-queued for evaluation' : `Re-queued ${n} companies`)
 }
 
 export async function updateCompany(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
