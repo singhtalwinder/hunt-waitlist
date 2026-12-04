@@ -39,6 +39,13 @@ export const discoverCompanies = schedules.task({
   run: async () => guarded('discover-companies', (db) => runLinkScan(db, { limit: 120, log })),
 })
 
+const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 1 } as const
+
+async function runEvaluation(db: ReturnType<typeof createServiceClient>) {
+  const { activated, ...counts } = await evaluateQueue(db, { limit: 100, concurrency: 3, log })
+  return { ...counts, activated: activated.length }
+}
+
 /** Proves a job source for each unevaluated candidate: activates clear wins, rejects clear misses, queues the rest for review. */
 export const evaluateCandidates = schedules.task({
   id: 'evaluate-candidates',
@@ -47,12 +54,18 @@ export const evaluateCandidates = schedules.task({
   machine: 'medium-1x',
   maxDuration: 1800,
   // Two overlapping runs would evaluate the same rows twice.
-  queue: { concurrencyLimit: 1 },
-  run: async () =>
-    guarded('evaluate-candidates', async (db) => {
-      const { activated, ...counts } = await evaluateQueue(db, { limit: 100, concurrency: 3, log })
-      return { ...counts, activated: activated.length }
-    }),
+  queue: EVALUATE_QUEUE,
+  run: async () => guarded('evaluate-candidates', runEvaluation),
+})
+
+/** Manual catch-up from admin: same work as the three-hour cron, without waiting for it. */
+export const evaluateCandidatesNow = task({
+  id: 'evaluate-candidates-now',
+  machine: 'medium-1x',
+  maxDuration: 1800,
+  queue: EVALUATE_QUEUE,
+  retry: { maxAttempts: 1 },
+  run: async (_payload: { round?: number } = {}) => guarded('evaluate-candidates-now', runEvaluation),
 })
 
 type YcCompany = { name: string; website: string; status: string; isHiring: boolean; regions: string[] }
