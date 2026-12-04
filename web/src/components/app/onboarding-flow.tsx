@@ -337,6 +337,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   // Fill from the resume once it lands, unless they already answered these themselves.
   useEffect(() => {
     if (!profile) return
+    // The resume is an external result arriving late: copying it into the answers is the point of this effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLanguages((l) => normalizeLanguages([...l, ...profile.languages]))
     setAnswers((a) => {
       const home = a.homeCountry ?? guessHomeCountry(profile)
@@ -378,6 +380,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     if (step < historyCount || questionsDone) return
     const qq = visible[questionIndex]
     if (!qq || (qq.kind !== 'languages' && qq.kind !== 'salary') || needsAsk(qq)) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     go(adjacentStep(questionIndex, direction === 'back' ? -1 : 1))
     // Only when the resume read finishes, not when they type an answer.
     // eslint-disable-next-line react-hooks/exhaustive-deps

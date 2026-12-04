@@ -60,6 +60,7 @@ export function useCrispLogos(srcs: readonly string[], displaySize: number) {
     let cancelled = false
     const list = key ? [...new Set(key.split('\0'))] : []
     if (!list.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCrisp(new Set())
       setReady(true)
       return

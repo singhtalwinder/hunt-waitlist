@@ -10,12 +10,13 @@ import { queueDueScrapes } from './actions'
 export const dynamic = 'force-dynamic'
 
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '-')
-const dayAgo = () => new Date(Date.now() - 864e5).toISOString()
+const daysAgo = (days: number) => new Date(Date.now() - days * 864e5).toISOString()
+const dayAgo = () => daysAgo(1)
 
 export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
-  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
+  const weekAgo = daysAgo(7)
   const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, { count: needsReview }, { count: unevaluated }, runRows, { data: productRaw }] =
     await Promise.all([
       db.from('companies').select('status, health, active_job_count'),

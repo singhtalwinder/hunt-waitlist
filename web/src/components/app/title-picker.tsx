@@ -94,6 +94,7 @@ export function TitlePicker({
   useEffect(() => {
     if (!showList) {
       latest.current++
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false)
       return
     }
@@ -134,6 +135,7 @@ export function TitlePicker({
   useEffect(() => {
     if (!autoFocus) return
     input.current?.focus()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (minChars === 0) setOpen(true)
   }, [autoFocus, minChars])
 

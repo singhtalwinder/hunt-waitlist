@@ -61,10 +61,12 @@ export function MonthField({
 
   const pageFor = (y: number) => minP.y + Math.floor((y - minP.y) / 12) * 12
 
-  useEffect(() => {
-    const p = parseYm(value)
-    if (p) setYear(p.y)
-  }, [value])
+  // Follow the value when it changes from outside (adjusting state during render, not in an effect).
+  const [seenValue, setSeenValue] = useState(value)
+  if (value !== seenValue) {
+    setSeenValue(value)
+    if (selected) setYear(selected.y)
+  }
 
   useEffect(() => {
     if (!open) return
