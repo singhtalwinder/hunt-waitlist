@@ -1,10 +1,12 @@
 import Link from 'next/link'
+import { AddEmployer } from '@/components/app/add-employer'
 import { DeleteAccount, EmailToggle } from '@/components/app/settings-controls'
 import { PageExit } from '@/components/motion/page-transition'
 import { Button } from '@/components/ui/button'
 import { requireUser } from '@/lib/auth'
 import { billingReady, FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
+import { loadSubmissions } from '@/lib/candidate/submissions-server'
 import { billingEnabled } from '@/lib/env'
 import { createServiceClient } from '@/lib/supabase/service'
 
@@ -14,9 +16,9 @@ const BILLING_NOTICE: Record<string, string> = {
   unavailable: "Upgrades aren't available yet.",
 }
 
-function Card({ title, i, children }: { title: string; i: number; children: React.ReactNode }) {
+function Card({ title, i, id, children }: { title: string; i: number; id?: string; children: React.ReactNode }) {
   return (
-    <section style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
+    <section id={id} style={{ '--i': i } as React.CSSProperties} className="fade-up rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
       <h2 className="mb-4 font-hunt text-lg font-bold text-black">{title}</h2>
       {children}
     </section>
@@ -27,10 +29,11 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
   const { billing } = await searchParams
   const user = await requireUser('/app/settings')
   const db = createServiceClient()
-  const [candidate, { data: sub }, full] = await Promise.all([
+  const [candidate, { data: sub }, full, employers] = await Promise.all([
     requireOnboardedCandidate(user),
     db.from('subscriptions').select('status, current_period_end, stripe_customer_id').eq('user_id', user.id).maybeSingle(),
     hasFullAccess(db, user.id),
+    loadSubmissions(user.id),
   ])
   const notice = typeof billing === 'string' ? BILLING_NOTICE[billing] : undefined
 
@@ -48,6 +51,10 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
           </div>
           <EmailToggle frequency={candidate.email_frequency === 'off' ? 'off' : 'weekly'} />
         </div>
+      </Card>
+
+      <Card title="Add an employer" i={2} id="add-employer">
+        <AddEmployer submissions={employers.submissions} left={employers.left} now={employers.now} />
       </Card>
 
       <Card title="Plan" i={2}>

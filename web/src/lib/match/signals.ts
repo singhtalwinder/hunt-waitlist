@@ -1,0 +1,209 @@
+/**
+ * Candidate-versus-posting checks that come from what a job says in its text (`job_facts`): the languages it
+ * requires, the time zone a remote role is tied to, and whether it sponsors visas. They apply the same way in every
+ * country, and a posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
+ */
+import { canonicalLanguage, canonicalLanguages } from '@/lib/languages'
+import { timezoneFor } from '@/lib/time/local'
+
+/** The slice of `job_facts` matching reads. */
+export interface JobSignals {
+  /** Languages the posting requires (not the optional ones), canonical lowercase names. */
+  languages: string[] | null
+  timezone_limit: string | null
+  visa_sponsorship: string | null
+  role_family?: string | null
+  seniority?: string | null
+  confidence?: string | null
+}
+
+export interface CandidateSignals {
+  /** Canonical names of the languages the candidate speaks. Empty when they never said. */
+  languages: string[]
+  homeCountry: string | null
+  needsSponsorship: boolean
+  /** UTC offset range, in hours, of where they live. null when unknown. */
+  utcRange: [number, number] | null
+}
+
+// ---- time zones ------------------------------------------------------------------------------------------------
+
+/**
+ * Countries wide enough that one offset would mislead. Anything not listed uses the single zone from `timezoneFor`.
+ * Russia and Kazakhstan are left out: their span is too wide to say anything useful.
+ */
+const SPAN: Record<string, [number, number]> = {
+  US: [-8, -5], CA: [-8, -3.5], MX: [-8, -5], BR: [-5, -3], AU: [8, 11], ID: [7, 9], CL: [-4, -3], AR: [-3, -3],
+}
+const UNKNOWN_SPAN = new Set(['RU', 'KZ'])
+
+/** Current UTC offset of an IANA zone, in hours. */
+export function utcOffsetHours(timeZone: string, now = new Date()): number | null {
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? ''
+    if (name === 'GMT') return 0
+    const m = name.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/)
+    if (!m) return null
+    return (m[1] === '-' ? -1 : 1) * (Number(m[2]) + Number(m[3] ?? 0) / 60)
+  } catch {
+    return null
+  }
+}
+
+/** Where a candidate lives, as a UTC offset range. Only their stated home country counts, never a guess from regions. */
+export function candidateUtcRange(homeCountry: string | null | undefined, now = new Date()): [number, number] | null {
+  const country = (homeCountry ?? '').trim().toUpperCase()
+  if (!country || UNKNOWN_SPAN.has(country)) return null
+  if (SPAN[country]) return SPAN[country]
+  const zone = timezoneFor({ homeCountry: country })
+  const offset = zone ? utcOffsetHours(zone, now) : null
+  return offset === null ? null : [offset, offset]
+}
+
+interface Zone {
+  /** Names written out ("Pacific time"): case-insensitive. */
+  words: RegExp | null
+  /** Abbreviations ("PST"): case-sensitive, because "est", "cet" and "ist" are ordinary words in other languages. */
+  abbr: RegExp | null
+  lo: number
+  hi: number
+}
+const zone = (words: string | null, abbr: string | null, lo: number, hi: number): Zone => ({
+  words: words ? new RegExp(words, 'gi') : null,
+  abbr: abbr ? new RegExp(`\\b(?:${abbr})\\b`, 'g') : null,
+  lo,
+  hi,
+})
+
+/**
+ * Time zones as people write them in a posting, each as the UTC offset range it covers (daylight saving widens it by an
+ * hour). Specific zones come before broad ones, and each match is blanked out of the text before the next zone is
+ * tried, so "Eastern Europe" isn't also read as US Eastern.
+ */
+const NAMED_ZONES: Zone[] = [
+  zone('\\beastern europe(?:an)?(?: time)?\\b', 'EET|EEST', 2, 3),
+  zone('\\bcentral europe(?:an)?(?: time)?\\b', 'CET|CEST', 1, 2),
+  zone('\\bsouth(?:-| )?east asia(?:n)?\\b|\\bSEA (?:time|hours|timezone)', null, 7, 9),
+  zone('\\bmiddle east\\b|\\bgulf (?:time|region|hours)|\\buae time\\b', 'GST', 3, 4),
+  zone('\\baustralian? (?:eastern|time|hours)', 'AEST|AEDT', 10, 11),
+  zone('\\bnew zealand (?:time|hours)', 'NZST|NZDT', 12, 13),
+  zone('\\banz (?:time|hours)', 'ANZ', 10, 13),
+  zone('\\bpacific (?:time|standard|daylight)\\b|\\bus pacific\\b|\\bwest coast\\b', 'PST|PDT', -8, -7),
+  zone('\\bmountain (?:time|standard|daylight)\\b|\\bus mountain\\b', 'MST|MDT', -7, -6),
+  zone('\\bcentral (?:time|standard|daylight)\\b|\\bus central\\b', 'CST|CDT', -6, -5),
+  zone('\\beastern (?:time|standard|daylight)\\b|\\bus eastern\\b|\\beast coast\\b', 'EST|EDT', -5, -4),
+  zone('\\bus time ?zones?\\b|\\bus hours\\b|\\bnorth america(?:n)?\\b|\\bu\\.s\\. (?:time|hours)|\\bamericas\\b', null, -8, -4),
+  zone('\\blatam\\b|\\blatin america(?:n)?\\b', null, -6, -3),
+  zone('\\bemea\\b', null, 0, 4),
+  zone('\\beurop(?:e|ean)\\b|\\beu (?:hours|time)', null, 0, 3),
+  zone('\\buk (?:time|hours)|\\bbritish (?:summer )?time\\b|\\bwest(?:ern)? europe(?:an)? time\\b', 'GMT|BST', 0, 1),
+  zone('\\bindia(?:n)? (?:standard )?(?:time|hours)', 'IST', 5.5, 5.5),
+  zone('\\bsingapore (?:time|hours)|\\bhong kong (?:time|hours)|\\bphilippine time\\b|\\bchina (?:standard )?time\\b', 'SGT|HKT|PHT', 8, 8),
+  zone('\\bjapan(?:ese)? (?:standard )?time\\b|\\bkorea(?:n)? (?:standard )?time\\b', 'JST|KST', 9, 9),
+  zone('\\bapac\\b|\\basia[- ]pacific\\b|\\basian? (?:time ?zones?|hours)', null, 5.5, 13),
+]
+
+/** "CST" is China Standard Time in a posting that is about Asia. */
+const ASIA_CONTEXT = /\b(?:china|chinese|beijing|shanghai|taipei|taiwan|singapore|asia|apac)\b/i
+
+/**
+ * The UTC offset range a "timezone_limit" text ties a role to, or null when it names no zone we recognise (then it
+ * excludes no one). Several zones give the range that spans them all.
+ */
+export function parseTimezoneLimit(text: string | null | undefined): [number, number] | null {
+  if (!text) return null
+  let rest = ASIA_CONTEXT.test(text) ? text.replace(/\bCST\b/g, ' ') : text
+  let lo = Infinity
+  let hi = -Infinity
+  const add = (a: number, b: number) => {
+    lo = Math.min(lo, a)
+    hi = Math.max(hi, b)
+  }
+  // Explicit offsets: "UTC+8", "GMT-5 to GMT-8", "UTC+5:30".
+  const OFFSET = /\b(?:UTC|GMT)\s*([+\-\u2212])\s*(\d{1,2})(?::?(\d{2}))?/g
+  for (const m of rest.matchAll(OFFSET)) {
+    const v = (m[1] === '+' ? 1 : -1) * (Number(m[2]) + Number(m[3] ?? 0) / 60)
+    if (Math.abs(v) <= 14) add(v, v)
+  }
+  rest = rest.replace(OFFSET, ' ')
+  for (const z of NAMED_ZONES) {
+    let hit = false
+    for (const re of [z.words, z.abbr]) {
+      if (!re) continue
+      re.lastIndex = 0
+      if (re.test(rest)) {
+        hit = true
+        re.lastIndex = 0
+        rest = rest.replace(re, ' ')
+      }
+    }
+    if (hit) add(z.lo, z.hi)
+  }
+  return Number.isFinite(lo) ? [lo, hi] : null
+}
+
+/** Hours between two offset ranges (0 when they overlap). */
+export function zoneGap(a: [number, number], b: [number, number]): number {
+  if (a[1] < b[0]) return b[0] - a[1]
+  if (b[1] < a[0]) return a[0] - b[1]
+  return 0
+}
+
+/** A remote role tied to hours more than this far from where the candidate lives has too little overlap to work. */
+export const MAX_ZONE_GAP_HOURS = 4
+
+// ---- the checks -------------------------------------------------------------------------------------------------
+
+export function candidateSignals(
+  input: { languages: readonly string[]; homeCountry: string | null; sponsorship: string | null },
+  now = new Date(),
+): CandidateSignals {
+  const home = input.homeCountry && input.homeCountry.toUpperCase() !== 'OTHER' ? input.homeCountry.toUpperCase() : null
+  return {
+    languages: canonicalLanguages(input.languages),
+    homeCountry: home,
+    needsSponsorship: input.sponsorship === 'yes',
+    utcRange: candidateUtcRange(home, now),
+  }
+}
+
+/**
+ * Languages a posting requires that the candidate doesn't speak. English is assumed for everyone (the product, resume
+ * parsing and this app are in English), and a candidate who never listed a language isn't filtered on it.
+ */
+export function missingLanguages(required: readonly string[] | null | undefined, spoken: readonly string[]): string[] {
+  if (!required?.length || !spoken.length) return []
+  const have = new Set(spoken.map(canonicalLanguage))
+  return required.map(canonicalLanguage).filter((l) => l && l !== 'english' && !have.has(l))
+}
+
+type SignalJob = {
+  workplace: string | null
+  countries?: string[] | null
+  job_facts?: JobSignals | null
+}
+
+/** Whether what the posting says about languages, hours and visas rules this candidate out. */
+export function passesSignals(job: SignalJob, who: CandidateSignals | undefined): boolean {
+  const facts = job.job_facts
+  if (!facts || !who) return true
+
+  if (missingLanguages(facts.languages, who.languages).length) return false
+
+  // "Overlap with US hours" only binds a role done from home; an on-site job is wherever it is.
+  const remote = job.workplace !== 'onsite' && job.workplace !== 'hybrid'
+  if (remote && who.utcRange) {
+    const zone = parseTimezoneLimit(facts.timezone_limit)
+    if (zone && zoneGap(zone, who.utcRange) > MAX_ZONE_GAP_HOURS) return false
+  }
+
+  // An explicit "no sponsorship" rules out someone who needs it, unless the job is in the country they live in. A
+  // remote role that names no country says nothing about where the person would work, so it is left to the ranker.
+  if (who.needsSponsorship && facts.visa_sponsorship === 'no') {
+    const countries = job.countries ?? []
+    const local = !!who.homeCountry && countries.includes(who.homeCountry)
+    const placeBound = job.workplace === 'onsite' || job.workplace === 'hybrid' || countries.length > 0
+    if (placeBound && !local) return false
+  }
+  return true
+}

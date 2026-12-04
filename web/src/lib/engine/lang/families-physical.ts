@@ -1,0 +1,71 @@
+import type { FamilyRule } from './families-technical'
+
+/** Hardware, science, care, education, logistics, trades, hospitality and media. Order matters: first match wins. */
+export const PHYSICAL_RULES: FamilyRule[] = [
+  {
+    family: 'hardware',
+    terms: [
+      '機械設計|電気設計|電気電子|回路設計|電子回路|半導体|ハードウェアエンジニア|生産技術|土木|建築設計|施工管理|設備設計|光学設計|構造設計|基板設計|機械エンジニア|電気エンジニア|電気主任技術者|lsi設計|組込みハードウェア',
+      '기계 설계|기계설계|전기 엔지니어|전자 엔지니어|회로 설계|반도체|하드웨어|생산기술|공정 엔지니어|토목|건축 설계|설비 엔지니어|기구 설계|전기 설계|광학',
+      '机械工程师|機械工程師|机械设计|機械設計|电气工程师|電氣工程師|电子工程师|電子工程師|硬件|硬體|结构工程师|結構工程師|土木|工艺工程师|製程工程師|制程工程师|半导体|半導體|集成电路|芯片|晶片|版图|射频|光学工程|电路设计|土建|暖通|机电工程师|機電工程師|自动化工程师|自動化工程師|设备工程师|設備工程師',
+      'ingeniero* (mecanico|electrico|electronico|civil|quimico|industrial|aeronautico|estructural|de procesos|de manufactura|de produccion|de mantenimiento|electromecanico|mecatronico|automotriz|aeroespacial|biomedico|ambiental|petrolero|de minas)|disenador* mecanico|proyectista*|dibujante* (cad|tecnico)',
+      'engenheiro* (mecanico|eletrico|eletronico|civil|quimico|de producao|industrial|de processos|de manutencao|estrutural|aeronautico|de automacao|mecatronico|ambiental|de petroleo|de materiais|biomedico)|projetista*|desenhista tecnico',
+      'maschinenbauingenieur*|ingenieur* maschinenbau|elektroingenieur*|ingenieur* elektrotechnik|konstrukteur*|bauingenieur*|verfahrensingenieur*|verfahrenstechnik*|prozessingenieur*|fertigungsingenieur*|produktionsingenieur*|hardwareentwickler*|hardware entwickler*|schaltungsentwickler*|ingenieur* fur (maschinenbau|elektrotechnik|bauwesen)',
+      'ingenieur* (mecanique|electrique|electronique|genie civil|process|procedes|production|methodes|industrialisation|structure|aeronautique|mecatronique|automatisme|electrotechnique|materiaux|biomedical|environnement|batiment|travaux)|dessinateur* projeteur|dessinateur* industriel|projeteur*|bureau d\'etudes',
+      'ingegnere (meccanico|elettrico|elettronico|civile|chimico|gestionale|edile|strutturista|aerospaziale|di processo|di produzione|energetico|ambientale|biomedico|dell\'automazione)|progettista* (meccanic*|elettric*|elettronic*)|disegnatore* tecnico',
+      'werktuigbouwkundig*|werktuigkundig*|civiel ingenieur*|civieltechnisch*|technisch tekenaar*|constructeur*|procesingenieur*|mechanisch ingenieur*|elektronica ingenieur*|hardware ingenieur*|mechatronica|ontwerp ingenieur*|elektrotechnisch* ingenieur*',
+      'makine muhendisi|elektrik muhendisi|elektronik muhendisi|insaat muhendisi|kimya muhendisi|endustri muhendisi|proses muhendisi|uretim muhendisi|mekatronik muhendisi|otomasyon muhendisi|cevre muhendisi|gida muhendisi|metalurji muhendisi|malzeme muhendisi|bakim muhendisi|harita muhendisi|teknik ressam*',
+      'инженер* конструктор*|инженер* механик*|инженер* электрик*|инженер* электроник*|инженер* технолог*|инженер* строител*|инженер* проектировщик*|конструктор*|схемотехник*|инженер* энергетик*|inzynier (mechanik|elektryk|elektronik|budownictwa|procesu|produkcji|budowy)|konstruktor*|projektant* (mechanik|elektryk|konstrukcji|instalacji)',
+      'insinyur (mesin|listrik|elektro|sipil|kimia|industri|proses|produksi|mekanik|struktur|otomasi|material|pertambangan|perminyakan|lingkungan)|jurutera (mekanikal|elektrik|elektronik|awam|kimia|proses|pengeluaran|struktur|industri|automasi)|ky su (co khi|dien|dien tu|xay dung|hoa|quy trinh|san xuat|tu dong hoa|ket cau|co dien|vat lieu|moi truong|cong nghiep|thiet ke)',
+      'วิศวกรเครื่องกล|วิศวกรไฟฟ้า|วิศวกรอิเล็กทรอนิกส์|วิศวกรโยธา|วิศวกรเคมี|วิศวกรกระบวนการ|วิศวกรการผลิต|วิศวกรอุตสาหการ|วิศวกรโครงสร้าง|วิศวกรออกแบบ|วิศวกรควบคุมงาน|วิศวกรบำรุงรักษา|วิศวกรสิ่งแวดล้อม|วิศวกรโรงงาน|วิศวกรเมคคาทรอนิกส์|مهندس ميكانيكي|مهندس كهرباء|مهندس كهربائي|مهندس الكترونيات|مهندس مدني|مهندس كيميائي|مهندس صناعي|مهندس انتاج|مهندس عمليات|مهندس انشائي|مهندس صيانه|مهندس ميكانيكا|مهندس طيران|مهندس بترول|مهندس مواقع|مهندس موقع',
+      'inhinyerong sibil|inhinyerong mekanikal|inhinyerong elektrikal|inhinyero sibil',
+    ],
+  },
+  {
+    family: 'science',
+    terms: [
+      '研究員|研究開発|研究職|研究者|臨床開発|臨床試験|臨床研究|治験|薬事|化学者|研究アシスタント|ラボ|実験|バイオインフォマティクス|ポスドク|博士研究員|薬理|毒性|地質',
+      '연구원|연구개발|임상시험|임상 연구|임상 개발|인허가|연구 보조|실험실|박사후|생물정보|바이오 연구',
+      '研究员|科学家|科學家|研究助理|研究助手|实验室|實驗室|实验员|臨床研究|临床研究|临床试验|臨床試驗|临床监查|药品注册|医药注册|生物信息|博士后|博士後|化学分析|药物研发|生物学家|化学家',
+      'cientifico*|investigador*|tecnico* de laboratorio|analista de laboratorio|laboratorista*|quimico*|biologo*|microbiolog*|geologo*|fisico*|bioquimico*|investigacion clinica|ensayos clinicos|asuntos regulatorios|investigacion y desarrollo|i+d',
+      'pesquisador*|cientista|tecnico* de laboratorio|analista de laboratorio|quimico*|biologo*|microbiolog*|geologo*|fisico*|pesquisa clinica|estudos clinicos|assuntos regulatorios|pesquisa e desenvolvimento|p&d|bioquimico*',
+      'wissenschaftler*|forscher*|laborant*|chemiker*|biologe|biologin|mikrobiolog*|physiker*|geologe|geologin|labortechniker*|laborleiter*|biotechnolog*|doktorand*|postdoc*|wissenschaftliche* mitarbeiter*|klinische forschung|studienkoordinator*|zulassung*|forschung und entwicklung|f&e|bioinformatiker*|toxikolog*|pharmakolog*|chemielaborant*',
+      'chercheur*|scientifique|technicien* de laboratoire|technicien* labo|laborantin*|chimiste*|biologiste*|microbiologiste*|physicien*|geologue*|doctorant*|attache de recherche clinique|assistant* de recherche clinique|etudes cliniques|recherche clinique|affaires reglementaires|recherche et developpement|ingenieur* de recherche|ingenieur* r&d|bioinformaticien*|toxicolog*|pharmacolog*',
+      'ricercatore*|ricercatrice|scienziat*|tecnico di laboratorio|analista di laboratorio|chimico*|biologo*|microbiolog*|fisico*|geologo*|dottorando*|assegnista*|ricerca clinica|sperimentazione clinica|affari regolatori|ricerca e sviluppo|onderzoeker*|wetenschapper*|laborant*|chemicus|bioloog|microbioloog|natuurkundige*|geoloog|promovendus|klinisch onderzoek|laboratoriummedewerker*|onderzoeksassistent*',
+      'arastirmaci*|bilim insani|bilim adami|laboratuvar*|laborant*|kimyager*|biyolog*|mikrobiyolog*|fizikci*|jeolog*|doktora sonrasi|klinik arastirma|arastirma gorevlisi|научн* сотрудник*|исследовател*|лаборант*|химик*|биолог*|микробиолог*|физик*|геолог*|аспирант*|постдок*|клиническ* исследовани*',
+      'naukowiec|badacz*|laborant*|chemik*|biolog*|mikrobiolog*|fizyk*|geolog*|doktorant*|badania kliniczne|rejestracja produktow|dzial badan i rozwoju|pracownik naukowy|analityk laboratoryjny|peneliti|ilmuwan|analis laboratorium|teknisi laboratorium|asisten laboratorium|ahli kimia|ahli biologi|fisikawan|ahli geologi|penelitian klinis|uji klinis|riset dan pengembangan|penyelidik*|saintis|juruteknik makmal|pegawai penyelidik|penyelidikan dan pembangunan',
+      'nghien cuu vien|nha khoa hoc|ky thuat vien phong thi nghiem|phong thi nghiem|nghien cuu lam sang|nghien cuu va phat trien|chuyen vien nghien cuu|tro ly nghien cuu|นักวิทยาศาสตร์|นักวิจัย|ผู้ช่วยนักวิจัย|นักเคมี|นักชีววิทยา|เจ้าหน้าที่ห้องปฏิบัติการ|ห้องแล็บ|วิจัยและพัฒนา|การวิจัยทางคลินิก|นักจุลชีววิทยา|นักฟิสิกส์|นักธรณีวิทยา',
+      'باحث|باحثه|ابحاث سريريه|بحوث سريريه|الابحاث والتطوير|البحث والتطوير|فني مختبر|اخصائي مختبر|محلل مختبر|مساعد مختبر|عالم احياء|عالم كيمياء|عالم فيزياء|كيميائي|جيولوجي|فيزيائي',
+    ],
+  },
+  {
+    family: 'social_services',
+    terms: [
+      'ソーシャルワーカー|社会福祉士|精神保健福祉士|介護福祉士|介護士|介護職|介護スタッフ|ケアワーカー|生活支援員|生活相談員|児童指導員|相談員|支援員|ケアマネージャー|ケアマネジャー|訪問介護|ホームヘルパー|ヘルパー|児童福祉|障害福祉|カウンセラー',
+      '사회복지사|요양보호사|생활지도원|사회복지|상담사|청소년지도사|활동지원사|복지사|상담 교사|社工|社会工作者|社會工作者|护工|護工|养老护理员|照护员|心理咨询师|心理諮商師|心理諮詢|青少年工作',
+      'trabajador* social*|educador* social*|integrador* social*|trabajo social|gerocultor*|auxiliar de ayuda a domicilio|auxiliar de geriatria|assistente social|educador* social|cuidador* de idosos|assistencia social|agente comunitario',
+      'sozialarbeiter*|sozialpadagog*|sozialassistent*|heilerziehungspfleger*|jugendarbeiter*|schulsozialarbeiter*|alltagsbegleiter*|betreuungskraft|betreuungskrafte|betreuungsassistent*|sozialbetreuer*|familienhelfer*|jugendhilfe|suchtberater*|heilpadagog*',
+      'assistant* social*|educateur* specialise*|moniteur* educateur|travailleur* social*|travailleuse sociale|accompagnant* educatif et social|aide a domicile|auxiliaire de vie|conseiller* en insertion|conseiller* d\'insertion|mediateur* social*|operatore socio sanitario|operatore sociale|mediatore culturale|assistente domiciliare|badante*',
+      'maatschappelijk werker*|sociaal werker*|jeugdhulpverlener*|jongerenwerker*|woonbegeleider*|thuiszorg*|verzorgende*|zorgmedewerker*|gezinsbegeleider*|ambulant* begeleider*|sosyal hizmet uzmani|sosyal calismaci*|psikolojik danisman*|yasli bakimi|hasta ve yasli bakim|социальн* работник*|специалист* по социальной работе|социальн* педагог*|помощник* по уходу|сиделк*',
+      'pracownik* socjaln*|asystent* rodziny|opiekun* osob starszych|opiekun* osob niepelnosprawnych|opiekunka|streetworker*|pekerja sosial|konselor*|kaunselor*|pegawai kebajikan|pekerja kebajikan|pengasuh lansia|penjaga warga emas|cong tac vien xa hoi|nhan vien cong tac xa hoi|cham soc nguoi gia',
+      'นักสังคมสงเคราะห์|ผู้ดูแลผู้สูงอายุ|นักจิตวิทยาการปรึกษา|اخصائي اجتماعي|عامل اجتماعي|مرشد اجتماعي|مرشد نفسي|رعايه المسنين|مرافق مسنين|مستشار اسري',
+    ],
+  },
+  {
+    family: 'healthcare',
+    terms: [
+      '看護師|准看護師|看護助手|看護|医師|薬剤師|歯科医師|歯科衛生士|歯科助手|理学療法士|作業療法士|言語聴覚士|臨床検査技師|診療放射線技師|放射線技師|助産師|保健師|管理栄養士|栄養士|臨床工学技士|獣医|動物看護師|医療事務|臨床心理士|公認心理師|柔道整復師|鍼灸師|視能訓練士|薬局',
+      '간호사|간호조무사|의사|약사|치과의사|치과위생사|물리치료사|작업치료사|임상병리사|방사선사|조산사|영양사|수의사|동물병원|의료기사|한의사|응급구조사|간호|원무|임상심리사',
+      '护士|護士|护理|護理|医生|醫生|醫師|医师|药剂师|藥劑師|药师|藥師|牙医|牙醫|牙科|物理治疗师|物理治療師|治疗师|治療師|康复|復健|医学检验|檢驗師|放射|助产士|营养师|營養師|兽医|獸醫|临床医生|心理治疗师|中医|针灸|推拿|医疗助理',
+      'enfermero*|enfermera*|auxiliar de enfermeria|tecnico* en enfermeria|medico*|farmaceutico*|dentista*|odontolog*|fisioterapeuta*|psicolog*|terapeuta*|nutricionista*|radiologo*|tecnico* en radiologia|matrona*|partera*|veterinario*|cuidador*|auxiliar de farmacia|paramedico*',
+      'enfermeiro*|enfermeira*|tecnico* de enfermagem|auxiliar de enfermagem|farmaceutico*|odontolog*|fisioterapeuta*|psicolog*|nutricionista*|tecnico* de radiologia|parteira*|fonoaudiolog*|biomedico*|krankenpfleger*|gesundheits und krankenpfleger*|pflegefachfrau|pflegefachmann|pflegefachkraft|pflegekraft|pflegekrafte|pflegehelfer*|pflegeassistent*|altenpfleger*|pflegedienstleit*',
+      'arzt|arztin|facharzt*|oberarzt*|assistenzarzt*|zahnarzt*|zahnmedizinische* fachangestellte*|medizinische* fachangestellte*|physiotherapeut*|ergotherapeut*|logopad*|apotheker*|hebamme*|psychotherapeut*|tierarzt*|rettungssanitater*|notfallsanitater*|radiologieassistent*|diatassistent*',
+      'infirmier*|infirmiere*|aide soignant*|medecin*|chirurgien*|pharmacien*|chirurgien dentiste|kinesitherapeute*|ergotherapeute*|orthophoniste*|psychologue*|sage femme|veterinaire*|assistant* dentaire|preparateur* en pharmacie|manipulateur* radio|ambulancier*|dieteticien*|osteopathe*',
+      'infermier*|medico|farmacista*|odontoiatra*|igienista dentale|fisioterapista*|logopedista*|psicolog*|ostetric*|veterinario*|tecnico di radiologia|tecnico sanitario|dietista*|fisiatra*|verpleegkundige*|verpleger*|huisarts*|tandarts*|apotheker*|fysiotherapeut*|ergotherapeut*|logopedist*|verloskundige*|dierenarts*|doktersassistent*|tandartsassistent*',
+      'hemsire*|doktor*|hekim*|eczaci*|dis hekimi|fizyoterapist*|diyetisyen*|veteriner*|saglik memuru|paramedik*|hasta bakici*|tibbi sekreter*|медсестр*|медицинск* сестр*|врач*|хирург*|фармацевт*|провизор*|стоматолог*|физиотерапевт*|терапевт*|акушер*|ветеринар*|фельдшер*|диетолог*|анестезиолог*|кардиолог*|невролог*|педиатр*',
+      'pielegniark*|pielegniarz*|opiekun medyczny|lekarz*|lekarka|chirurg*|farmaceut*|stomatolog*|dentysta*|fizjoterapeut*|poloznik*|weterynarz*|ratownik* medyczn*|dietetyk*|diagnosta laboratoryjny|logopeda*|perawat|dokter|apoteker|dokter gigi|fisioterapis|psikolog*|ahli gizi|bidan|dokter hewan|jururawat|doktor|ahli farmasi|doktor gigi|doktor haiwan',
+      'dieu duong|y ta|bac si|duoc si|nha thuoc|nha si|ky thuat vien xet nghiem|ky thuat vien x quang|ho sinh|chuyen gia dinh duong|พยาบาล|แพทย์|เภสัชกร|ทันตแพทย์|นักกายภาพบำบัด|นักกิจกรรมบำบัด|นักรังสีการแพทย์|นักเทคนิคการแพทย์|นักโภชนาการ|นักจิตวิทยา|สัตวแพทย์|ผดุงครรภ์|เวชระเบียน',
+      'ممرض|ممرضه|تمريض|طبيب|طبيبه|صيدلي|صيدلانيه|طبيب اسنان|اخصائي علاج طبيعي|اخصائي نفسي|قابله|طبيب بيطري|فني اشعه|اخصائي تغذيه|مسعف|فني صيدليه|اخصائي علاج وظيفي|nars|parmasyutiko|beterinaryo*|komadrona',
+    ],
+  },
+]

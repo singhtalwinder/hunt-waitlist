@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
-import { currencyForCountry } from '@/lib/currency'
+import { currencyForCountry, isCurrency } from '@/lib/currency'
 import { regionForCountry } from '@/lib/engine/location'
 
 export const REGIONS = ['us', 'uk', 'eu', 'other'] as const
@@ -115,6 +115,35 @@ export const EMPLOYMENT_TYPES = [
   { id: 'internship', label: 'Internship' },
 ] as const
 
+/**
+ * Spoken and written languages offered as chips. Anything not in this list can still be typed.
+ * Programming languages belong in skills, not here.
+ */
+export const LANGUAGES = [
+  'English',
+  'Spanish',
+  'French',
+  'German',
+  'Portuguese',
+  'Mandarin',
+  'Cantonese',
+  'Arabic',
+  'Hindi',
+  'Japanese',
+  'Korean',
+  'Italian',
+  'Dutch',
+  'Polish',
+  'Russian',
+  'Turkish',
+  'Swedish',
+  'Danish',
+  'Norwegian',
+  'Finnish',
+  'Greek',
+  'Hebrew',
+] as const
+
 export { COUNTRIES, countryLabel } from './countries'
 
 const ids = <T extends readonly { id: string }[]>(list: T) => list.map((o) => o.id) as [T[number]['id'], ...T[number]['id'][]]
@@ -128,7 +157,22 @@ export const resumeProfileSchema = z.object({
   yearsExperience: z.number().nullable().describe('Total years of professional experience'),
   seniority: z.enum(SENIORITIES).describe('Level of their most recent role'),
   roleFamilies: z.array(z.enum(ROLE_FAMILIES)).max(3).describe('The job families they fit, most likely first'),
-  skills: z.array(z.string()).max(30).describe('Concrete tools, languages and domains, most important first'),
+  skills: z.array(z.string()).max(30).describe('Concrete tools, programming languages and domains, most important first'),
+  languages: z
+    .array(z.string())
+    .max(8)
+    .default([])
+    .describe('Spoken or written human languages named on the resume, as English names (e.g. English, German). Never programming languages. Empty if the resume does not name any.'),
+  desiredSalary: z
+    .number()
+    .nullable()
+    .default(null)
+    .describe('Yearly salary they want if the resume states a desired, expected or target figure. Convert monthly to yearly. Null if none is listed. Do not use current or last pay unless the resume says that is what they want.'),
+  desiredSalaryCurrency: z
+    .string()
+    .nullable()
+    .default(null)
+    .describe('ISO 4217 code for desiredSalary, e.g. USD, GBP, EUR. Null if the resume does not name a currency.'),
   experience: z
     .array(
       z.object({
@@ -196,6 +240,9 @@ export function emptyProfile(): ResumeProfile {
     seniority: 'mid',
     roleFamilies: [],
     skills: [],
+    languages: [],
+    desiredSalary: null,
+    desiredSalaryCurrency: null,
     experience: [],
     education: [],
   }
@@ -207,8 +254,8 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     workplaces: ['remote', 'hybrid', 'onsite'],
     seniorities: profile ? adjacentSeniorities(profile.seniority) : [],
     roleFamilies: profile?.roleFamilies ?? [],
-    minSalary: null,
-    salaryCurrency: null,
+    minSalary: profile?.desiredSalary ?? null,
+    salaryCurrency: profile?.desiredSalaryCurrency ?? null,
     direction: null,
     strictness: 'mostly-strong',
     strengths: [],
@@ -249,6 +296,108 @@ export function applyCareerChange(levels: Preferences['seniorities'], change: Pr
   return levels.includes(below) ? levels : [below, ...levels]
 }
 
+/** Tools and programming languages that sometimes leak into a "languages spoken" list. */
+const NOT_SPOKEN = new Set(
+  [
+    'python', 'javascript', 'typescript', 'java', 'c', 'c++', 'c#', 'go', 'golang', 'rust', 'ruby', 'php', 'swift',
+    'kotlin', 'scala', 'sql', 'r', 'html', 'css', 'bash', 'shell', 'matlab', 'perl', 'haskell', 'lua', 'dart',
+    'objective-c', 'assembly', 'vba', 'sas', 'julia', 'elixir', 'clojure', 'groovy', 'fortran', 'cobol',
+  ].map((s) => s.toLowerCase()),
+)
+
+const LANGUAGE_ALIASES: Record<string, string> = {
+  deutsch: 'German',
+  francais: 'French',
+  français: 'French',
+  espanol: 'Spanish',
+  español: 'Spanish',
+  castellano: 'Spanish',
+  portugues: 'Portuguese',
+  português: 'Portuguese',
+  chinese: 'Mandarin',
+  'mandarin chinese': 'Mandarin',
+  'cantonese chinese': 'Cantonese',
+  nederlands: 'Dutch',
+  italiano: 'Italian',
+  polski: 'Polish',
+  svenska: 'Swedish',
+}
+
+function titleCaseLanguage(name: string): string {
+  return name
+    .split(/\s+/)
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : part))
+    .join(' ')
+}
+
+/** English names, no proficiency notes, no programming languages, de-duplicated. */
+export function normalizeLanguages(list: readonly string[] | null | undefined, max = 8): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of list ?? []) {
+    const stripped = raw.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()
+    if (!stripped) continue
+    const key = stripped.toLowerCase()
+    if (NOT_SPOKEN.has(key)) continue
+    const named = LANGUAGE_ALIASES[key] ?? titleCaseLanguage(stripped)
+    const id = named.toLowerCase()
+    if (seen.has(id) || NOT_SPOKEN.has(id)) continue
+    seen.add(id)
+    out.push(named)
+    if (out.length >= max) break
+  }
+  return out
+}
+
+function readSalaryCurrency(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const t = raw.trim().toUpperCase()
+  if (isCurrency(t)) return t
+  if (t === '$' || t === 'US$' || t === 'DOLLAR' || t === 'DOLLARS') return 'USD'
+  if (t === '£' || t === 'POUND' || t === 'POUNDS' || t === 'STERLING') return 'GBP'
+  if (t === '€' || t === 'EURO' || t === 'EUROS') return 'EUR'
+  return null
+}
+
+function readDesiredSalary(n: number | null | undefined): number | null {
+  if (n == null || !Number.isFinite(n) || n <= 0) return null
+  return Math.round(n)
+}
+
+/** Cleans LLM or legacy profile extras so matching and onboarding see a stable shape. */
+export function normalizeResumeProfile(profile: ResumeProfile): ResumeProfile {
+  const desiredSalary = readDesiredSalary(profile.desiredSalary)
+  return {
+    ...profile,
+    languages: normalizeLanguages(profile.languages),
+    desiredSalary,
+    desiredSalaryCurrency: desiredSalary ? readSalaryCurrency(profile.desiredSalaryCurrency) : null,
+  }
+}
+
+/** Resume already named spoken languages or a salary target, so onboarding can skip asking. */
+export function resumeSupplies(profile: ResumeProfile | null | undefined): { languages: boolean; salary: boolean } {
+  return {
+    languages: (profile?.languages.length ?? 0) > 0,
+    salary: profile?.desiredSalary != null && profile.desiredSalary > 0,
+  }
+}
+
+/** Ask for languages unless they already picked some or the resume listed them. */
+export function onboardingNeedsLanguages(profile: ResumeProfile | null | undefined, chosen: readonly string[]): boolean {
+  return chosen.length === 0 && !resumeSupplies(profile).languages
+}
+
+/** Ask for a salary floor unless they already set one (including "no minimum") or the resume listed a target. */
+export function onboardingNeedsSalary(
+  profile: ResumeProfile | null | undefined,
+  minSalary: number | null,
+  answered: boolean,
+): boolean {
+  if (answered) return false
+  return minSalary == null && !resumeSupplies(profile).salary
+}
+
 /** Their level plus one either side: a senior engineer should see staff roles and some mid roles. */
 export function adjacentSeniorities(level: (typeof SENIORITIES)[number]): (typeof SENIORITIES)[number][] {
   const ladder = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal'] as const
@@ -264,8 +413,8 @@ export function adjacentSeniorities(level: (typeof SENIORITIES)[number]): (typeo
 export function readProfile(value: unknown): ResumeProfile | null {
   if (!value) return null
   const parsed = resumeProfileSchema.safeParse(value)
-  if (parsed.success) return parsed.data
-  return { ...emptyProfile(), ...(typeof value === 'object' ? (value as Partial<ResumeProfile>) : {}) }
+  if (parsed.success) return normalizeResumeProfile(parsed.data)
+  return normalizeResumeProfile({ ...emptyProfile(), ...(typeof value === 'object' ? (value as Partial<ResumeProfile>) : {}) })
 }
 
 /** A brand-new account already holds a blank profile, so "has a profile" has to mean it says something. */
@@ -305,6 +454,7 @@ export function candidateEmbeddingText(profile: ResumeProfile, prefs: Preference
     `Looking for: ${families.join(', ') || 'open'} roles, ${(prefs.seniorities.length ? prefs.seniorities : [profile.seniority]).join('/')} level.`,
     profile.summary,
     profile.skills.length ? `Skills: ${profile.skills.join(', ')}` : '',
+    profile.languages.length ? `Languages: ${profile.languages.join(', ')}` : '',
     ...recent,
     prefs.targetRoles.length ? `Aiming for: ${prefs.targetRoles.join(', ')}` : '',
     prefs.careerChange === 'switch' ? 'Changing career into a new field' : '',

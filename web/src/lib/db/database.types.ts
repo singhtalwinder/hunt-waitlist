@@ -105,12 +105,15 @@ export type Database = {
           careers_url: string | null
           company_type: string | null
           consecutive_failures: number
+          country: string | null
+          country_source: string | null
           created_at: string
           discovered_from: string
           discovered_via_company_id: string | null
           discovery_hint: Json | null
           domain: string
           evaluated_at: string | null
+          evaluation_claimed_at: string | null
           facts_at: string | null
           facts_confidence: string | null
           facts_source: string | null
@@ -144,12 +147,15 @@ export type Database = {
           careers_url?: string | null
           company_type?: string | null
           consecutive_failures?: number
+          country?: string | null
+          country_source?: string | null
           created_at?: string
           discovered_from?: string
           discovered_via_company_id?: string | null
           discovery_hint?: Json | null
           domain: string
           evaluated_at?: string | null
+          evaluation_claimed_at?: string | null
           facts_at?: string | null
           facts_confidence?: string | null
           facts_source?: string | null
@@ -183,12 +189,15 @@ export type Database = {
           careers_url?: string | null
           company_type?: string | null
           consecutive_failures?: number
+          country?: string | null
+          country_source?: string | null
           created_at?: string
           discovered_from?: string
           discovered_via_company_id?: string | null
           discovery_hint?: Json | null
           domain?: string
           evaluated_at?: string | null
+          evaluation_claimed_at?: string | null
           facts_at?: string | null
           facts_confidence?: string | null
           facts_source?: string | null
@@ -387,6 +396,66 @@ export type Database = {
             columns: ["candidate_id"]
             isOneToOne: false
             referencedRelation: "candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employer_submissions: {
+        Row: {
+          candidate_id: string | null
+          checked_at: string | null
+          company_id: string | null
+          company_name: string | null
+          created_at: string
+          detail: string | null
+          domain: string
+          id: string
+          jobs_found: number | null
+          status: string
+          submitted_url: string
+          user_id: string
+        }
+        Insert: {
+          candidate_id?: string | null
+          checked_at?: string | null
+          company_id?: string | null
+          company_name?: string | null
+          created_at?: string
+          detail?: string | null
+          domain: string
+          id?: string
+          jobs_found?: number | null
+          status?: string
+          submitted_url: string
+          user_id: string
+        }
+        Update: {
+          candidate_id?: string | null
+          checked_at?: string | null
+          company_id?: string | null
+          company_name?: string | null
+          created_at?: string
+          detail?: string | null
+          domain?: string
+          id?: string
+          jobs_found?: number | null
+          status?: string
+          submitted_url?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employer_submissions_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employer_submissions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -971,6 +1040,47 @@ export type Database = {
           method: string
         }[]
       }
+      jobs_needing_facts: {
+        Args: { p_limit?: number }
+        Returns: {
+          company_name: string | null
+          department: string | null
+          description: string | null
+          id: string
+          location_raw: string | null
+          title: string
+        }[]
+      }
+      market_health: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active: number
+          country: string
+          demand: number
+          job_companies: number
+          jobs: number
+          jobs_7d: number
+          needs_review: number
+          pipeline: number
+          rejected_no_source: number
+          rejected_other: number
+          unevaluated: number
+        }[]
+      }
+      refresh_company_countries: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      claim_evaluation_candidates: {
+        Args: { p_ids: string[]; p_lease_minutes?: number; p_limit: number }
+        Returns: {
+          company_id: string
+          discovered_from: string
+          domain: string
+          industry: string | null
+          region: string
+        }[]
+      }
       close_jobs: {
         Args: { p_ids: string[]; p_reason: string }
         Returns: number
@@ -1009,9 +1119,12 @@ export type Database = {
       shortlist_jobs: {
         Args: {
           p_candidate_id: string
+          p_countries?: string[]
           p_exclude_company_ids?: string[]
+          p_languages?: string[]
           p_limit?: number
           p_regions?: string[]
+          p_scope_regions?: string[]
           p_seniorities?: string[]
           p_since?: string
           p_workplaces?: string[]

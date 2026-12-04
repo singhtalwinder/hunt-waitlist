@@ -203,7 +203,7 @@ describe('languageNamed', () => {
 
   it('keeps only named languages in normalised facts', () => {
     const facts = normalizeJobFacts(rawJob({ languages: ['German', 'Mandarin'] }), 'Verhandlungssicheres Deutsch.')
-    expect(facts.languages).toEqual(['German'])
+    expect(facts.languages).toEqual(['german'])
   })
 })
 
@@ -220,5 +220,20 @@ describe('merge policies', () => {
     expect(mergeRoleFamily('other', 'engineering')).toBe('engineering')
     expect(mergeRoleFamily(null, 'finance')).toBe('finance')
     expect(mergeRoleFamily('sales', 'engineering', 'model')).toBe('engineering')
+  })
+})
+
+describe('native language names', () => {
+  it('recognises languages by their native spelling', () => {
+    expect(languageNamed('korean', '한국어 능통자')).toBe(true)
+    expect(languageNamed('cantonese', '廣東話必須')).toBe(true)
+    expect(languageNamed('hindi', 'हिन्दी आवश्यक')).toBe(true)
+    expect(languageNamed('arabic', 'العربية مطلوبة')).toBe(true)
+    expect(languageNamed('thai', 'ใช้ภาษาไทย')).toBe(true)
+    expect(languageNamed('japanese', '日本語必須')).toBe(true)
+    expect(languageNamed('mandarin', '普通話優先')).toBe(true)
+    expect(languageNamed('russian', 'требуется русский')).toBe(true)
+    expect(languageNamed('turkish', 'Türkçe şart')).toBe(true)
+    expect(languageNamed('korean', 'Fluent Spanish required')).toBe(false)
   })
 })

@@ -13,6 +13,7 @@ export const PRODUCT_EVENTS = [
   'email_opened',
   'email_clicked',
   'matches_checked',
+  'employer_submitted',
 ] as const
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number]
@@ -31,6 +32,7 @@ export const EVENT_LABELS: Record<ProductEventName, string> = {
   email_opened: 'Email opened',
   email_clicked: 'Email clicked',
   matches_checked: 'Checked matches',
+  employer_submitted: 'Employer submitted',
 }
 
 /** Onboarding screens in the order people see them, used for the drop-off table. */
@@ -50,7 +52,8 @@ export const ONBOARDING_STEPS = [
   { id: 'workCountries', label: 'Where they can work' },
   { id: 'sponsorship', label: 'Visa' },
   { id: 'employmentTypes', label: 'Employment type' },
-  { id: 'minSalary', label: 'Salary floor' },
+  { id: 'languages', label: 'Languages' },
+  { id: 'minSalary', label: 'Salary expectation' },
   { id: 'avoid', label: 'Dealbreakers' },
   { id: 'strictness', label: 'Focus' },
   { id: 'review', label: 'Review profile' },
@@ -116,6 +119,7 @@ export function eventDetail(name: ProductEventName | string, props: Record<strin
     return props.returning ? (unseen ? `${unseen} new since last look` : 'Returned') : 'First look'
   }
   if (name === 'account_created' && typeof props.method === 'string') return props.method
+  if (name === 'employer_submitted') return [props.status, props.tld ? `.${props.tld}` : ''].filter((p) => typeof p === 'string' && p).join(' · ')
   if (name === 'resume_skipped') return 'Skipped upload'
   return ''
 }

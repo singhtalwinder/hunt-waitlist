@@ -4,6 +4,7 @@ import { after } from 'next/server'
 import { MatchBoard, type MatchTab } from '@/components/app/match-board'
 import { TrackOnce } from '@/components/app/track-once'
 import type { MatchCardData } from '@/components/app/match-card'
+import { AddEmployer } from '@/components/app/add-employer'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
 import { PageExit } from '@/components/motion/page-transition'
@@ -11,6 +12,7 @@ import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
+import { loadSubmissions } from '@/lib/candidate/submissions-server'
 import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
 import { htmlToText } from '@/lib/engine/text'
@@ -18,6 +20,7 @@ import { logoFor } from '@/lib/live/brands'
 import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, parseSelectedMatch, postedMs, salarySortValue } from '@/lib/match/list'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import { createServiceClient } from '@/lib/supabase/service'
+import { dispatchMatch, runInline } from '@/lib/trigger/dispatch'
 
 const TABS = [
   { id: 'new', label: 'For you' },
@@ -29,8 +32,8 @@ const TABS = [
 // "Try again" on a stuck first run matches in the background, which can take a while.
 export const maxDuration = 120
 
-/** First matches normally take under a minute; past this the run has died and the spinner would never end. */
-const MATCH_STALE_MS = 180_000
+/** First matches normally take under a minute. The worker is allowed 5 minutes, plus retries, so don't call it dead at 3. */
+const MATCH_STALE_MS = 360_000
 const isMatchStale = (completedAt: string | null) => !!completedAt && Date.now() - new Date(completedAt).getTime() > MATCH_STALE_MS
 
 function ago(iso: string | null): string | null {
@@ -136,12 +139,27 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
   const stillMatching = tab === 'new' && !matches.length && !candidate.last_matched_at
   // The clock starts at the last save (onboarding or a profile edit), which is when matching was last asked for.
   const matchStalled = isMatchStale(candidate.updated_at)
+
+  // If onboarding's enqueue was lost, this page starts the run. Idempotent on Trigger, so polling can't stack jobs.
+  // Inline matching is too slow to kick off on every refresh; wait until the first attempt is clearly dead.
+  if (stillMatching && (!runInline() || matchStalled)) {
+    after(async () => {
+      if (matchStalled) await db.from('candidates').update({ last_matched_at: null }).eq('id', candidate.id)
+      await dispatchMatch(candidate.id, { reason: 'onboarding', force: matchStalled }).catch((err) =>
+        console.error('matches page kickoff failed', { candidateId: candidate.id, err }),
+      )
+    })
+  }
+
   const reasons = tab === 'new' ? emptyReasons(prefs) : []
   // Only the empty state offers the alert, so only read whether it is already on when that is what is showing.
   const showAlert = tab === 'new' && !stillMatching && !matches.length
   const alertOn = showAlert
     ? ((await db.from('candidates').select('notify_when_matches').eq('id', candidate.id).maybeSingle()).data?.notify_when_matches ?? true)
     : false
+
+  // Someone whose target company isn't in the list can add it; only the empty "for you" view offers the form in full.
+  const employers = tab === 'new' && !stillMatching && !matches.length ? await loadSubmissions(user.id) : null
 
   const subtitle =
     tab === 'new'
@@ -205,6 +223,12 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
                     Edit preferences
                   </Link>
                   <MatchAlertButton initial={alertOn} />
+                </div>
+              )}
+              {employers && (
+                <div className="mt-8 border-t border-gray-100 pt-6 text-left">
+                  <h3 className="mb-2 font-hunt text-base font-bold">Missing a company you&apos;d love to work for?</h3>
+                  <AddEmployer compact submissions={employers.submissions} left={employers.left} now={employers.now} />
                 </div>
               )}
             </div>

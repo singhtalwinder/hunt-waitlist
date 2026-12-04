@@ -4,8 +4,10 @@ import { useEffect, useState, useTransition } from 'react'
 import { retryMatch } from '@/app/app/actions'
 import { RefreshPoller } from './refresh-poller'
 
-/** How long after a retry we give the new run before saying it is stuck again. */
-const RETRY_GRACE_MS = 90_000
+/** How long after a retry we give the new run before saying it is stuck again. The stall clock is 6 minutes. */
+const RETRY_GRACE_MS = 180_000
+/** Keep polling for as long as the server will still treat this as "in progress" (6 minutes at 4s). */
+const POLL_TIMES = 90
 
 /**
  * Shown while a new account's first matches are being found. Matching normally takes under a minute, so if it has
@@ -52,7 +54,7 @@ export function MatchStatus({ stalled }: { stalled: boolean }) {
 
   return (
     <div className="fade-up rounded-2xl border border-gray-200 bg-white p-6 text-center sm:p-10">
-      <RefreshPoller />
+      <RefreshPoller everyMs={4000} maxTimes={POLL_TIMES} />
       <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-orange-100 border-t-primary" />
       <h2 className="font-hunt text-xl font-bold">{retrying ? 'Trying again…' : 'Finding your matches…'}</h2>
       <p className="mt-2 text-gray-600">We&apos;re reading through every open role at our companies for you. This takes about a minute.</p>

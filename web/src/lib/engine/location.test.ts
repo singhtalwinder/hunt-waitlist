@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLocation, regionBoost } from './location'
+import { companyMarketRegion, parseLocation, regionBoost } from './location'
 
 describe('parseLocation', () => {
   const cases: [string, Partial<ReturnType<typeof parseLocation>>][] = [
@@ -30,6 +30,56 @@ describe('parseLocation', () => {
     ['東京', { countries: ['JP'], regions: ['other'] }],
     ['台北', { countries: ['TW'], regions: ['other'] }],
   ]
+  describe('remote areas', () => {
+    it('reads "Remote - APAC" as those countries, not as open to everyone', () => {
+      const p = parseLocation('Remote - APAC')
+      expect(p.workplace).toBe('remote')
+      expect(p.remoteScope).toBe('other')
+      expect(p.regions).toEqual(['other'])
+      expect(p.inRegion).toBe(true)
+      for (const c of ['SG', 'JP', 'IN', 'AU', 'KR']) expect(p.countries).toContain(c)
+      expect(p.countries).not.toContain('US')
+    })
+
+    it('keeps a specific area narrower than a broad one', () => {
+      const sea = parseLocation('Remote (Southeast Asia)').countries
+      expect(sea).toContain('VN')
+      expect(sea).not.toContain('JP')
+      expect(sea).not.toContain('IN')
+      expect(parseLocation('Remote, Asia').countries).toContain('IN')
+      expect(parseLocation('Remote, Asia').countries).not.toContain('AU')
+    })
+
+    it('covers other parts of the world the same way', () => {
+      expect(parseLocation('Remote - LATAM').countries).toEqual(expect.arrayContaining(['BR', 'MX', 'AR']))
+      expect(parseLocation('Remote (Middle East & Africa)').countries).toEqual(expect.arrayContaining(['AE', 'NG', 'ZA']))
+      expect(parseLocation('Remote - GCC').countries).toEqual(expect.arrayContaining(['AE', 'SA']))
+      expect(parseLocation('Remote ANZ').countries.sort()).toEqual(['AU', 'FJ', 'NZ', 'PG'])
+    })
+
+    it('does not treat South Africa as all of Africa', () => {
+      const p = parseLocation('Remote - South Africa')
+      expect(p.countries).toEqual(['ZA'])
+    })
+
+    it('reads a time zone as its part of the world', () => {
+      expect(parseLocation('Remote (SGT)').countries).toEqual(expect.arrayContaining(['SG', 'JP', 'AU']))
+      expect(parseLocation('Remote, AEST hours').countries).toEqual(expect.arrayContaining(['AU', 'NZ']))
+    })
+
+    it('still lets "worldwide" win and ignores areas next to an office', () => {
+      expect(parseLocation('Remote - Worldwide (APAC friendly)').remoteScope).toBe('global')
+      const office = parseLocation('Singapore, APAC HQ')
+      expect(office.workplace).toBe('onsite')
+      expect(office.countries).toEqual(['SG'])
+    })
+
+    it('keeps Europe when a posting names it alongside an area', () => {
+      const p = parseLocation('Remote - Europe or APAC')
+      expect(p.regions.sort()).toEqual(['eu', 'other'])
+    })
+  })
+
   for (const [input, expected] of cases) {
     it(input, () => {
       const parsed = parseLocation(input)
@@ -57,5 +107,14 @@ describe('parseLocation', () => {
     expect(parseLocation(null, { countryCodes: ['ZZ'] }).inRegion).toBe(false)
     expect(parseLocation(null).inRegion).toBeNull()
     expect(parseLocation('Remote', { workplace: 'remote', countryCodes: ['US'] }).remoteScope).toBe('us')
+  })
+})
+
+describe('companyMarketRegion', () => {
+  it('uses the stored region, then HQ country, then country', () => {
+    expect(companyMarketRegion({ region: 'eu', hq_country: 'US' })).toBe('eu')
+    expect(companyMarketRegion({ region: 'unknown', hq_country: 'DE' })).toBe('eu')
+    expect(companyMarketRegion({ region: 'unknown', country: 'IN' })).toBe('other')
+    expect(companyMarketRegion({ region: 'unknown' })).toBeNull()
   })
 })

@@ -11,6 +11,8 @@
  *   npm run ops -- industries [limit]  classify active companies that have no industry yet (from their job titles)
  *   npm run ops -- families            re-run role_family from title for every active job (picks up new families)
  *   npm run ops -- regions             re-derive countries/regions/in_region for every job marked out of region (run after widening the markets)
+ *   npm run ops -- countries           fill in every company's country (from its roles, else its domain) for the markets page
+ *   npm run ops -- facts [limit]       read postings nobody has read yet (languages, time zone, visa stance); 600 per batch, repeats until `limit` (default 3000)
  */
 import { closeBrowser } from '../src/lib/engine/browser'
 import { roleFamilyFromTitle } from '../src/lib/engine/classify'
@@ -19,6 +21,8 @@ import { classifyIndustry } from '../src/lib/engine/industry'
 import { scrapeCompany } from '../src/lib/engine/scrape'
 import { needsBrowser } from '../src/lib/engine/types'
 import { deriveFields, embedPending, enrichPending } from '../src/lib/engine/enrich'
+import { refreshCompanyCountries } from '../src/lib/engine/discovery/countries'
+import { extractPendingJobFacts } from '../src/lib/engine/facts/run'
 import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
 import { selectAll, chunk } from '../src/lib/db/paginate'
@@ -200,7 +204,18 @@ if (command === 'enrich') {
     console.log(`scanned ${scanned} · out of region ${checked} · now in region ${moved}`)
   }
   console.log(`done: ${moved} of ${checked} out-of-region jobs are now in region`)
+} else if (command === 'countries') {
+  console.log(await refreshCompanyCountries(db))
+} else if (command === 'facts') {
+  const cap = Number(arg) || 3000
+  let done = 0
+  while (done < cap) {
+    const stats = await extractPendingJobFacts(db, { limit: Math.min(600, cap - done), concurrency: 10 })
+    done += stats.picked
+    console.log(`picked ${stats.picked} · saved ${stats.saved} · failed ${stats.failed} · tokens in ${stats.tokens.input} out ${stats.tokens.output}`)
+    if (stats.picked < 600 || stats.saved === 0) break
+  }
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit]')
   process.exit(1)
 }

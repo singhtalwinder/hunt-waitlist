@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib'
 import { httpFetch, USER_AGENT } from '../http'
+import { assertPublicUrl } from '../ssrf'
 import { decodeEntities, rootDomain } from '../text'
 import { isJobDetailUrl, listingScore } from './urls'
 
@@ -31,6 +32,7 @@ export interface CrawlOptions {
 /** Reads a sitemap file, transparently handling .gz. Returns null when it is missing or not XML. */
 async function readSitemapText(url: string): Promise<string | null> {
   try {
+    await assertPublicUrl(url)
     const res = await fetch(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/xml,text/xml,application/gzip,*/*;q=0.5' },
       redirect: 'follow',

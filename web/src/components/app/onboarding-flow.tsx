@@ -20,6 +20,9 @@ import {
   EMPLOYMENT_TYPES,
   emptyProfile,
   hasProfileContent,
+  normalizeLanguages,
+  onboardingNeedsLanguages,
+  onboardingNeedsSalary,
   readProfile,
   SPONSORSHIP,
   STRENGTHS,
@@ -41,11 +44,12 @@ import {
   type EducationRow,
   type ExperienceRow,
 } from '@/lib/candidate/history'
-import { CURRENCIES } from '@/lib/currency'
 import { countriesFromText } from '@/lib/engine/location'
 import { createClient } from '@/lib/supabase/client'
-import { ChipGroup, OptionList } from './chips'
+import { OptionList } from './chips'
 import { CountryPicker } from './country-picker'
+import { LanguagePicker } from './language-picker'
+import { SalaryField } from './salary-field'
 import { TitlePicker } from './title-picker'
 import { EducationEditor, ExperienceEditor } from './history-editor'
 import { ProfileForm } from './profile-form'
@@ -69,6 +73,11 @@ export interface OnboardingInitial extends SaveProfileInput {
   resume: { exists: boolean; stalled: boolean }
 }
 
+function guessHomeCountry(profile: ResumeProfile | null | undefined): string | null {
+  if (!profile?.location) return null
+  return countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) ?? countryFromName(profile.location)
+}
+
 const POLL_MS = 2000
 /** A read that takes this long died with its function; stop waiting and let them fill in the profile. */
 const GIVE_UP_MS = 120_000
@@ -82,6 +91,7 @@ type Question =
   | (Common & { kind: 'titles'; key: 'targetRole'; placeholder: string })
   | (Common & { kind: 'select'; key: 'homeCountry'; options: readonly Option[] })
   | (Common & { kind: 'countries'; key: 'workCountries' })
+  | (Common & { kind: 'languages'; key: 'languages' })
   | (Common & { kind: 'salary'; key: 'minSalary' })
 
 /**
@@ -152,7 +162,7 @@ const QUESTIONS: readonly Question[] = [
     kind: 'select',
     section: 'Where you can work',
     key: 'homeCountry',
-    prompt: 'Which country do you live in?',
+    prompt: 'Where do you live?',
     hint: 'So we can tell a job near you from one that means moving.',
     options: COUNTRIES,
   },
@@ -194,11 +204,18 @@ const QUESTIONS: readonly Question[] = [
     optional: true,
   },
   {
+    kind: 'languages',
+    section: 'The terms',
+    key: 'languages',
+    prompt: 'Which languages can you work in?',
+    hint: 'Spoken and written, not programming languages. We use this when a job asks for one. English is fine on its own.',
+  },
+  {
     kind: 'salary',
     section: 'The terms',
     key: 'minSalary',
-    prompt: 'What is the lowest base salary you would consider?',
-    hint: 'We only apply it to jobs that list their pay, and we allow a small margin.',
+    prompt: 'What is your annual salary expectation?',
+    hint: 'Yearly, before tax. We use it as a floor on jobs that list their pay, with a little room.',
     optional: true,
   },
   {
@@ -229,13 +246,17 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     targetRoles: initial.preferences.targetRoles,
     careerChange: initial.preferences.careerChange,
     companyTypes: initial.preferences.companyTypes,
-    homeCountry: initial.preferences.homeCountry,
+    homeCountry: initial.preferences.homeCountry ?? guessHomeCountry(initial.parse.profile),
     workCountries: initial.preferences.workCountries,
     sponsorship: initial.preferences.sponsorship,
     employmentTypes: initial.preferences.employmentTypes,
     minSalary: initial.preferences.minSalary,
     salaryCurrency: initial.preferences.salaryCurrency,
   })
+  const [languages, setLanguages] = useState<string[]>(() => initial.parse.profile?.languages ?? [])
+  // Distinguishes "we haven't asked yet" from "they said no minimum", so a late resume read can't overwrite a skip.
+  const [salaryAnswered, setSalaryAnswered] = useState(false)
+  const [resumeWaitSkip, setResumeWaitSkip] = useState(false)
   // Typed "Other" answers by question. They're passed on as notes, so they reach the ranker and stay editable on the review page.
   const [others, setOthers] = useState<Record<string, string | null>>({})
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -300,17 +321,54 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   }, [parse.status, retrying, userId])
 
   const profile = parse.profile
+  // Fill from the resume once it lands, unless they already answered these themselves.
+  useEffect(() => {
+    if (!profile) return
+    setLanguages((l) => normalizeLanguages([...l, ...profile.languages]))
+    setAnswers((a) => {
+      const home = a.homeCountry ?? guessHomeCountry(profile)
+      if (salaryAnswered) return home === a.homeCountry ? a : { ...a, homeCountry: home }
+      return {
+        ...a,
+        homeCountry: home,
+        minSalary: a.minSalary ?? profile.desiredSalary ?? null,
+        salaryCurrency: a.salaryCurrency ?? profile.desiredSalaryCurrency ?? a.salaryCurrency,
+      }
+    })
+  }, [profile, salaryAnswered])
+
   // No file and nothing being read: they chose to type their history, so those screens come before the questions.
   const collectingHistory = !hasResume && parse.status === 'idle'
   const historyCount = collectingHistory ? 3 : 0
   // Their resume usually says where they live, so the question starts as a confirmation. Their own pick always wins.
-  const guessed = profile?.location ? (countriesFromText(profile.location).find((code) => COUNTRIES.some((c) => c.id === code)) ?? countryFromName(profile.location) ?? undefined) : undefined
-  const resolved: Answers = answers.homeCountry ? answers : { ...answers, homeCountry: guessed ?? null }
+  const resolved: Answers = answers
   // Some questions only apply given earlier answers.
   const visible = QUESTIONS.filter((qq) => !qq.when || qq.when(resolved))
   const questionIndex = step - historyCount
   const questionsDone = questionIndex >= visible.length
   const totalSteps = historyCount + visible.length
+  const needsAsk = (qq: Question) => {
+    if (qq.kind === 'languages') return onboardingNeedsLanguages(profile, languages)
+    if (qq.kind === 'salary') return onboardingNeedsSalary(profile, answers.minSalary, salaryAnswered)
+    return true
+  }
+  const adjacentStep = (fromQuestionIndex: number, dir: 1 | -1) => {
+    let i = fromQuestionIndex + dir
+    while (i >= 0 && i < visible.length) {
+      if (needsAsk(visible[i])) return historyCount + i
+      i += dir
+    }
+    return dir > 0 ? historyCount + visible.length : historyCount - 1
+  }
+  // Resume landed with languages or a salary: jump past those questions instead of asking.
+  useEffect(() => {
+    if (step < historyCount || questionsDone) return
+    const qq = visible[questionIndex]
+    if (!qq || (qq.kind !== 'languages' && qq.kind !== 'salary') || needsAsk(qq)) return
+    go(adjacentStep(questionIndex, direction === 'back' ? -1 : 1))
+    // Only when the resume read finishes, not when they type an answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parse.status, profile])
   useEffect(() => {
     const key =
       step < 0
@@ -345,9 +403,13 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     headline: headline.trim() || headlineFromExperience(typedRoles),
     summary: summary.trim(),
     yearsExperience,
+    languages: normalizeLanguages([...languages, ...(profile?.languages ?? [])]),
   }
   // A successful read wins; typed history is what we match on when they skipped the upload.
-  const reviewProfile = parse.status === 'parsed' && profile && hasProfileContent(profile) ? profile : typedProfile
+  const reviewProfile: ResumeProfile = {
+    ...(parse.status === 'parsed' && profile && hasProfileContent(profile) ? profile : typedProfile),
+    languages: typedProfile.languages,
+  }
   const fallback = defaultPreferences(reviewProfile)
   const reviewPreferences: Preferences = {
     ...initial.preferences,
@@ -358,6 +420,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     // Relocation was never asked of someone who only wants remote work, so don't carry a stale answer.
     targetRoles: answers.targetRoles.length ? answers.targetRoles : initial.preferences.targetRoles,
     notes: [initial.preferences.notes, otherNotes].filter(Boolean).join('\n').slice(0, 600),
+    minSalary: salaryAnswered ? answers.minSalary : (answers.minSalary ?? profile?.desiredSalary ?? null),
+    salaryCurrency: answers.salaryCurrency ?? profile?.desiredSalaryCurrency ?? resolved.salaryCurrency,
   }
 
   // History (from a resume, or typed) plus the questions is enough to match on. The long form is only for a
@@ -598,7 +662,15 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
   const otherFilled = !!otherText?.trim()
   const canContinue =
     !!q.optional ||
-    (q.kind === 'titles' ? answers.targetRoles.length > 0 : q.kind === 'select' ? !!resolved.homeCountry : q.kind === 'salary' ? true : selected.length > 0 || otherFilled)
+    (q.kind === 'titles'
+      ? answers.targetRoles.length > 0
+      : q.kind === 'select'
+        ? !!answers.homeCountry
+        : q.kind === 'languages'
+          ? languages.length > 0
+          : q.kind === 'salary'
+            ? true
+            : selected.length > 0 || otherFilled)
   const set = (next: string[]) => {
     if (q.kind !== 'choice') return
     setAnswers((a) => ({ ...a, [q.key]: q.multi ? next : (next[0] ?? null) }))
@@ -610,8 +682,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     setOthers((o) => ({ ...o, [q.key]: value }))
     if (value !== null && !q.multi) setAnswers((a) => ({ ...a, [q.key]: null }))
   }
-  const next = () => canContinue && go(step + 1)
-  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'titles' ? !answers.targetRoles.length : q.kind === 'salary' ? !answers.minSalary : false
+  const next = () => {
+    if (!canContinue) return
+    if (q.kind === 'salary') setSalaryAnswered(true)
+    go(adjacentStep(questionIndex, 1))
+  }
+  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'titles' ? !answers.targetRoles.length : q.kind === 'languages' ? !languages.length : q.kind === 'salary' ? !answers.minSalary : q.kind === 'select' ? !answers.homeCountry : false
   const lastLabel = !blank
     ? 'Continue'
     : ({
@@ -619,13 +695,34 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         targetRole: 'Not sure yet',
         companyTypes: 'No preference',
         employmentTypes: 'Any kind',
-        minSalary: 'No minimum',
+        minSalary: "I'd rather not say",
         sponsorship: 'Skip',
         workCountries: 'Anywhere',
       } as Record<string, string>)[q.key] ?? 'Continue'
   // Their market's currency unless they pick another. Job salaries in other currencies are converted to it.
-  const currency = candidateCurrency({ salaryCurrency: answers.salaryCurrency, homeCountry: resolved.homeCountry, workCountries: answers.workCountries }) ?? 'USD'
-  const currencyChips = [...new Set([currency, 'USD', 'GBP', 'EUR'])].map((id) => ({ id, label: id }))
+  const currency = candidateCurrency({ salaryCurrency: answers.salaryCurrency, homeCountry: answers.homeCountry, workCountries: answers.workCountries }) ?? 'USD'
+  const waitingOnResume = hasResume && parse.status === 'pending' && !resumeWaitSkip && (q.kind === 'languages' || q.kind === 'salary')
+
+  if (waitingOnResume) {
+    return (
+      <>
+        <ProgressBar current={step + 1} total={totalSteps} />
+        <div className={`${enter} py-10 text-center`}>
+          <Loader2 className="mx-auto mb-6 size-10 animate-spin text-primary" />
+          <h1 className="font-hunt text-2xl font-bold text-black">Checking your resume…</h1>
+          <p className="mt-3 text-gray-600">If it lists languages or a salary, we&apos;ll use those. If not, we&apos;ll ask.</p>
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <button className="text-sm font-medium text-primary hover:underline" onClick={() => setResumeWaitSkip(true)}>
+              I&apos;ll answer this myself
+            </button>
+            <button onClick={() => go(adjacentStep(questionIndex, -1))} className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900">
+              <ArrowLeft className="size-4" /> Back
+            </button>
+          </div>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
@@ -661,19 +758,16 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               placeholder={q.placeholder}
             />
         ) : q.kind === 'select' ? (
-          <select
-            autoFocus
-            value={resolved.homeCountry ?? ''}
-            onChange={(e) => setAnswers((a) => ({ ...a, homeCountry: e.target.value || null }))}
-            className="fade-up h-12 w-full rounded-xl border-2 border-gray-200 bg-white px-4 text-base outline-none transition-colors duration-200 focus:border-primary"
-          >
-            <option value="">Choose a country</option>
-            {q.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <div className="fade-up">
+            <CountryPicker
+              autoFocus
+              max={1}
+              size="lg"
+              value={answers.homeCountry ? [answers.homeCountry] : []}
+              onChange={(v) => setAnswers((a) => ({ ...a, homeCountry: v[0] ?? null }))}
+              placeholder="Search for your country…"
+            />
+          </div>
         ) : q.kind === 'countries' ? (
           <div className="fade-up">
             <CountryPicker
@@ -682,41 +776,22 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               suggested={resolved.homeCountry && resolved.homeCountry !== 'OTHER' ? { id: resolved.homeCountry, hint: 'where you live' } : null}
             />
           </div>
+        ) : q.kind === 'languages' ? (
+          <div className="fade-up">
+            <LanguagePicker size="lg" value={languages} onChange={setLanguages} />
+          </div>
         ) : q.kind === 'salary' ? (
-          <div className="fade-up space-y-3">
-            <div className="flex items-center gap-3">
-              <Input
-                autoFocus
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1000}
-                value={answers.minSalary ?? ''}
-                placeholder="e.g. 90000"
-                onChange={(e) => {
-                  const n = Math.round(Number(e.target.value))
-                  setAnswers((a) => ({ ...a, minSalary: e.target.value === '' || !(n > 0) ? null : n, salaryCurrency: a.salaryCurrency ?? currency }))
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && next()}
-                className="h-12 max-w-60 rounded-xl border-2 px-4 text-base placeholder:text-sm transition-colors duration-200"
-              />
-              <span className="text-sm text-gray-500">a year, before tax</span>
-            </div>
-            <ChipGroup options={currencyChips} value={[currency]} max={1} onChange={(v) => v[0] && setAnswers((a) => ({ ...a, salaryCurrency: v[0] }))} />
-            <select
-              aria-label="Another currency"
-              className="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-600"
-              value=""
-              onChange={(e) => e.target.value && setAnswers((a) => ({ ...a, salaryCurrency: e.target.value }))}
-            >
-              <option value="">Another currency…</option>
-              {CURRENCIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-gray-500">Jobs that list pay in another currency are converted to {currency} for you.</p>
+          <div className="fade-up space-y-2">
+            <SalaryField
+              autoFocus
+              size="lg"
+              amount={answers.minSalary}
+              currency={currency}
+              onAmount={(n) => setAnswers((a) => ({ ...a, minSalary: n, salaryCurrency: a.salaryCurrency ?? currency }))}
+              onCurrency={(code) => setAnswers((a) => ({ ...a, salaryCurrency: code }))}
+              onEnter={next}
+            />
+            <p className="text-xs text-gray-500">Jobs that list pay in another currency are converted to {currency}.</p>
           </div>
         ) : (
           <OptionList
@@ -730,7 +805,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         )}
         <div className="mt-5 flex items-center gap-3">
           <button
-            onClick={() => go(step - 1)}
+            onClick={() => go(adjacentStep(questionIndex, -1))}
             className={`items-center gap-2 px-4 py-3 text-gray-600 transition-colors duration-200 hover:text-gray-900 ${step > 0 || (!started && parse.status === 'idle') ? 'flex' : 'hidden'}`}
           >
             <ArrowLeft className="size-4" /> Back

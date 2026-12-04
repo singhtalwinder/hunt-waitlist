@@ -1,7 +1,7 @@
 import { generateText, Output } from 'ai'
 import { aiConfigured, embedTexts, fastModel, toPgVector } from '@/lib/ai/models'
 import type { ServiceClient } from '@/lib/supabase/service'
-import { candidateEmbeddingText, readPreferences, readProfile, resumeProfileSchema, type ResumeProfile } from './profile'
+import { candidateEmbeddingText, normalizeResumeProfile, readPreferences, readProfile, resumeProfileSchema, type ResumeProfile } from './profile'
 
 export const RESUME_BUCKET = 'resumes'
 
@@ -10,12 +10,18 @@ const PROMPT = [
   'Extract a structured profile from the attached resume. Be factual: only use what the resume says.',
   'For seniority, judge the level of their most recent role from title and scope, not years alone.',
   'For each role, keep every bullet the resume lists as a separate highlight. Do not drop or merge them to be brief.',
-  'Skills should be concrete (languages, frameworks, tools, domains), not soft skills.',
+  'Skills should be concrete (programming languages, frameworks, tools, domains), not soft skills.',
+  'Languages are spoken or written human languages named on the resume (English, German, Mandarin). Never programming languages. Empty if none are named.',
+  'desiredSalary is a yearly figure only when the resume states a desired, expected or target salary. Convert monthly to yearly. Do not use current or last pay unless the resume says that is what they want. Null if none is listed.',
 ].join('\n')
 
 /** Parses the candidate's uploaded PDF and stores the profile. Failures are recorded, never thrown past the caller. */
 export async function parseResume(db: ServiceClient, candidateId: string): Promise<{ ok: boolean; error?: string }> {
-  const { data: candidate, error } = await db.from('candidates').select('id, resume_path, full_name').eq('id', candidateId).single()
+  const { data: candidate, error } = await db
+    .from('candidates')
+    .select('id, resume_path, full_name, preferences, onboarding_completed_at')
+    .eq('id', candidateId)
+    .single()
   if (error || !candidate) throw new Error(`Candidate ${candidateId} not found: ${error?.message}`)
 
   const fail = async (message: string) => {
@@ -46,7 +52,7 @@ export async function parseResume(db: ServiceClient, candidateId: string): Promi
         },
       ],
     })
-    profile = output
+    profile = normalizeResumeProfile(output)
   } catch (err) {
     // Transient provider errors should retry via the task; a schema miss on a weird resume should not.
     if (err instanceof Error && /rate|quota|timeout|ECONN|fetch failed|5\d\d/i.test(err.message)) throw err
@@ -56,6 +62,9 @@ export async function parseResume(db: ServiceClient, candidateId: string): Promi
   if (!profile.headline && !profile.skills.length && !profile.experience.length) {
     return fail('This resume looks empty or is a scanned image. Fill in your profile below instead.')
   }
+  // During onboarding, copy a listed salary target into preferences so a refresh skips asking for it.
+  const savedPrefs = candidate.preferences && typeof candidate.preferences === 'object' ? (candidate.preferences as Record<string, unknown>) : {}
+  const copySalary = !candidate.onboarding_completed_at && !!profile.desiredSalary && savedPrefs.minSalary == null
   const { error: upError } = await db
     .from('candidates')
     .update({
@@ -63,6 +72,9 @@ export async function parseResume(db: ServiceClient, candidateId: string): Promi
       full_name: candidate.full_name ?? profile.fullName,
       parse_status: 'parsed',
       parse_error: null,
+      ...(copySalary
+        ? { preferences: readPreferences({ ...savedPrefs, minSalary: profile.desiredSalary, salaryCurrency: profile.desiredSalaryCurrency }, profile) }
+        : {}),
     })
     .eq('id', candidateId)
   if (upError) throw upError

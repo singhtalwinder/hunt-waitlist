@@ -15,6 +15,8 @@ export const SOURCE_METHODS = [
   'breezy',
   'pinpoint',
   'bamboohr',
+  'wantedly',
+  'green',
   'jsonld',
   'sitemap',
   'html',
@@ -39,6 +41,8 @@ export const ATS_METHODS = [
   'breezy',
   'pinpoint',
   'bamboohr',
+  'wantedly',
+  'green',
 ] as const satisfies readonly SourceMethod[]
 
 export type AtsMethod = (typeof ATS_METHODS)[number]
@@ -86,7 +90,8 @@ export const extractedJobSchema = z.object({
     .trim()
     .min(2)
     .max(300)
-    .refine((t) => /[a-z]/i.test(t), 'title must contain letters'),
+    // Any script counts (Japanese, Korean, Thai …): the point is to reject titles that are only digits or symbols.
+    .refine((t) => /\p{L}/u.test(t), 'title must contain letters'),
   description: z.string().max(200_000).nullable(),
   department: z.string().trim().max(300).nullable(),
   location: z.string().trim().max(2000).nullable(),

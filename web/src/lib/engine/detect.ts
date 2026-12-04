@@ -4,6 +4,7 @@ import type { ServiceClient } from '@/lib/supabase/service'
 import { findAtsFingerprints, recipeFromFingerprint, type AtsFingerprint } from './ats/fingerprint'
 import { greenhouseBoardName } from './ats/greenhouse'
 import { renderPage } from './browser'
+import { discoverJobsWithAgent } from './discovery/agent'
 import { runExtractor } from './extract'
 import { CAREERS_LINK, discoverCareersSurface, tryFetch, expandWithSitemap, listingPages, type CareersSurface, type DiscoveredPage } from './discovery/careers'
 import { listingScore } from './discovery/urls'
@@ -11,8 +12,9 @@ import { extractHtmlJobs } from './extract/html'
 import { extractJsonLdJobs } from './extract/jsonld'
 import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
+import type { MarketRegion } from './location'
 import { rootDomain } from './text'
-import type { AtsMethod, Recipe } from './types'
+import { isAtsMethod, type AtsMethod, type Recipe } from './types'
 import { validateJobs } from './validate'
 
 export interface DetectInput {
@@ -33,6 +35,11 @@ export interface DetectOptions {
   allowLlm?: boolean
   /** Guess ATS slugs from the company name when nothing is linked from the site. */
   allowSlugProbe?: boolean
+  /**
+   * Let an AI-guided agent find the jobs list when the rules can't, or only produce a weak guess. Costs a
+   * fraction of a cent per company and needs `allowBrowser` for JavaScript-rendered sites.
+   */
+  allowAgent?: boolean
 }
 
 export interface Detection {
@@ -42,6 +49,8 @@ export interface Detection {
   jobsFound: number
   careersUrl: string | null
   evidence: string
+  /** Market region read from sampled job pages, for lists that carry no locations of their own. */
+  region?: MarketRegion | null
 }
 
 export interface DetectReport {
@@ -57,8 +66,12 @@ export interface DetectReport {
 const PARTIAL_LISTING_JOBS = 25
 const MIN_SITEMAP_ADVANTAGE = 20
 const SAMPLE_JOB_PAGES = 3
-// Guessable by company name alone. Workday, Oracle and iCIMS need a tenant/site we can't guess.
-const PROBE_METHODS: AtsMethod[] = ['greenhouse', 'lever', 'ashby', 'workable', 'recruitee', 'smartrecruiters', 'personio', 'teamtailor', 'breezy', 'pinpoint', 'bamboohr']
+/**
+ * Guessable by company name alone. Workday, Oracle and iCIMS need a tenant/site we can't guess.
+ * Workable is omitted: `apply.workable.com` is globally paced, so probing it from evaluation stalls
+ * every other candidate behind 429s. Common Crawl already lists every Workable board.
+ */
+export const SLUG_PROBE_METHODS: AtsMethod[] = ['greenhouse', 'lever', 'ashby', 'recruitee', 'smartrecruiters', 'personio', 'teamtailor', 'breezy', 'pinpoint', 'bamboohr']
 
 /** Runs a candidate recipe for real; detection only ever returns recipes that just worked. */
 async function prove(recipe: Recipe): Promise<number | null> {
@@ -134,7 +147,7 @@ async function htmlRecipeFor(surface: CareersSurface): Promise<{ recipe: Recipe;
  * pages; what it learns rides along in the recipe (listing URLs, sitemap locations, job path) so the
  * scraper starts exactly where detection finished.
  */
-export async function detectSource(input: DetectInput, options: DetectOptions = {}): Promise<DetectReport> {
+async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}): Promise<DetectReport> {
   const attempts: string[] = []
   const surface = await discoverCareersSurface(input)
   attempts.push(...surface.notes)
@@ -238,7 +251,7 @@ export async function detectSource(input: DetectInput, options: DetectOptions = 
   // 5. Guessed ATS slugs. Only trusted for auto-approval when the board name matches the company.
   if (options.allowSlugProbe !== false && !fromSite) {
     const slugs = slugCandidates(input.name, input.domain)
-    for (const method of PROBE_METHODS) {
+    for (const method of SLUG_PROBE_METHODS) {
       const results = await mapLimit(slugs, 3, async (slug) => {
         const recipe: Recipe = { method, atsSlug: slug }
         return { recipe, jobs: await prove(recipe) }
@@ -305,6 +318,64 @@ export async function detectSource(input: DetectInput, options: DetectOptions = 
   // An ATS board linked from the site with no openings right now is still the right recipe.
   if (fromSite) return finish({ ...fromSite, careersUrl })
   return finish(null)
+}
+
+/** A rules recipe on the company's own domain, with real postings on the sampled pages, is as trustworthy as a linked ATS. */
+const AGENT_OWN_SITE_CONFIDENCE = 0.9
+const AGENT_UNVERIFIED_CONFIDENCE = 0.7
+const AGENT_LLM_CONFIDENCE = 0.4
+
+/**
+ * Runs the rule-based detection, then lets the AI agent try when the rules found nothing or only a weak
+ * guess (an HTML/sitemap/browser/LLM recipe). The agent's answer replaces the guess only when it reads
+ * at least as many jobs; an ATS board that returns jobs always wins.
+ */
+export async function detectSource(input: DetectInput, options: DetectOptions = {}): Promise<DetectReport> {
+  const report = await detectSourceBasic(input, options)
+  if (!options.allowAgent || !aiConfigured()) return report
+  const current = report.detection
+  if (current && (isAtsMethod(current.recipe.method) || current.confidence >= AGENT_OWN_SITE_CONFIDENCE)) return report
+
+  const startUrl = report.detection?.careersUrl ?? input.careersUrl ?? report.discoveredPages.find((p) => p.kind === 'careers_home' || p.kind === 'job_listing')?.url ?? input.website ?? `https://${input.domain}`
+  try {
+    const out = await discoverJobsWithAgent({ name: input.name, domain: input.domain, startUrl, allowBrowser: options.allowBrowser })
+    report.attempts.push(`agent ${out.status}: ${out.reason} ($${out.usage.costUsd.toFixed(4)})`, ...out.trail.map((t) => `  agent ${t.kind} ${t.url}: ${t.detail}`))
+    if (!out.recipe || out.status === 'none') return report
+
+    if (out.status === 'ats' && !out.atsJobs) {
+      // Linked from the company's own site but unreadable from here. It still beats a weak guess (a partial sitemap list), which
+      // would never reach every job; but a trusted recipe or one that already reads jobs stays.
+      if (current && (current.confidence >= AGENT_UNVERIFIED_CONFIDENCE && current.jobsFound > 0 && isAtsMethod(current.recipe.method))) return report
+      return { ...report, detection: { recipe: out.recipe, confidence: 0.75, jobsFound: 0, careersUrl: out.listingUrl ?? startUrl, evidence: `ATS linked from the company site: ${out.ats?.url ?? ''}` } }
+    }
+    if (out.status === 'ats') {
+      return { ...report, detection: { recipe: out.recipe, confidence: 0.9, jobsFound: out.atsJobs ?? 0, careersUrl: out.listingUrl ?? startUrl, evidence: `ATS board found by AI-guided browsing: ${out.ats?.url ?? ''}` } }
+    }
+    const jobsFound = out.recipeCheck && out.recipeKind === 'rules' ? out.recipeCheck.jobs : out.jobs.length
+    if (current && jobsFound < current.jobsFound) return report
+    const realSamples = out.samples.filter((s) => s.isJobPosting).length
+    const ownSite = !!out.listingUrl && !!rootDomain(out.listingUrl) && rootDomain(out.listingUrl) === rootDomain(input.domain)
+    // JobPosting data on the list page is structured proof of a real job list, even when the job pages themselves can't be fetched.
+    const verified = realSamples >= 2 || out.extractedBy === 'jsonld'
+    const trusted = out.recipeKind === 'rules' && ownSite && verified && out.sampleNoise === 0
+    const confidence = out.recipeKind === 'llm' ? AGENT_LLM_CONFIDENCE : trusted ? AGENT_OWN_SITE_CONFIDENCE : AGENT_UNVERIFIED_CONFIDENCE
+    // Never trade a better-trusted recipe for a weaker one.
+    if (current && confidence < current.confidence) return report
+    return {
+      ...report,
+      detection: {
+        recipe: out.recipe,
+        confidence,
+        jobsFound,
+        careersUrl: out.listingUrl,
+        evidence: `AI-guided: ${out.jobs.length} jobs on ${out.listingUrl}, ${realSamples}/${out.samples.length} sampled links are postings${out.recipeKind === 'llm' ? ', no rule recipe fits' : ''}`,
+        region: out.region,
+      },
+    }
+  } catch (err) {
+    report.attempts.push(`agent failed: ${(err as Error).message.slice(0, 200)}`)
+    return report
+  }
 }
 
 /** Saves a detection as the company's recipe. A changed recipe gets a fresh start and an immediate scrape. */

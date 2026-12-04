@@ -92,6 +92,8 @@ async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[]): Promis
     const source = sourceByCompany.get(job.company_id)
     if (!source) return
     const detail = await describeJob(recipeFromSource(source), { url: job.url, external_id: job.external_id }).catch(() => null)
+    // A scraped list often has no location; the job page's own data does.
+    if (detail?.location && !job.location_raw) job.location_raw = detail.location.slice(0, 500)
     const description = detail?.description ? htmlToText(detail.description) ?? detail.description : null
     if (!description) return
     job.description = description.slice(0, 50_000)
@@ -140,6 +142,7 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
         .update({
           ...fields,
           description: job.description,
+          location_raw: job.location_raw,
           countries: fields.countries,
           // Clear any stale vector: the text it was built from may have changed.
           embedding: null,

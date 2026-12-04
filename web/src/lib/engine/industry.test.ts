@@ -45,4 +45,10 @@ describe('wikidataCandidates', () => {
     expect(out[0]).toMatchObject({ domain: 'acmebank.com', from: 'wikidata', region: 'us' })
     expect(out[0].industry).toBe('financial_services')
   })
+
+  it('keeps companies Wikidata has no English name for, naming them from their site', () => {
+    const out = wikidataCandidates([{ website: { value: 'https://www.tokyo-gas-works.co.jp/en' } }, { website: { value: 'https://facebook.com/somecafe' } }], 'other')
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ domain: 'tokyo-gas-works.co.jp', name: 'Tokyo Gas Works', region: 'other' })
+  })
 })

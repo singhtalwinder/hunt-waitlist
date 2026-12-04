@@ -7,7 +7,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { requeueCandidates, reviewCandidate, updateRecipe } from '../actions'
 
 const PAGE_SIZE = 50
-const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'outbound_link', 'ats_probe', 'manual']
+const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'outbound_link', 'ats_probe', 'manual', 'user_submission']
 const VIEWS = ['review', 'unevaluated', 'rejected'] as const
 const KINDS = ['guess', 'timeout', 'unreadable', 'empty', 'unsupported'] as const
 type View = (typeof VIEWS)[number]
@@ -102,6 +102,15 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
       .limit(10),
   ])
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE))
+  // Employers candidates pasted into "add an employer". Read-only; an error (table not migrated yet) just hides the list.
+  const { data: submissions } = await db
+    .from('employer_submissions')
+    .select('id, user_id, submitted_url, domain, company_id, status, detail, jobs_found, created_at')
+    .order('created_at', { ascending: false })
+    .limit(25)
+  const submitterIds = [...new Set((submissions ?? []).map((s) => s.user_id))]
+  const { data: submitters } = submitterIds.length ? await db.from('profiles').select('id, email').in('id', submitterIds) : { data: [] }
+  const emailById = new Map((submitters ?? []).map((p) => [p.id, p.email]))
   const tab = (v: View, label: string, n: number | null) => (
     <Link href={href({ ...search, kind: undefined }, { view: v, page: undefined })} className={`rounded-full px-3 py-1 ${view === v ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-200'}`}>
       {label}
@@ -262,6 +271,40 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
                 </Td>
                 <Td className="text-xs text-slate-600">{c.review_reason}</Td>
                 <Td className="whitespace-nowrap text-slate-500">{ago(c.evaluated_at)}</Td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
+
+      {!!submissions?.length && (
+        <>
+          <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">Employers added by candidates</h2>
+          <Table head={['Submitted', 'By', 'Status', 'Outcome', 'Jobs']}>
+            {submissions.map((s) => (
+              <tr key={s.id}>
+                <Td>
+                  <a href={s.submitted_url} target="_blank" rel="noreferrer noopener" className="break-all font-medium hover:underline">
+                    {s.submitted_url.replace(/^https?:\/\//, '')} ↗
+                  </a>
+                  <div className="text-xs text-slate-500">
+                    {s.company_id ? (
+                      <Link href={`/admin/companies/${s.company_id}`} className="hover:underline">
+                        company
+                      </Link>
+                    ) : (
+                      s.domain
+                    )}
+                    {' · '}
+                    {ago(s.created_at)}
+                  </div>
+                </Td>
+                <Td className="text-xs text-slate-600">{emailById.get(s.user_id) ?? '-'}</Td>
+                <Td>
+                  <Pill value={s.status} />
+                </Td>
+                <Td className="max-w-md text-xs text-slate-600">{s.detail ?? '-'}</Td>
+                <Td className="whitespace-nowrap text-slate-600">{s.jobs_found ?? '-'}</Td>
               </tr>
             ))}
           </Table>

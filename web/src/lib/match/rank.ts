@@ -75,6 +75,7 @@ const JUDGE = [
   'You only have the job description. Judge from what it actually says: title, level, responsibilities, tools, domain, location, pay, whether it manages people.',
   'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
   'Only treat an avoid item as violated when the description clearly shows it.',
+  'Spoken languages they listed are facts. Roles that require a language they did not list were already removed, so a language gap you still see is one the posting only prefers, or fluency beyond what they listed: mention it under stretches and do not treat it as disqualifying. The same holds for remote roles tied to time zones far from where they live: those were removed already.',
   'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
 ]
 
@@ -89,6 +90,7 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     `Summary: ${profile.summary}`,
     `Level: ${profile.seniority}${profile.yearsExperience != null ? `, ${profile.yearsExperience} years` : ''}`,
     `Skills: ${profile.skills.join(', ')}`,
+    profile.languages.length ? `Languages: ${profile.languages.join(', ')}` : '',
     exp.length ? `Experience:\n${exp.join('\n')}` : '',
     `Wants: ${label(DIRECTIONS, prefs.direction) ?? 'open'}. Strictness: ${label(STRICTNESS, prefs.strictness)}.`,
     prefs.targetRoles.length ? `Aiming for: ${prefs.targetRoles.join(', ')}` : '',
@@ -98,7 +100,7 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     prefs.workCountries.length ? `Wants to work in: ${prefs.workCountries.map((c) => countryLabel(c) ?? c).join(', ')}` : '',
     prefs.sponsorship ? `Visa: ${label(SPONSORSHIP, prefs.sponsorship)}` : '',
     prefs.employmentTypes.length ? `Wants: ${prefs.employmentTypes.map((t) => label(EMPLOYMENT_TYPES, t)).join(', ')} work` : '',
-    prefs.minSalary ? `Minimum base salary: ${prefs.salaryCurrency ?? ''} ${prefs.minSalary}`.replace('  ', ' ') : '',
+    prefs.minSalary ? `Salary expectation: ${prefs.salaryCurrency ?? ''} ${prefs.minSalary}`.replace('  ', ' ') : '',
     prefs.track ? `Leading people: ${label(TRACKS, prefs.track)}` : '',
     prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
     prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',

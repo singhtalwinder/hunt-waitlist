@@ -20,10 +20,27 @@ export function looksLikeJobTitle(text: string): boolean {
  * Heuristic extraction from a careers listing page: anchors whose URL looks like a job
  * detail page and whose text looks like a role title.
  */
-export function extractHtmlJobs(html: string, pageUrl: string): RawJob[] {
+export interface HtmlExtractOptions {
+  /**
+   * A path prefix learned for this site (e.g. "/jobs/vacancies"). Links under it are job pages, so the
+   * generic path and title guesses are skipped. Set by AI discovery, never guessed at scrape time.
+   */
+  jobPathPrefix?: string
+  /** Regex (as text) the last path segment must match, to tell postings from nav pages under the same prefix. */
+  jobSlugPattern?: string
+}
+
+export function extractHtmlJobs(html: string, pageUrl: string, options: HtmlExtractOptions = {}): RawJob[] {
   const $ = cheerio.load(html)
   const pageDomain = rootDomain(pageUrl)
   const seen = new Map<string, RawJob>()
+  const prefix = options.jobPathPrefix?.replace(/\/+$/, '')
+  let slugPattern: RegExp | null = null
+  try {
+    slugPattern = options.jobSlugPattern ? new RegExp(options.jobSlugPattern, 'i') : null
+  } catch {
+    slugPattern = null
+  }
 
   $('a[href]').each((_, el) => {
     const href = $(el).attr('href')
@@ -33,12 +50,15 @@ export function extractHtmlJobs(html: string, pageUrl: string): RawJob[] {
     const linkDomain = rootDomain(url)
     if (linkDomain !== pageDomain) return
     const path = new URL(url).pathname
-    if (!JOB_PATH.test(path) || NOT_JOB_PATH.test(path)) return
+    if (prefix) {
+      if (!path.startsWith(`${prefix}/`) || path.length <= prefix.length + 1) return
+      if (slugPattern && !slugPattern.test(path.split('/').filter(Boolean).pop() ?? '')) return
+    } else if (!JOB_PATH.test(path) || NOT_JOB_PATH.test(path)) return
 
     const $el = $(el)
     const heading = $el.find('h1, h2, h3, h4, h5, [class*="title" i]').first().text()
     const title = cleanText(heading || $el.attr('aria-label') || $el.text(), 300)
-    if (!title || !looksLikeJobTitle(title)) return
+    if (!title || (prefix ? title.length < 4 || GENERIC_TEXT.test(title) : !looksLikeJobTitle(title))) return
 
     const container = $el.closest('li, tr, article, [class*="job" i], [class*="position" i], [class*="opening" i]')
     const locationText = cleanText(

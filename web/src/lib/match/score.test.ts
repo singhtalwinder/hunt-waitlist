@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
-import { heuristicExplanation, passesHardFilters, skillOverlap, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, verdictFor, visibleVerdicts, type MatchableJob } from './score'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
   id: 'j1',
@@ -71,6 +71,43 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ regions: ['other'], workplace: 'onsite', countries: ['BR'] }), india)).toBe(false)
     expect(passesHardFilters(job({ regions: ['other'], workplace: 'remote', remote_scope: 'other', countries: ['IN'] }), india)).toBe(true)
     expect(passesHardFilters(job({ regions: ['uk'], workplace: 'onsite', countries: ['GB'] }), india)).toBe(false)
+  })
+  it('never shortlists out a job the country rule would accept (SQL prefilter mirrors it)', () => {
+    // The same rule as the country clause in shortlist_jobs (migration 20261204000029).
+    const sqlPrefilter = (j: { workplace: string | null; countries: string[]; remote_scope: string | null }, want: string[]) => {
+      if (!want.length || !j.countries.length || j.countries.some((c) => want.includes(c))) return true
+      const scopes = scopeRegionsFor(want)
+      return !['onsite', 'hybrid'].includes(j.workplace ?? 'unknown') && (j.remote_scope === null || j.remote_scope === 'global' || scopes.includes(j.remote_scope))
+    }
+    const wants = [[], ['SG'], ['IN', 'JP'], ['US'], ['GB'], ['DE', 'FR'], ['BR'], ['AE', 'ZA'], ['US', 'SG']]
+    const countryLists = [[], ['SG'], ['IN'], ['JP', 'KR'], ['US'], ['GB'], ['DE'], ['BR'], ['AE'], ['ZA', 'NG']]
+    const scopes = [null, 'global', 'us', 'uk', 'eu', 'other']
+    for (const want of wants) {
+      for (const countries of countryLists) {
+        for (const workplace of ['onsite', 'hybrid', 'remote', 'unknown', null]) {
+          for (const remote_scope of scopes) {
+            const j = { workplace, countries, remote_scope }
+            if (inWantedCountries(j, want)) expect(sqlPrefilter(j, want), JSON.stringify({ want, ...j })).toBe(true)
+          }
+        }
+      }
+    }
+  })
+  it('drops other markets from a Singapore candidate shortlist before the 80 are chosen', () => {
+    const want = ['SG']
+    const prefilter = (countries: string[], remote_scope: string | null, workplace: string) =>
+      !countries.length || countries.includes('SG') || (!['onsite', 'hybrid'].includes(workplace) && (remote_scope === null || remote_scope === 'global' || scopeRegionsFor(want).includes(remote_scope)))
+    expect(prefilter(['IN'], null, 'onsite')).toBe(false)
+    expect(prefilter(['BR'], 'other', 'remote')).toBe(false)
+    expect(prefilter(['SG'], null, 'onsite')).toBe(true)
+    expect(prefilter(['JP', 'SG'], 'other', 'remote')).toBe(true)
+    expect(prefilter([], 'other', 'remote')).toBe(true)
+  })
+  it('lists the region-wide remote jobs a country can take, never the rest-of-world bucket', () => {
+    expect(scopeRegionsFor(['SG', 'IN'])).toEqual([])
+    expect(scopeRegionsFor(['US', 'SG'])).toEqual(['us'])
+    expect(scopeRegionsFor(['GB']).sort()).toEqual(['eu', 'uk'])
+    expect(scopeRegionsFor(['DE'])).toEqual(['eu'])
   })
   it('compares salaries across currencies by converting them', () => {
     const rates = { USD: 1, GBP: 0.8, INR: 80 }

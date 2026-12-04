@@ -22,6 +22,7 @@ const STEP_STAGE: Record<string, NudgeStage> = {
   workCountries: 'place',
   sponsorship: 'place',
   employmentTypes: 'place',
+  languages: 'place',
   minSalary: 'place',
   avoid: 'review',
   strictness: 'review',

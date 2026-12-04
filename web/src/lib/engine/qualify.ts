@@ -1,4 +1,4 @@
-import { parseLocation, type MarketRegion } from './location'
+import { isMarketRegion, parseLocation, type MarketRegion } from './location'
 import type { ExtractedJob } from './types'
 
 const TECH_TITLE =
@@ -36,4 +36,22 @@ export function qualifyJobs(jobs: ExtractedJob[]): Qualification {
 
 export function isInMarket(q: Pick<Qualification, 'jobs' | 'inRegionJobs'>): boolean {
   return q.inRegionJobs >= 3 || (q.jobs > 0 && q.inRegionJobs / q.jobs >= 0.2)
+}
+
+export type PlacementHow = 'jobs' | 'samples' | 'company'
+
+/**
+ * Whether a board is in a market we track. Job text wins; otherwise a few sampled job pages; otherwise
+ * the company's own region (Wikidata HQ, a seed list). Enrichment already fills empty job locations
+ * from that company region — evaluation has to accept the same fallback or those companies never scrape.
+ */
+export function evaluationPlacement(
+  q: Pick<Qualification, 'jobs' | 'inRegionJobs' | 'region'>,
+  companyRegion?: string | null,
+  sampledRegion?: MarketRegion | null,
+): { placed: boolean; region: MarketRegion | null; how: PlacementHow | null } {
+  if (isInMarket(q)) return { placed: true, region: q.region, how: 'jobs' }
+  if (sampledRegion) return { placed: true, region: sampledRegion, how: 'samples' }
+  if (isMarketRegion(companyRegion)) return { placed: true, region: companyRegion, how: 'company' }
+  return { placed: false, region: q.region, how: null }
 }

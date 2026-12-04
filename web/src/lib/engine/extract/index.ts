@@ -5,6 +5,7 @@ import { fetchAshby } from '../ats/ashby'
 import { describeBamboo, fetchBamboo } from '../ats/bamboohr'
 import { fetchBreezy } from '../ats/breezy'
 import { fetchGreenhouse } from '../ats/greenhouse'
+import { describeGreen, fetchGreen } from '../ats/green'
 import { fetchIcims } from '../ats/icims'
 import { fetchLever } from '../ats/lever'
 import { describeOracle, fetchOracle, oracleConfigFrom } from '../ats/oracle'
@@ -13,6 +14,7 @@ import { fetchPinpoint } from '../ats/pinpoint'
 import { fetchRecruitee } from '../ats/recruitee'
 import { fetchTeamtailor } from '../ats/teamtailor'
 import { fetchWorkable } from '../ats/workable'
+import { describeWantedly, fetchWantedly } from '../ats/wantedly'
 import { describeWorkday, fetchWorkday, workdayConfigFrom } from '../ats/workday'
 import { renderPage } from '../browser'
 import { ScrapeError } from '../errors'
@@ -57,6 +59,66 @@ async function fetchExtraListings(value: unknown, primaryUrl: string): Promise<{
   }
 }
 
+function htmlOptionsFrom(config: Record<string, unknown>): { jobPathPrefix?: string; jobSlugPattern?: string } {
+  if (typeof config.jobPathPrefix !== 'string' || !config.jobPathPrefix.startsWith('/')) return {}
+  return { jobPathPrefix: config.jobPathPrefix, ...(typeof config.jobSlugPattern === 'string' ? { jobSlugPattern: config.jobSlugPattern } : {}) }
+}
+
+
+const MAX_LIST_PAGES = 30
+
+export interface Pagination {
+  param: string
+  /** `offset`: the parameter counts jobs (startrow=25, 50, …). `page`: it counts pages starting at `start`. */
+  style: 'offset' | 'page'
+  step: number
+  start: number
+}
+
+export function paginationFrom(config: Record<string, unknown>): Pagination | null {
+  const param = config.pageParam
+  if (typeof param !== 'string' || !param) return null
+  const style = config.pageStyle === 'page' ? 'page' : 'offset'
+  const step = Number(config.pageStep)
+  const start = Number(config.pageStart)
+  if (style === 'offset' && !(step > 0)) return null
+  return { param, style, step: step > 0 ? step : 1, start: Number.isFinite(start) ? start : 1 }
+}
+
+export function pageUrl(base: string, pagination: Pagination, index: number): string {
+  const u = new URL(base)
+  u.searchParams.set(pagination.param, String(pagination.style === 'offset' ? index * pagination.step : pagination.start + index))
+  return u.toString()
+}
+
+/**
+ * Reads page 2, 3, … of a paginated job list until a page adds nothing new. A page that fails to load, or hitting
+ * the page cap, makes the result incomplete, so a partial list never delists jobs.
+ */
+async function readMorePages(
+  firstUrl: string,
+  firstJobs: ExtractResult['jobs'],
+  pagination: Pagination,
+  load: (url: string) => Promise<{ html: string; url: string }>,
+  extract: (html: string, url: string) => ExtractResult['jobs'],
+): Promise<{ jobs: ExtractResult['jobs']; complete: boolean }> {
+  const jobs = [...firstJobs]
+  const seen = new Set(firstJobs.map((j) => normalizeUrl(String(j.url ?? ''))))
+  for (let i = 1; i <= MAX_LIST_PAGES; i++) {
+    let page: { html: string; url: string }
+    try {
+      page = await load(pageUrl(firstUrl, pagination, i))
+    } catch {
+      return { jobs, complete: false }
+    }
+    const fresh = extract(page.html, page.url).filter((j) => !seen.has(normalizeUrl(String(j.url ?? ''))))
+    if (!fresh.length) return { jobs, complete: true }
+    for (const j of fresh) seen.add(normalizeUrl(String(j.url ?? '')))
+    jobs.push(...fresh)
+  }
+  return { jobs, complete: false }
+}
+
 function dedupeByUrl(jobs: ExtractResult['jobs']): ExtractResult['jobs'] {
   const seen = new Set<string>()
   return jobs.filter((j) => {
@@ -99,6 +161,10 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
       return fetchPinpoint(requireSlug(recipe))
     case 'bamboohr':
       return fetchBamboo(requireSlug(recipe))
+    case 'wantedly':
+      return fetchWantedly(requireSlug(recipe))
+    case 'green':
+      return fetchGreen(requireSlug(recipe))
     case 'jsonld': {
       const page = await fetchHtml(requireUrl(recipe))
       return fromPage(page.body, page.url, extractJsonLdJobs(page.body, page.url))
@@ -106,9 +172,19 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
     case 'html': {
       const page = await fetchHtml(requireUrl(recipe))
       const jobs = extractJsonLdJobs(page.body, page.url)
-      const primary = jobs.length ? jobs : extractHtmlJobs(page.body, page.url)
+      const primary = jobs.length ? jobs : extractHtmlJobs(page.body, page.url, htmlOptionsFrom(config))
       const extra = await fetchExtraListings(config.listingUrls, page.url)
-      return fromPage(page.body, page.url, dedupeByUrl([...primary, ...extra.jobs]), extra.complete)
+      const pagination = paginationFrom(config)
+      const more = pagination
+        ? await readMorePages(page.url, primary, pagination, async (u) => {
+            const r = await fetchHtml(u, { retries: 1 })
+            return { html: r.body, url: r.url }
+          }, (h, u) => {
+            const ld = extractJsonLdJobs(h, u)
+            return ld.length ? ld : extractHtmlJobs(h, u, htmlOptionsFrom(config))
+          })
+        : { jobs: primary, complete: true }
+      return fromPage(page.body, page.url, dedupeByUrl([...more.jobs, ...extra.jobs]), extra.complete && more.complete)
     }
     case 'sitemap': {
       const url = new URL(requireUrl(recipe))
@@ -117,8 +193,18 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
     case 'browser': {
       const page = await renderPage(requireUrl(recipe))
       const jsonLd = extractJsonLdJobs(page.html, page.finalUrl)
-      const jobs = jsonLd.length ? jsonLd : extractHtmlJobs(page.html, page.finalUrl)
-      return fromPage(page.html, page.finalUrl, jobs, !page.truncated)
+      const jobs = jsonLd.length ? jsonLd : extractHtmlJobs(page.html, page.finalUrl, htmlOptionsFrom(config))
+      const pagination = paginationFrom(config)
+      const more = pagination
+        ? await readMorePages(page.finalUrl, jobs, pagination, async (u) => {
+            const r = await renderPage(u)
+            return { html: r.html, url: r.finalUrl }
+          }, (h, u) => {
+            const ld = extractJsonLdJobs(h, u)
+            return ld.length ? ld : extractHtmlJobs(h, u, htmlOptionsFrom(config))
+          })
+        : { jobs, complete: true }
+      return fromPage(page.html, page.finalUrl, more.jobs, !page.truncated && more.complete)
     }
     case 'llm': {
       const url = requireUrl(recipe)
@@ -130,6 +216,8 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
 
 export interface JobDetail {
   description: string | null
+  /** Location text from the job page's own JobPosting data, for listings that carry none. */
+  location?: string | null
   employmentType?: string | null
   countryCode?: string | null
   workplace?: 'remote' | 'hybrid' | 'onsite' | 'unknown'
@@ -146,6 +234,10 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       return describeOracle(oracleConfigFrom(recipe.config ?? {}, recipe.url), job.url)
     case 'bamboohr':
       return job.external_id ? describeBamboo(requireSlug(recipe), job.external_id) : null
+    case 'wantedly':
+      return describeWantedly(job.url)
+    case 'green':
+      return describeGreen(job.url)
     // These list jobs without descriptions, but every job page carries a JobPosting block.
     case 'icims':
     case 'breezy':
@@ -157,10 +249,17 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       const target = recipe.method === 'icims' ? `${job.url}${job.url.includes('?') ? '&' : '?'}in_iframe=1` : job.url
       const page = await fetchHtml(target, { retries: 1 })
       const [posting] = extractJsonLdJobs(page.body, page.url)
-      if (posting?.description) return { description: String(posting.description) }
+      const own: Partial<JobDetail> = posting
+        ? {
+            location: typeof posting.location === 'string' ? posting.location : null,
+            countryCode: Array.isArray(posting.countryCodes) ? (posting.countryCodes as string[])[0] ?? null : null,
+            employmentType: typeof posting.employmentType === 'string' ? posting.employmentType : null,
+          }
+        : {}
+      if (posting?.description) return { description: String(posting.description), ...own }
       const $ = cheerio.load(page.body)
       const main = $('main').html() ?? $('article').html() ?? $('body').html()
-      return { description: htmlToText(main)?.slice(0, 20_000) ?? null }
+      return { description: htmlToText(main)?.slice(0, 20_000) ?? null, ...own }
     }
     default:
       return null

@@ -158,6 +158,63 @@ export const CITIES: City[] = [
   { slug: 'tel-aviv', name: 'Tel Aviv', country: 'IL', aliases: ['tel aviv', 'tel aviv-yafo', 'herzliya'] },
   { slug: 'sao-paulo', name: 'São Paulo', country: 'BR', aliases: ['sao paulo'] },
   { slug: 'mexico-city', name: 'Mexico City', country: 'MX', aliases: ['mexico city', 'ciudad de mexico', 'cdmx'] },
+
+  // More of India
+  { slug: 'kolkata', name: 'Kolkata', country: 'IN', aliases: ['kolkata', 'calcutta'] },
+  { slug: 'ahmedabad', name: 'Ahmedabad', country: 'IN', aliases: ['ahmedabad', 'gandhinagar'] },
+  { slug: 'kochi', name: 'Kochi', country: 'IN', aliases: ['kochi', 'cochin', 'thiruvananthapuram', 'trivandrum'] },
+  { slug: 'jaipur', name: 'Jaipur', country: 'IN', aliases: ['jaipur'] },
+  // East Asia
+  { slug: 'osaka', name: 'Osaka', country: 'JP', aliases: ['osaka', 'kobe', 'kyoto'] },
+  { slug: 'nagoya', name: 'Nagoya', country: 'JP', aliases: ['nagoya'] },
+  { slug: 'fukuoka', name: 'Fukuoka', country: 'JP', aliases: ['fukuoka'] },
+  { slug: 'busan', name: 'Busan', country: 'KR', aliases: ['busan', 'pusan'] },
+  { slug: 'pangyo', name: 'Pangyo', country: 'KR', aliases: ['pangyo', 'seongnam', 'bundang'] },
+  { slug: 'beijing', name: 'Beijing', country: 'CN', aliases: ['beijing', 'peking'] },
+  { slug: 'hangzhou', name: 'Hangzhou', country: 'CN', aliases: ['hangzhou'] },
+  { slug: 'guangzhou', name: 'Guangzhou', country: 'CN', aliases: ['guangzhou', 'canton'] },
+  { slug: 'chengdu', name: 'Chengdu', country: 'CN', aliases: ['chengdu'] },
+  { slug: 'hsinchu', name: 'Hsinchu', country: 'TW', aliases: ['hsinchu'] },
+  { slug: 'taichung', name: 'Taichung', country: 'TW', aliases: ['taichung'] },
+  // Southeast Asia
+  { slug: 'jakarta', name: 'Jakarta', country: 'ID', aliases: ['jakarta', 'south jakarta', 'central jakarta', 'tangerang'] },
+  { slug: 'bangkok', name: 'Bangkok', country: 'TH', aliases: ['bangkok', 'krung thep'] },
+  { slug: 'ho-chi-minh-city', name: 'Ho Chi Minh City', country: 'VN', aliases: ['ho chi minh', 'ho chi minh city', 'saigon', 'hcmc'] },
+  { slug: 'hanoi', name: 'Hanoi', country: 'VN', aliases: ['hanoi', 'ha noi'] },
+  { slug: 'manila', name: 'Manila', country: 'PH', aliases: ['manila', 'metro manila', 'makati', 'taguig', 'bonifacio global city', 'pasig', 'quezon city', 'mandaluyong'] },
+  { slug: 'cebu', name: 'Cebu', country: 'PH', aliases: ['cebu', 'cebu city'] },
+  { slug: 'penang', name: 'Penang', country: 'MY', aliases: ['penang', 'george town', 'bayan lepas'] },
+  // South Asia
+  { slug: 'karachi', name: 'Karachi', country: 'PK', aliases: ['karachi'] },
+  { slug: 'lahore', name: 'Lahore', country: 'PK', aliases: ['lahore'] },
+  { slug: 'islamabad', name: 'Islamabad', country: 'PK', aliases: ['islamabad', 'rawalpindi'] },
+  { slug: 'dhaka', name: 'Dhaka', country: 'BD', aliases: ['dhaka'] },
+  { slug: 'colombo', name: 'Colombo', country: 'LK', aliases: ['colombo'] },
+  // Oceania
+  { slug: 'auckland', name: 'Auckland', country: 'NZ', aliases: ['auckland'] },
+  { slug: 'wellington', name: 'Wellington', country: 'NZ', aliases: ['wellington'] },
+  // Latin America
+  { slug: 'buenos-aires', name: 'Buenos Aires', country: 'AR', aliases: ['buenos aires', 'caba', 'ciudad autonoma de buenos aires'] },
+  { slug: 'bogota', name: 'Bogotá', country: 'CO', aliases: ['bogota', 'bogota d.c.', 'medellin'] },
+  { slug: 'santiago', name: 'Santiago', country: 'CL', aliases: ['santiago', 'santiago de chile'] },
+  { slug: 'lima', name: 'Lima', country: 'PE', aliases: ['lima'] },
+  { slug: 'guadalajara', name: 'Guadalajara', country: 'MX', aliases: ['guadalajara', 'zapopan'] },
+  { slug: 'monterrey', name: 'Monterrey', country: 'MX', aliases: ['monterrey', 'san pedro garza garcia'] },
+  { slug: 'rio-de-janeiro', name: 'Rio de Janeiro', country: 'BR', aliases: ['rio de janeiro', 'rio'] },
+  { slug: 'montevideo', name: 'Montevideo', country: 'UY', aliases: ['montevideo'] },
+  // Middle East, Turkey and Africa
+  { slug: 'istanbul', name: 'Istanbul', country: 'TR', aliases: ['istanbul'] },
+  { slug: 'doha', name: 'Doha', country: 'QA', aliases: ['doha'] },
+  { slug: 'jeddah', name: 'Jeddah', country: 'SA', aliases: ['jeddah'] },
+  { slug: 'cairo', name: 'Cairo', country: 'EG', aliases: ['cairo', 'giza', 'new cairo'] },
+  { slug: 'lagos', name: 'Lagos', country: 'NG', aliases: ['lagos', 'victoria island', 'lekki'] },
+  { slug: 'nairobi', name: 'Nairobi', country: 'KE', aliases: ['nairobi'] },
+  { slug: 'cape-town', name: 'Cape Town', country: 'ZA', aliases: ['cape town'] },
+  { slug: 'johannesburg', name: 'Johannesburg', country: 'ZA', aliases: ['johannesburg', 'sandton', 'midrand', 'pretoria'] },
+  { slug: 'casablanca', name: 'Casablanca', country: 'MA', aliases: ['casablanca', 'rabat'] },
+  // Canada
+  { slug: 'edmonton', name: 'Edmonton', country: 'CA', aliases: ['edmonton'] },
+  { slug: 'waterloo', name: 'Waterloo', country: 'CA', aliases: ['waterloo', 'kitchener', 'kitchener-waterloo'] },
 ]
 
 export const CITY_BY_SLUG = new Map(CITIES.map((c) => [c.slug, c]))

@@ -5,19 +5,25 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { COUNTRIES, countryLabel } from '@/lib/candidate/countries'
 
 /**
- * Pick several countries from the full list, searching as you type. `suggested` is offered as a one-tap chip
- * while nothing is chosen (the country they live in is the usual first answer).
+ * Pick countries from the full list, searching as you type. `max={1}` is a single country (where they live).
+ * `suggested` is offered as a one-tap chip while nothing is chosen (the country they live in is the usual first answer).
  */
 export function CountryPicker({
   value,
   onChange,
   suggested,
   placeholder = 'Search countries…',
+  max,
+  size = 'default',
+  autoFocus,
 }: {
   value: string[]
   onChange: (next: string[]) => void
   suggested?: { id: string; hint: string } | null
   placeholder?: string
+  max?: number
+  size?: 'default' | 'lg'
+  autoFocus?: boolean
 }) {
   const listId = useId()
   const [query, setQuery] = useState('')
@@ -25,6 +31,7 @@ export function CountryPicker({
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const single = max === 1
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -39,11 +46,18 @@ export function CountryPicker({
     return () => document.removeEventListener('mousedown', close)
   }, [open])
 
+  useEffect(() => {
+    if (!autoFocus) return
+    input.current?.focus()
+  }, [autoFocus])
+
   const toggle = (id: string) => {
-    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])
+    const next = value.includes(id) ? value.filter((v) => v !== id) : single ? [id] : [...value, id]
+    onChange(next)
     setQuery('')
     setActive(0)
-    input.current?.focus()
+    if (single) setOpen(false)
+    else input.current?.focus()
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -73,7 +87,11 @@ export function CountryPicker({
           input.current?.focus()
           setOpen(true)
         }}
-        className="flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+        className={
+          size === 'lg'
+            ? 'flex min-h-12 w-full cursor-text flex-wrap items-center gap-1.5 rounded-xl border-2 border-gray-200 bg-white px-3 py-2 transition-colors duration-200 focus-within:border-primary'
+            : 'flex min-h-9 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
+        }
       >
         {value.map((id) => (
           <span key={id} className="inline-flex items-center gap-1 rounded-full bg-orange-50 py-0.5 pl-2.5 pr-1 text-sm text-gray-800 ring-1 ring-orange-200">
@@ -98,7 +116,7 @@ export function CountryPicker({
           aria-controls={listId}
           aria-autocomplete="list"
           value={query}
-          placeholder={value.length ? 'Add another…' : placeholder}
+          placeholder={value.length ? (single ? 'Change…' : 'Add another…') : placeholder}
           onChange={(e) => {
             setQuery(e.target.value)
             setActive(0)
@@ -106,7 +124,12 @@ export function CountryPicker({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground"
+          autoFocus={autoFocus}
+          className={
+            size === 'lg'
+              ? 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-base outline-none placeholder:text-sm placeholder:text-muted-foreground'
+              : 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground'
+          }
         />
         <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </div>
@@ -122,7 +145,7 @@ export function CountryPicker({
       )}
 
       {open && (
-        <ul id={listId} role="listbox" aria-multiselectable="true" className="absolute z-30 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
+        <ul id={listId} role="listbox" aria-multiselectable={!single} className="absolute z-30 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
           {rows.map((c, i) => {
             const on = value.includes(c.id)
             return (

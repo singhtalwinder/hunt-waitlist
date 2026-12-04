@@ -11,7 +11,7 @@ import {
   AVOID,
   CAREER_CHANGE,
   COMPANY_TYPES,
-  COUNTRIES,
+  candidateCurrency,
   DIRECTIONS,
   EMPLOYMENT_TYPES,
   SPONSORSHIP,
@@ -25,9 +25,10 @@ import {
 import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
 import { fromEducationRows, fromExperienceRows, toEducationRows, toExperienceRows, type EducationRow, type ExperienceRow } from '@/lib/candidate/history'
-import { CURRENCIES } from '@/lib/currency'
 import { ChipGroup } from './chips'
 import { CountryPicker } from './country-picker'
+import { LanguagePicker } from './language-picker'
+import { SalaryField } from './salary-field'
 import { TitlePicker } from './title-picker'
 import { HistoryEditor } from './history-editor'
 
@@ -176,6 +177,7 @@ export function ProfileForm({
       preferences: prefs,
     }
     if (!payload.profile.headline.trim()) return setResult({ ok: false, message: 'Add a one-line headline so we know what you do.' })
+    if (!prefs.homeCountry) return setResult({ ok: false, message: 'Tell us which country you live in.' })
     if (!prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one way of working.' })
     start(async () => {
       if (mode === 'onboarding') posthog.capture('onboarding_completed')
@@ -228,6 +230,9 @@ export function ProfileForm({
         <Field label="Skills" hint="Comma separated, most important first.">
           <textarea rows={2} className={textarea} value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="TypeScript, Postgres, Kubernetes, payments" />
         </Field>
+        <Field label="Languages" hint="Spoken and written, not programming languages. Used when a job asks for one.">
+          <LanguagePicker value={profile.languages} onChange={(v) => setP('languages', v)} />
+        </Field>
       </Section>
 
       <Section
@@ -261,18 +266,12 @@ export function ProfileForm({
           <ChipGroup options={COMPANY_TYPES} value={prefs.companyTypes} onChange={(v) => setPref('companyTypes', v)} />
         </Field>
         <Field label="Country you live in" hint="Where you are based today. It doesn't limit the jobs you see.">
-          <select
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm sm:max-w-xs"
-            value={prefs.homeCountry ?? ''}
-            onChange={(e) => setPref('homeCountry', e.target.value || null)}
-          >
-            <option value="">Not set</option>
-            {COUNTRIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          <CountryPicker
+            max={1}
+            value={prefs.homeCountry ? [prefs.homeCountry] : []}
+            onChange={(v) => setPref('homeCountry', v[0] ?? null)}
+            placeholder="Search for your country…"
+          />
         </Field>
         <Field label="Countries you want to work in" hint="Where you'd take a job, which can differ from where you live. We only show on-site and hybrid jobs there, and remote jobs open to those countries. Leave empty for anywhere we cover.">
           <CountryPicker
@@ -290,30 +289,15 @@ export function ProfileForm({
         <Field label="Kind of employment" hint="Leave empty for any.">
           <ChipGroup options={EMPLOYMENT_TYPES} value={prefs.employmentTypes} onChange={(v) => setPref('employmentTypes', v)} />
         </Field>
-        <Field label="Minimum base salary" hint="Optional. Only used where the job lists a salary; pay in other currencies is converted to yours.">
-          <div className="flex gap-2">
-            <select
-              className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-              value={prefs.salaryCurrency ?? ''}
-              onChange={(e) => setPref('salaryCurrency', (e.target.value || null) as typeof prefs.salaryCurrency)}
-            >
-              <option value="">Select</option>
-              {CURRENCIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <Input
-              type="number"
-              min={0}
-              step={1000}
-              className="max-w-48"
-              value={prefs.minSalary ?? ''}
-              onChange={(e) => setPref('minSalary', e.target.value === '' ? null : Math.round(Number(e.target.value)) || null)}
-              placeholder="120000"
-            />
-          </div>
+        <Field label="Annual salary expectation" hint="Optional. Yearly, before tax. Used as a floor where the job lists a salary; pay in other currencies is converted to yours.">
+          <SalaryField
+            amount={prefs.minSalary}
+            currency={candidateCurrency(prefs) ?? 'USD'}
+            onAmount={(n) =>
+              setPrefs((p) => ({ ...p, minSalary: n, salaryCurrency: n ? (p.salaryCurrency ?? candidateCurrency(p) ?? 'USD') : p.salaryCurrency }))
+            }
+            onCurrency={(code) => setPref('salaryCurrency', code)}
+          />
         </Field>
       </Section>
 

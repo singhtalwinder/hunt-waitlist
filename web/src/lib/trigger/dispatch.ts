@@ -6,6 +6,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { parseResumeTask } from '@/trigger/candidate'
 import type { matchCandidateTask } from '@/trigger/match'
 import type { detectSource } from '@/trigger/detect'
+import type { processEmployerSubmission } from '@/trigger/submissions'
 import type { evaluateCandidatesNow } from '@/trigger/discover'
 import type { browserScrape, scrapeCompanyTask, scrapeNow } from '@/trigger/scrape'
 
@@ -17,14 +18,31 @@ export function runInline(): boolean {
   return !process.env.TRIGGER_SECRET_KEY || process.env.TRIGGER_INLINE === '1'
 }
 
-/** Debounced so a burst of profile edits produces one re-match, using the latest profile. */
-export async function dispatchMatch(candidateId: string, { reason }: { reason: MatchOptions['reason'] }) {
-  if (runInline()) return matchCandidate(createServiceClient(), candidateId, { reason })
-  return tasks.trigger<typeof matchCandidateTask>(
-    'match-candidate',
-    { candidateId, reason },
-    { debounce: { key: `match:${candidateId}`, delay: reason === 'onboarding' ? '1s' : '30s', mode: 'trailing' } },
-  )
+export type DispatchMatchOptions = { reason: MatchOptions['reason']; force?: boolean }
+
+/**
+ * Options for the `match-candidate` task. First-run matching is idempotent (the matches page can safely
+ * kick it off again if onboarding's enqueue was lost) and is not trailing-debounced: a 1s trailing
+ * debounce plus a 4s poll would keep resetting and the run would never start. Profile edits still
+ * debounce so a burst of saves becomes one run.
+ */
+export function matchTriggerOptions(candidateId: string, { reason, force = false }: DispatchMatchOptions, now = Date.now()) {
+  // Must match `CANDIDATE_TAG` in trigger/match.ts so scheduled matching skips in-flight first runs.
+  const tags = [`candidate:${candidateId}`]
+  if (reason === 'onboarding') {
+    const key = force ? `onboard-match:${candidateId}:retry:${Math.floor(now / 60_000)}` : `onboard-match:${candidateId}`
+    return { idempotencyKey: key, idempotencyKeyTTL: '1h' as const, tags }
+  }
+  if (reason === 'profile') {
+    return { debounce: { key: `match:${candidateId}`, delay: '30s' as const, mode: 'trailing' as const }, tags }
+  }
+  return { tags }
+}
+
+/** Starts matching. On Trigger this only enqueues (fast); inline it runs in this process. */
+export async function dispatchMatch(candidateId: string, options: DispatchMatchOptions) {
+  if (runInline()) return matchCandidate(createServiceClient(), candidateId, { reason: options.reason })
+  return tasks.trigger<typeof matchCandidateTask>('match-candidate', { candidateId, reason: options.reason }, matchTriggerOptions(candidateId, options))
 }
 
 /** Keyed on the file so a double-submit parses once but a new upload always parses. */
@@ -74,4 +92,19 @@ export async function dispatchScrapeNow(options: { markNeverScraped?: boolean } 
     { dryRun: false, markNeverScraped: options.markNeverScraped ?? true },
     { idempotencyKey: `scrape-now:${Math.floor(Date.now() / 60_000)}` },
   )
+}
+
+/**
+ * Checks a person's submitted employer. Without Trigger.dev (or with TRIGGER_INLINE=1) it runs in this process, which
+ * needs a machine that can run the engine; in production it goes to the `process-employer-submission` task.
+ */
+export async function dispatchEmployerSubmission(submissionId: string) {
+  if (runInline()) {
+    const [{ processSubmission }, { afterSubmissionProcessed }] = await Promise.all([import('@/lib/engine/submissions'), import('./submission-followup')])
+    const db = createServiceClient()
+    const result = await processSubmission(db, submissionId)
+    await afterSubmissionProcessed(db, result)
+    return result
+  }
+  return tasks.trigger<typeof processEmployerSubmission>('process-employer-submission', { submissionId }, { idempotencyKey: `employer-submission:${submissionId}` })
 }

@@ -343,6 +343,12 @@ export function MatchBoard({
                 </Link>
               </div>
             )}
+            <p className="mt-3 px-1 pb-2 text-center text-xs text-gray-500">
+              Missing a company you&apos;d love to work for?{' '}
+              <Link href="/app/settings#add-employer" className="font-medium text-primary hover:underline">
+                Add it
+              </Link>
+            </p>
           </div>
           <div ref={pane} className={cn('min-h-0 lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden', !reading && 'hidden lg:block')}>
             {selected ? (

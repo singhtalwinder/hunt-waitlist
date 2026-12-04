@@ -1,4 +1,5 @@
 import { errorClassForStatus, parseRetryAfter, ScrapeError, toScrapeError } from './errors'
+import { assertPublicUrl, blockedUrlReason, publicOnlyActive } from './ssrf'
 
 export const USER_AGENT =
   'Mozilla/5.0 (compatible; HuntBot/1.0; +https://hunt.careers/bot) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36'
@@ -128,9 +129,45 @@ async function readCapped(res: Response): Promise<string> {
   return out + decoder.decode()
 }
 
+const MAX_REDIRECTS = 5
+
+/**
+ * Strict-mode request (see `withPublicOnly`): the address and every redirect hop are checked before it is fetched, so a
+ * public page can't bounce us onto an internal address. Redirects are followed here instead of by `fetch`.
+ */
+async function fetchChecked(
+  send: (url: string, init: RequestInit) => Promise<Response>,
+  url: string,
+  init: RequestInit,
+): Promise<{ res: Response; finalUrl: string }> {
+  let current = url
+  let method = init.method
+  let body = init.body
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    await assertPublicUrl(current, { dns: true })
+    const res = await send(current, { ...init, method, body, redirect: 'manual' })
+    const location = res.headers.get('location')
+    if (res.status >= 300 && res.status < 400 && location) {
+      await res.body?.cancel().catch(() => undefined)
+      current = new URL(location, current).toString()
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+        method = 'GET'
+        body = undefined
+      }
+      continue
+    }
+    return { res, finalUrl: current }
+  }
+  throw new ScrapeError('network', `Too many redirects from ${new URL(url).host}`)
+}
+
 export async function httpFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
   const retries = options.retries ?? 2
   const host = new URL(url).hostname
+  // Never let the crawler reach loopback, private or internal hosts, whatever page pointed at them.
+  const blocked = blockedUrlReason(url)
+  if (blocked) throw new ScrapeError('config', `Refusing to fetch ${host}: ${blocked}`)
+  const strict = publicOnlyActive()
   const spec = HOST_PACE[host]
   const maxInlineWait = spec ? spec.on429Ms : MAX_INLINE_RETRY_AFTER_MS
   const max429 = spec?.max429Retries ?? 1
@@ -143,7 +180,7 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
     for (;;) {
       try {
         const isJsonBody = options.body !== undefined && typeof options.body !== 'string'
-        const res = await doFetch(url, {
+        const init: RequestInit = {
           method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
           redirect: 'follow',
           headers: {
@@ -159,11 +196,12 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
                 ? JSON.stringify(options.body)
                 : (options.body as string),
           signal: AbortSignal.timeout(options.timeoutMs ?? 25_000),
-        })
+        }
+        const { res, finalUrl } = strict ? await fetchChecked(doFetch, url, init) : await doFetch(url, init).then((r) => ({ res: r, finalUrl: r.url || url }))
         const body = options.method === 'HEAD' ? '' : await readCapped(res)
         const response: FetchResponse = {
           status: res.status,
-          url: res.url || url,
+          url: finalUrl,
           body,
           contentType: res.headers.get('content-type') ?? '',
         }

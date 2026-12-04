@@ -1,4 +1,6 @@
 import { convertAmount, FALLBACK_RATES } from '../currency'
+import { multilingualFamily, multilingualFamilyEarly } from './lang/families'
+import { multilingualSeniority } from './lang/seniority'
 
 export const SENIORITIES = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal', 'manager', 'director', 'executive'] as const
 export type Seniority = (typeof SENIORITIES)[number]
@@ -22,7 +24,7 @@ const SENIORITY_RULES: [RegExp, Seniority][] = [
 export function seniorityFromTitle(title: string): Seniority | null {
   for (const [re, level] of SENIORITY_RULES) if (re.test(title)) return level
   if (/\b(mid[- ]?(level|senior)?|intermediate|ii|level 2|l[34])\b/i.test(title)) return 'mid'
-  return null
+  return multilingualSeniority(title)
 }
 
 /**
@@ -94,8 +96,10 @@ const FAMILY_RULES: [RegExp, RoleFamily][] = [
 ]
 
 export function roleFamilyFromTitle(title: string): RoleFamily {
+  const early = multilingualFamilyEarly(title)
+  if (early) return early
   for (const [re, family] of FAMILY_RULES) if (re.test(title)) return family
-  return 'other'
+  return multilingualFamily(title) ?? 'other'
 }
 
 /** Canonical skill name → pattern. Patterns use explicit boundaries because of names like C++ and .NET. */
@@ -120,6 +124,8 @@ const SKILLS: [string, RegExp][] = [
   ['Microservices', /\bmicroservices?\b/i], ['Distributed Systems', /\bdistributed systems?\b/i], ['REST APIs', /\brest(ful)? apis?\b/i],
   ['HTML/CSS', /\bhtml\b|\bcss\b/i], ['Tailwind', /\btailwind\b/i], ['Solidity', /\bsolidity\b/i], ['Unity', /\bunity\b(?= ?(3d|engine|developer|c#))/i],
   ['Unreal', /\bunreal\b/i], ['Embedded C', /\bembedded c\b/i], ['FPGA', /\bfpga\b/i], ['Verilog', /\bverilog\b/i], ['MATLAB', /\bmatlab\b/i],
+  ['Python', /パイソン|파이썬/], ['JavaScript', /ジャバスクリプト|자바스크립트/], ['TypeScript', /タイプスクリプト|타입스크립트/],
+  ['React', /リアクト|리액트/], ['Machine Learning', /機械学習|머신러닝|머신 러닝/],
 ]
 
 export function extractSkills(title: string, description: string | null, max = 20): string[] {

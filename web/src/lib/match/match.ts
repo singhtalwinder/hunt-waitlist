@@ -1,5 +1,6 @@
 import { track } from '@/lib/analytics/track'
 import { aiConfigured, fastModelId, smartModelId } from '@/lib/ai/models'
+import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
 import { candidateCurrency, readPreferences, readProfile } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { chunk, selectAll } from '@/lib/db/paginate'
@@ -15,12 +16,14 @@ import {
   type JobScore,
   type RankJob,
 } from './rank'
-import { heuristicExplanation, passesHardFilters, type MatchableJob } from './score'
+import { heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, type MatchableJob } from './score'
+import { candidateSignals } from './signals'
 
 const SHORTLIST = 80
 const MAX_RANKED = 30
-const JOB_COLUMNS =
+const JOB_COLUMNS_PLAIN =
   'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name)'
+const JOB_COLUMNS = `${JOB_COLUMNS_PLAIN}, job_facts(languages, timezone_limit, visa_sponsorship, role_family, seniority, confidence)`
 
 export interface MatchOptions {
   /** 'profile' replaces every match still in "For you" (the old ones were scored against a stale profile). Saved, applied and dismissed ones stay. */
@@ -58,7 +61,23 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (!profile || !c.onboarding_completed_at) return result
   const prefs = readPreferences(c.preferences, profile)
   const rates = await getRates()
+  const who = candidateSignals({ languages: profile.languages, homeCountry: prefs.homeCountry, sponsorship: prefs.sponsorship })
   const currency = candidateCurrency(prefs)
+
+  // Embed here, on the worker, so the Next.js request only has to enqueue. First-run matching used to embed in
+  // `after()` before triggering, and a timeout there meant the run never started — the page spun, retry did the
+  // same thing, and matches only appeared later on the scheduled pass that emails use.
+  if (options.reason !== 'nightly' || !c.embedding) {
+    const embedded = await refreshCandidateEmbedding(db, candidateId).catch((err) => {
+      console.error('embed candidate failed', { candidateId, err })
+      return false
+    })
+    if (embedded) {
+      const { data: again } = await db.from('candidates').select('embedding').eq('id', candidateId).single()
+      c.embedding = again?.embedding ?? c.embedding
+      result.mode = c.embedding ? 'vector' : 'filter'
+    }
+  }
 
   if (options.reason === 'profile') {
     const { error: delError } = await db.from('matches').delete().eq('candidate_id', candidateId).eq('state', 'new')
@@ -70,6 +89,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
 
   let similarity = new Map<string, number>()
   let jobs: JobRow[] = []
+  let usedVector = false
   if (c.embedding) {
     const { data: shortlist, error: slError } = await db.rpc('shortlist_jobs', {
       p_candidate_id: candidateId,
@@ -77,30 +97,42 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       p_regions: prefs.regions,
       p_workplaces: prefs.workplaces,
       p_seniorities: prefs.seniorities.length ? prefs.seniorities : undefined,
+      // By country inside the shortlist, so a candidate in Singapore isn't shortlisted against every job in the rest of the world.
+      p_countries: prefs.workCountries.length ? prefs.workCountries : undefined,
+      p_scope_regions: prefs.workCountries.length ? scopeRegionsFor(prefs.workCountries) : undefined,
+      // Postings that require a language the candidate never listed are left out here too, so they don't take shortlist slots.
+      p_languages: who.languages.length ? [...new Set([...who.languages, 'english'])] : undefined,
       p_since: since ?? undefined,
     })
-    if (slError) throw slError
-    similarity = new Map((shortlist ?? []).map((s) => [s.job_id, s.similarity]))
-    if (similarity.size) {
-      const { data, error: jobsError } = await db.from('jobs').select(JOB_COLUMNS).in('id', [...similarity.keys()])
-      if (jobsError) throw jobsError
-      jobs = (data ?? []) as unknown as JobRow[]
+    if (slError) {
+      // A timeout or a missing RPC argument used to abort the whole run, so last_matched_at stayed null and
+      // the matches page never left "Finding your matches". Filter mode still applies the same hard rules.
+      console.error('shortlist_jobs failed; scoring without the vector index', { candidateId, error: slError.message })
+    } else {
+      usedVector = true
+      similarity = new Map((shortlist ?? []).map((s) => [s.job_id, s.similarity]))
+      if (similarity.size) jobs = await fetchJobs((columns) => db.from('jobs').select(columns).in('id', [...similarity.keys()]))
     }
-  } else {
-    // No embeddings (AI not configured or not yet run): structured filters plus recency.
+  }
+  if (!usedVector) {
+    // No embeddings, or the vector shortlist failed: structured filters plus recency.
     const seen = new Set(
       (await selectAll<{ job_id: string }>((from, to) => db.from('matches').select('job_id').eq('candidate_id', candidateId).range(from, to), 20_000)).map((m) => m.job_id),
     )
-    let q = db.from('jobs').select(JOB_COLUMNS).eq('status', 'active').eq('in_region', true).overlaps('regions', prefs.regions)
-    if (prefs.roleFamilies.length) q = q.in('role_family', prefs.roleFamilies)
-    if (since) q = q.gte('first_seen_at', since)
-    const { data, error: jobsError } = await q.order('first_seen_at', { ascending: false }).limit(600)
-    if (jobsError) throw jobsError
-    jobs = ((data ?? []) as unknown as JobRow[]).filter((j) => !seen.has(j.id))
+    jobs = (
+      await fetchJobs((columns) => {
+        let q = db.from('jobs').select(columns).eq('status', 'active').eq('in_region', true).overlaps('regions', prefs.regions)
+        if (prefs.roleFamilies.length) q = q.in('role_family', prefs.roleFamilies)
+        if (since) q = q.gte('first_seen_at', since)
+        return q.order('first_seen_at', { ascending: false }).limit(600)
+      })
+    ).filter((j) => !seen.has(j.id))
+    result.mode = 'filter'
   }
 
   const candidates = jobs
-    .filter((j) => passesHardFilters(j, prefs, rates))
+    .map((j) => withFacts(j))
+    .filter((j) => passesHardFilters(j, prefs, rates, who))
     .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, prefs, similarity.get(j.id) ?? null) }))
     .sort((a, b) => b.heuristic.score - a.heuristic.score)
     .slice(0, SHORTLIST)
@@ -186,4 +218,19 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     })
   }
   return result
+}
+
+function unwrapFacts(job: JobRow): JobRow {
+  const f = job.job_facts as unknown
+  return Array.isArray(f) ? { ...job, job_facts: f[0] ?? null } : job
+}
+
+/** Prefers the facts join; an older database without `job_facts` still has to produce a first list. */
+async function fetchJobs(run: (columns: string) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<JobRow[]> {
+  const first = await run(JOB_COLUMNS)
+  if (!first.error) return ((first.data ?? []) as JobRow[]).map(unwrapFacts)
+  console.error('jobs with facts failed; loading without', first.error.message)
+  const plain = await run(JOB_COLUMNS_PLAIN)
+  if (plain.error) throw plain.error
+  return ((plain.data ?? []) as JobRow[]).map(unwrapFacts)
 }

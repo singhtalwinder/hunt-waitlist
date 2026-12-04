@@ -1,4 +1,6 @@
 import { logger, schedules, task } from '@trigger.dev/sdk'
+import { aiConfigured } from '@/lib/ai/models'
+import { closeBrowser } from '@/lib/engine/browser'
 import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
 import { CORE_BOARD_METHODS, EUROPE_BOARD_METHODS, runBoardDiscovery } from '@/lib/engine/discovery/boards'
@@ -39,33 +41,81 @@ export const discoverCompanies = schedules.task({
   run: async () => guarded('discover-companies', (db) => runLinkScan(db, { limit: 120, log })),
 })
 
-const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 1 } as const
+/**
+ * Evaluation used to insist on finishing its whole batch and then hit Trigger's time limit, so the
+ * run was killed with nothing returned. A time budget leaves room for in-flight companies to finish;
+ * leftover work is picked up by a follow-up task instead of waiting for the next cron.
+ *
+ * Three workers run at once. Each claims a disjoint slice of the ranked queue (`claim_evaluation_candidates`)
+ * so they never evaluate the same company.
+ */
+const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 3 } as const
+const EVALUATE_WORKERS = 3
+/** Shorter than `maxDuration` by one per-company timeout, so in-flight work can finish and the run can return. */
+const EVALUATE_MAX_MS = 50 * 60_000
+const EVALUATE_FOLLOWUPS = 8
+
+/**
+ * US and UK companies are read with plain HTTP, which is what their career sites (Greenhouse, Lever, Ashby) need. Everywhere
+ * else, careers sites are often rendered in the browser, run on a regional vendor, or list jobs with no location, and the
+ * plain pass rejects them as "no job source found". Those regions get the browser, a model and the AI-guided agent instead.
+ * The agent's cost is a fraction of a cent per company, and only companies in these regions pay it.
+ */
+function escalation() {
+  const ai = aiConfigured()
+  return { regions: ['eu', 'other'], allowBrowser: true, allowLlm: ai, allowAgent: ai } as const
+}
 
 async function runEvaluation(db: ReturnType<typeof createServiceClient>) {
-  const { activated, ...counts } = await evaluateQueue(db, { limit: 100, concurrency: 3, log })
+  const { activated, ...counts } = await evaluateQueue(db, { limit: 100, concurrency: 4, maxMs: EVALUATE_MAX_MS, escalate: escalation(), log })
   return { ...counts, activated: activated.length }
 }
 
-/** Proves a job source for each unevaluated candidate: activates clear wins, rejects clear misses, queues the rest for review. */
+function shouldContinue(result: Awaited<ReturnType<typeof runEvaluation>> | { skipped: string }): result is Awaited<ReturnType<typeof runEvaluation>> {
+  return 'stoppedEarly' in result && result.stoppedEarly
+}
+
+function evaluateSlot(): string {
+  return String(Math.floor(Date.now() / 3_600_000))
+}
+
+/** Hourly dispatcher: starts three evaluation workers. The workers share a concurrency-3 queue. */
 export const evaluateCandidates = schedules.task({
   id: 'evaluate-candidates',
-  cron: '15 */3 * * *',
-  // A previous run was killed for memory on small-1x (six concurrent site fetches plus parsing).
-  machine: 'medium-1x',
-  maxDuration: 1800,
-  // Two overlapping runs would evaluate the same rows twice.
-  queue: EVALUATE_QUEUE,
-  run: async () => guarded('evaluate-candidates', runEvaluation),
+  cron: '15 * * * *',
+  machine: 'small-1x',
+  maxDuration: 60,
+  run: async () => {
+    const slot = evaluateSlot()
+    await evaluateCandidatesNow.batchTrigger(
+      Array.from({ length: EVALUATE_WORKERS }, (_, i) => ({
+        payload: { round: 1 },
+        options: { idempotencyKey: `evaluate:${slot}:${i}`, idempotencyKeyTTL: '2h' },
+      })),
+    )
+    return { queued: EVALUATE_WORKERS }
+  },
 })
 
-/** Manual catch-up from admin: same work as the three-hour cron, without waiting for it. */
+/**
+ * Evaluates one claimed slice. If the queue still has work, it queues another round two minutes later.
+ * Bounded so a stuck queue cannot loop forever; the next cron starts a fresh set of workers.
+ */
 export const evaluateCandidatesNow = task({
   id: 'evaluate-candidates-now',
   machine: 'medium-1x',
-  maxDuration: 1800,
+  maxDuration: 3600,
   queue: EVALUATE_QUEUE,
   retry: { maxAttempts: 1 },
-  run: async (_payload: { round?: number } = {}) => guarded('evaluate-candidates-now', runEvaluation),
+  run: async (payload: { round?: number } = {}) => {
+    const round = payload?.round ?? 1
+    // Escalated companies launch a browser; always close it so the worker exits.
+    const result = await guarded('evaluate-candidates-now', (db) => runEvaluation(db)).finally(() => closeBrowser())
+    if (shouldContinue(result) && round < EVALUATE_FOLLOWUPS) {
+      await evaluateCandidatesNow.trigger({ round: round + 1 }, { delay: '2m' })
+    }
+    return { round, ...result }
+  },
 })
 
 type YcCompany = { name: string; website: string; status: string; isHiring: boolean; regions: string[] }

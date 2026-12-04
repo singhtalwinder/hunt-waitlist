@@ -1,7 +1,9 @@
 import { convertAmount, type Rates } from '@/lib/currency'
 import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { Seniority } from '@/lib/engine/classify'
+import { mergeRoleFamily, mergeSeniority } from '@/lib/engine/facts/merge'
 import { regionForCountry } from '@/lib/engine/location'
+import { passesSignals, type CandidateSignals, type JobSignals } from './signals'
 
 export interface MatchableJob {
   id: string
@@ -19,6 +21,8 @@ export interface MatchableJob {
   salary_min: number | null
   salary_max: number | null
   salary_currency: string | null
+  /** What the posting's text says about languages, hours and visas (`job_facts`). Missing until the job has been read. */
+  job_facts?: JobSignals | null
 }
 
 export type Verdict = 'strong' | 'stretch' | 'skip'
@@ -55,8 +59,37 @@ export function inWantedCountries(job: Pick<MatchableJob, 'workplace' | 'countri
   })
 }
 
+/**
+ * The market regions whose region-wide remote jobs ("Remote - US", "Remote - Europe") a candidate who wants these
+ * countries can take, for the SQL shortlist. 'other' is left out: a remote role scoped to the rest of the world is
+ * only theirs when it names one of their countries, which the country match already covers.
+ */
+export function scopeRegionsFor(want: string[]): string[] {
+  const out = new Set<string>()
+  for (const c of want) {
+    const region = regionForCountry(c)
+    if (region && region !== 'other') out.add(region)
+    // "Europe" and "EMEA" listings include the UK in practice.
+    if (region === 'uk') out.add('eu')
+  }
+  return [...out]
+}
+
+/**
+ * The job with its level and kind of work filled in from the posting's text where the title rules couldn't tell:
+ * "other" and missing are what titles in other languages usually end up as. A low-confidence reading is ignored.
+ */
+export function withFacts<T extends MatchableJob>(job: T): T {
+  const f = job.job_facts
+  if (!f || f.confidence === 'low') return job
+  const family = mergeRoleFamily(job.role_family, f.role_family ?? null)
+  const seniority = mergeSeniority(job.seniority, f.seniority ?? null)
+  return family === job.role_family && seniority === job.seniority ? job : { ...job, role_family: family, seniority }
+}
+
 /** Rules a job must pass before it's worth a model call. Unknown job data never excludes a job. */
-export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?: Rates): boolean {
+export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?: Rates, who?: CandidateSignals): boolean {
+  if (!passesSignals(job, who)) return false
   if (prefs.roleFamilies.length && job.role_family && job.role_family !== 'other' && !prefs.roleFamilies.includes(job.role_family as never)) return false
   // Titles only say "manager" for people managers (never "Product Manager"), so this is safe to filter on.
   if (prefs.track === 'ic' && isManagementLevel(job.seniority)) return false

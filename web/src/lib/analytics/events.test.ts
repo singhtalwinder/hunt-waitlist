@@ -24,9 +24,18 @@ describe('product tracking helpers', () => {
     expect(eventDetail('onboarding_step', { step: 'experience' })).toBe('Work history')
     expect(eventDetail('onboarding_step', { step: 'education' })).toBe('Education')
     expect(eventDetail('onboarding_step', { step: 'about' })).toBe('About you')
+    expect(eventDetail('onboarding_step', { step: 'languages' })).toBe('Languages')
     expect(eventDetail('apply_cta_clicked', { company: 'Acme' })).toBe('Acme')
     expect(eventDetail('matches_checked', { returning: true, unseen: 3 })).toBe('3 new since last look')
     expect(eventDetail('email_opened', { kind: 'onboarding_nudge' })).toBe('Onboarding')
     expect(eventDetail('email_clicked', { kind: 'alert', url: 'https://hunt.careers/app/matches' })).toBe('Match alert · /app/matches')
+  })
+})
+
+describe('employer submission event', () => {
+  it('is a funnel event and shows status and top-level domain only', () => {
+    expect(isProductEvent('employer_submitted')).toBe(true)
+    expect(eventDetail('employer_submitted', { status: 'added', tld: 'id' })).toBe('added · .id')
+    expect(eventDetail('employer_submitted', { status: 'rejected' })).toBe('rejected')
   })
 })

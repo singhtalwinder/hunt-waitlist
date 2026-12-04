@@ -20,6 +20,7 @@ describe('nudgeStage', () => {
     expect(nudgeStage('homeCountry')).toBe('place')
     expect(nudgeStage('workplaces')).toBe('place')
     expect(nudgeStage('minSalary')).toBe('place')
+    expect(nudgeStage('languages')).toBe('place')
   })
 
   it('treats dealbreakers and the profile form as review', () => {

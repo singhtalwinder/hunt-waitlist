@@ -30,6 +30,10 @@ const PATTERNS: { method: AtsMethod; re: RegExp; config?: (m: RegExpMatchArray) 
   { method: 'breezy', re: /https?:\/\/([a-z0-9-]+)\.breezy\.hr/i },
   { method: 'pinpoint', re: /https?:\/\/([a-z0-9-]+)\.pinpointhq\.com/i },
   { method: 'bamboohr', re: /https?:\/\/([a-z0-9-]+)\.bamboohr\.com/i },
+  // Company pages only (`/companies/{slug}`); `/projects/{id}`, `/users/…` and the rest of the host never match.
+  { method: 'wantedly', re: /https?:\/\/(?:www|sg)\.wantedly\.com\/companies\/([a-z0-9_-]+)/i },
+  // `/company/{numeric id}` and `/company/{id}/job/{id}`; the slug is the numeric company id.
+  { method: 'green', re: /https?:\/\/(?:www\.)?green-japan\.com\/company\/(\d+)(?![\w-])/i },
 ]
 
 /** Vendor subdomains that are the vendor's own site, assets or tooling, never a customer's board. */
@@ -42,7 +46,8 @@ const VENDOR_SUBDOMAINS: Partial<Record<AtsMethod, Set<string>>> = {
   personio: new Set(['www', 'app', 'api']),
 }
 
-const WORKDAY_RE = /https?:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[^\s"'<>]+/gi
+// Stops at "&" and "\\" so a link inside HTML-escaped JSON (&quot;) doesn't swallow the rest of the blob.
+const WORKDAY_RE = /https?:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[^\s"'<>&\\]+/gi
 const ORACLE_RE = /https?:\/\/[a-z0-9.-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/[a-zA-Z-]+\/sites\/[A-Za-z0-9_]+/gi
 
 /** Finds every ATS reference in a blob of HTML or a URL list. Most specific match first. */

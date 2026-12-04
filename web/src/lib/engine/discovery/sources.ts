@@ -28,6 +28,8 @@ export interface SourceCandidate {
   /** An ATS board the source already points at; proven during evaluation. */
   hint?: Recipe
   region: CandidateRegion
+  /** ISO country, when the source states it (Wikidata does). */
+  country?: string
   from: CandidateSource
 }
 
@@ -343,7 +345,7 @@ export function fetchIndustrySeeds(): SourceCandidate[] {
 }
 
 // ---------------------------------------------------------------------------
-// Wikidata: large employers in every industry, with their own website
+// Wikidata: employers of every size and industry, with their own website
 // ---------------------------------------------------------------------------
 
 /**
@@ -372,7 +374,14 @@ const WIKIDATA_GROUPS: { region: MarketRegion; name: string; countries: string[]
   { region: 'other', name: 'Eastern Europe and Central Asia', countries: ['Q212', 'Q403', 'Q230', 'Q399', 'Q232', 'Q225', 'Q221', 'Q222', 'Q217', 'Q227', 'Q265'] },
 ]
 
-/** Employee-count bands keep each query small enough for the public endpoint, which times out on wide ones. */
+/**
+ * Wikidata knows an employee count for only a fraction of its companies (Hong Kong: 18 with a count, 192 without), so
+ * filtering on size hides most employers, and the small ones are exactly where a market is thin. Two reads cover it:
+ *
+ * 1. Every company that states an employee count, whatever the number, in bands small enough for the public endpoint.
+ * 2. Every company of the usual kinds (business, company, bank, hospital, university...) with a website, with or
+ *    without a count, read page by page.
+ */
 const WIKIDATA_BANDS: [number, number | null][] = [
   [50_000, null],
   [20_000, 50_000],
@@ -380,40 +389,92 @@ const WIKIDATA_BANDS: [number, number | null][] = [
   [5_000, 10_000],
   [2_500, 5_000],
   [1_000, 2_500],
+  [250, 1_000],
+  [50, 250],
+  [1, 50],
 ]
 
+/** Kinds of employer, as Wikidata class ids. Each is read on its own because a query over all of them times out in the big countries. */
+const WIKIDATA_KINDS: [id: string, name: string][] = [
+  ['Q4830453', 'business'],
+  ['Q783794', 'company'],
+  ['Q891723', 'public company'],
+  ['Q5225895', 'public limited company'],
+  ['Q6881511', 'enterprise'],
+  ['Q161726', 'multinational'],
+  ['Q22687', 'bank'],
+  ['Q16917', 'hospital'],
+  ['Q3918', 'university'],
+  ['Q46970', 'airline'],
+]
+
+/** Rows per page, and pages read for one kind in one group. Japan's `business` alone is about 24,000 companies. */
+const WIKIDATA_PAGE = 3000
+const WIKIDATA_MAX_PAGES = 10
+
+const WIKIDATA_SELECT = `SELECT ?name ?website ?industryLabel ?iso WHERE {`
+const WIKIDATA_TAIL = `  FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
+  OPTIONAL { ?item rdfs:label ?name . FILTER(lang(?name) = "en") }
+  OPTIONAL { ?item wdt:P452 ?industry . ?industry rdfs:label ?industryLabel . FILTER(lang(?industryLabel) = "en") }`
+
+const countryValues = (countries: string[]) => `VALUES ?country { ${countries.map((c) => `wd:${c}`).join(' ')} }`
+
+/** Companies stating an employee count in [min, max). A missing English label is fine: the name falls back to the domain. */
 export function wikidataQuery(countries: string[], min: number, max: number | null, limit = 3000): string {
-  return `SELECT ?name ?website ?industryLabel WHERE {
+  return `${WIKIDATA_SELECT}
   ?item wdt:P1128 ?employees . FILTER(?employees >= ${min}${max ? ` && ?employees < ${max}` : ''})
-  VALUES ?country { ${countries.map((c) => `wd:${c}`).join(' ')} }
+  ${countryValues(countries)}
   ?item wdt:P17 ?country .
+  ?country wdt:P297 ?iso .
   ?item wdt:P856 ?website .
-  ?item rdfs:label ?name . FILTER(lang(?name) = "en")
-  FILTER NOT EXISTS { ?item wdt:P576 ?dissolved }
-  OPTIONAL { ?item wdt:P452 ?industry . ?industry rdfs:label ?industryLabel . FILTER(lang(?industryLabel) = "en") }
+${WIKIDATA_TAIL}
 } LIMIT ${limit}`
+}
+
+/** One page of the companies of one kind, with or without an employee count. Ordered so pages don't overlap. */
+export function wikidataKindQuery(countries: string[], kind: string, page: number, size = WIKIDATA_PAGE): string {
+  return `${WIKIDATA_SELECT}
+  ?item wdt:P31 wd:${kind} .
+  ${countryValues(countries)}
+  ?item wdt:P17 ?country .
+  ?country wdt:P297 ?iso .
+  ?item wdt:P856 ?website .
+${WIKIDATA_TAIL}
+} ORDER BY ?item LIMIT ${size} OFFSET ${page * size}`
 }
 
 interface WikidataRow {
   name?: { value: string }
   website?: { value: string }
   industryLabel?: { value: string }
+  iso?: { value: string }
+}
+
+/** "acme-corp.co.jp" -> "Acme Corp", for companies Wikidata has no English name for. */
+function nameFromDomain(domain: string): string {
+  return domain
+    .split('.')[0]
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
 
 /** One candidate per website; a company listed under several industries keeps all of them for classification. */
 export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion): SourceCandidate[] {
-  const byDomain = new Map<string, { name: string; labels: string[] }>()
+  const byDomain = new Map<string, { name: string; labels: string[]; country?: string }>()
   for (const row of rows) {
-    const name = cleanText(row.name?.value, 80)
     const domain = row.website?.value ? rootDomain(row.website.value) : null
-    if (!name || !domain || NOISE_DOMAINS.test(domain)) continue
+    if (!domain || NOISE_DOMAINS.test(domain)) continue
+    const name = cleanText(row.name?.value, 80) || nameFromDomain(domain)
+    if (!name) continue
     const entry = byDomain.get(domain) ?? { name, labels: [] }
+    if (row.iso?.value && /^[A-Z]{2}$/.test(row.iso.value)) entry.country ??= row.iso.value
     if (row.industryLabel?.value) entry.labels.push(row.industryLabel.value)
     byDomain.set(domain, entry)
   }
-  return [...byDomain].map(([domain, { name, labels }]) => ({
+  return [...byDomain].map(([domain, { name, labels, country }]) => ({
     name,
     domain,
+    country,
     website: `https://${domain}`,
     region,
     industry: industryFromLabel(labels.join(' ; ')) ?? undefined,
@@ -421,31 +482,68 @@ export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion): S
   }))
 }
 
+type WikidataJob = { region: MarketRegion; name: string; countries: string[]; label: string; query: (page: number) => string; paged: boolean }
+
+/** Every query to run: the employee-count bands, then each kind of employer, for every group of countries. */
+export function wikidataJobs(): WikidataJob[] {
+  return WIKIDATA_GROUPS.flatMap((g) => [
+    ...WIKIDATA_BANDS.map(([min, max]): WikidataJob => ({ ...g, label: `${min}+ employees`, paged: false, query: () => wikidataQuery(g.countries, min, max) })),
+    ...WIKIDATA_KINDS.map(([kind, label]): WikidataJob => ({ ...g, label, paged: true, query: (page) => wikidataKindQuery(g.countries, kind, page) })),
+  ])
+}
+
 /**
- * Large employers (1,000+ people) in the US, UK, Europe and the rest of the world. Every industry is represented, which is the
- * point: the other sources lean heavily towards software. Bands that time out are skipped; the
- * source only fails when nothing at all came back.
+ * Where a run starts, so a time budget never starves the same queries every day: the regions we are thinnest in come
+ * first (the rest of the world, then Europe, then the UK and US, which every other source already covers), and
+ * within a region the starting point moves with the date.
  */
-export async function fetchWikidata(log: (message: string) => void = () => undefined): Promise<SourceCandidate[]> {
-  const jobs = WIKIDATA_GROUPS.flatMap((group) => WIKIDATA_BANDS.map(([min, max]) => ({ ...group, min, max })))
-  const out = new Map<string, SourceCandidate>()
-  let failed = 0
-  // The public endpoint asks for low concurrency.
-  const settled = await mapLimit(jobs, 2, async ({ region, countries, min, max }) => {
-    const { data } = await fetchJson<{ results: { bindings: WikidataRow[] } }>(
-      `https://query.wikidata.org/sparql?query=${encodeURIComponent(wikidataQuery(countries, min, max))}`,
-      { retries: 1, timeoutMs: 90_000, headers: { Accept: 'application/sparql-results+json' } },
-    )
-    return wikidataCandidates(data.results.bindings, region)
+export function orderWikidataJobs(jobs: WikidataJob[], day: number): WikidataJob[] {
+  const tiers: MarketRegion[] = ['other', 'eu', 'uk', 'us']
+  return tiers.flatMap((region) => {
+    const tier = jobs.filter((j) => j.region === region)
+    const shift = tier.length ? day % tier.length : 0
+    return [...tier.slice(shift), ...tier.slice(0, shift)]
   })
-  settled.forEach((s, i) => {
-    if (s.status === 'fulfilled') {
-      for (const c of s.value) if (!out.has(c.domain!)) out.set(c.domain!, c)
-    } else {
-      failed += 1
-      log(`wikidata ${jobs[i].name} ${jobs[i].min}+: ${String(s.reason).slice(0, 100)}`)
+}
+
+/**
+ * Employers in every country we can name, of every size. Every industry is represented, which is the point: the other
+ * sources lean heavily towards software. A query that times out is skipped (the next run starts elsewhere); the
+ * source only fails when nothing at all came back. `maxMs` stops starting new queries so the run fits its task.
+ */
+export async function fetchWikidata(log: (message: string) => void = () => undefined, options: { maxMs?: number; day?: number } = {}): Promise<SourceCandidate[]> {
+  const jobs = orderWikidataJobs(wikidataJobs(), options.day ?? Math.floor(Date.now() / 86_400_000))
+  const out = new Map<string, SourceCandidate>()
+  const started = Date.now()
+  let failed = 0
+  let skipped = 0
+  const add = (rows: SourceCandidate[]) => {
+    for (const c of rows) if (!out.has(c.domain!)) out.set(c.domain!, c)
+  }
+  // The public endpoint asks for low concurrency.
+  await mapLimit(jobs, 2, async (job) => {
+    if (options.maxMs && Date.now() - started > options.maxMs) {
+      skipped += 1
+      return
+    }
+    for (let page = 0; page < (job.paged ? WIKIDATA_MAX_PAGES : 1); page += 1) {
+      try {
+        const { data } = await fetchJson<{ results: { bindings: WikidataRow[] } }>(
+          `https://query.wikidata.org/sparql?query=${encodeURIComponent(job.query(page))}`,
+          { retries: 1, timeoutMs: 90_000, headers: { Accept: 'application/sparql-results+json' } },
+        )
+        const rows = data.results.bindings
+        add(wikidataCandidates(rows, job.region))
+        // A short page is the last one.
+        if (rows.length < WIKIDATA_PAGE) break
+      } catch (err) {
+        failed += 1
+        log(`wikidata ${job.name} ${job.label}${job.paged ? ` page ${page + 1}` : ''}: ${String(err).slice(0, 100)}`)
+        break
+      }
     }
   })
+  if (skipped) log(`wikidata: ${skipped} queries left for the next run (time budget)`)
   if (!out.size && failed) throw new Error(`Wikidata returned nothing (${failed} queries failed)`)
   return [...out.values()]
 }

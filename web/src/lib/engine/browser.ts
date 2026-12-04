@@ -1,6 +1,7 @@
 import type { Browser } from 'playwright'
 import { ScrapeError, toScrapeError } from './errors'
 import { USER_AGENT } from './http'
+import { assertPublicUrl, publicOnlyActive } from './ssrf'
 
 export interface RenderedPage {
   html: string
@@ -60,9 +61,20 @@ async function renderPageNow(url: string, options: { timeoutMs?: number }): Prom
   const browser = await getBrowser()
   const context = await browser.newContext({ userAgent: USER_AGENT, locale: 'en-US', viewport: { width: 1366, height: 900 } })
   try {
-    await context.route('**/*', (route) => {
-      const type = route.request().resourceType()
-      return ['image', 'media', 'font'].includes(type) ? route.abort() : route.continue()
+    // Pages can ask the browser for anything, so every request is checked: nothing on a private or internal address
+    // loads (and in strict mode, see `withPublicOnly`, a name that resolves to one doesn't either).
+    const strict = publicOnlyActive()
+    await context.route('**/*', async (route) => {
+      const request = route.request()
+      if (['image', 'media', 'font'].includes(request.resourceType())) return route.abort()
+      if (/^https?:/i.test(request.url())) {
+        const allowed = await assertPublicUrl(request.url(), { dns: strict }).then(
+          () => true,
+          () => false,
+        )
+        if (!allowed) return route.abort('blockedbyclient')
+      }
+      return route.continue()
     })
     const page = await context.newPage()
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs })

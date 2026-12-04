@@ -8,17 +8,16 @@ import { emptyJob, type RawJob } from '../types'
 
 const MAX_CHARS = 40_000
 
+// No .max() on the array: Gemini rejects schemas with large array bounds ("too many states for serving").
 const llmJobsSchema = z.object({
-  jobs: z
-    .array(
-      z.object({
-        title: z.string(),
-        url: z.string(),
-        location: z.string().nullable(),
-        department: z.string().nullable(),
-      }),
-    )
-    .max(500),
+  jobs: z.array(
+    z.object({
+      title: z.string(),
+      url: z.string(),
+      location: z.string().nullable(),
+      department: z.string().nullable(),
+    }),
+  ),
 })
 
 /** Compact page representation: visible text plus a numbered list of links. */
@@ -62,6 +61,7 @@ export async function extractJobsWithLlm(html: string, pageUrl: string): Promise
     ].join('\n'),
   })
   return output.jobs
+    .slice(0, 500)
     .map((j) => {
       const url = links.get(normalizeUrl(absoluteUrl(j.url, pageUrl) ?? ''))
       if (!url) return null

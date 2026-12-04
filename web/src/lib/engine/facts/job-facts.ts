@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { fastModel } from '@/lib/ai/models'
+import { canonicalLanguages, scriptLanguages } from '@/lib/languages'
 import { ROLE_FAMILIES, SENIORITIES, type RoleFamily } from '../classify'
 
 export const EDUCATION = ['none', 'high_school', 'vocational', 'bachelors', 'masters', 'phd'] as const
@@ -74,7 +75,16 @@ export const jobFactsSchema = z.object({
   visaSponsorship: z.enum(TRI).describe('"yes" or "no" only if the text says so explicitly (including "must be authorised to work in X without sponsorship" = no). Otherwise unknown.'),
   visaEvidence: z.string().nullable().describe('The exact sentence or phrase from the posting that states the visa position. Required when visaSponsorship is yes or no.'),
   clearance: z.enum(CLEARANCE).describe('"required" if a government security clearance is required or must be obtainable; "none" ONLY if the posting explicitly says no clearance is needed; otherwise unknown (the usual case).'),
-  languages: z.array(z.string()).max(5).describe('Human languages (not programming languages) the candidate must speak, as English names. Do not list English unless the posting is in another language or says it is required.'),
+  languages: z
+    .array(z.string())
+    .max(5)
+    .describe(
+      'Human languages (not programming languages) the candidate MUST be able to work in, as English names ("fluent German", "business-level Japanese", "Japanese N2"). ' +
+        'Matching drops candidates who lack a listed language, so list only real requirements. ' +
+        'Leave out any language the posting calls preferred, a plus, optional, an advantage, helpful, nice to have or welcome ("日本語が話せると尚可", "English is a plus"). ' +
+        'A posting written in a language other than English implies that language is required unless it says English is enough. ' +
+        'List English only when the posting explicitly requires it.',
+    ),
   travel: z.enum(TRAVEL).describe('How much travel the role requires. "none" ONLY if the posting says no travel; unknown if travel is not mentioned (the usual case).'),
   onCall: z.boolean().nullable().describe('True if on-call, rota or emergency cover is part of the role. null if not mentioned.'),
   timezoneLimit: z.string().nullable().describe('Timezone or overlap hours a remote role requires, e.g. "US Eastern". null if none.'),
@@ -156,14 +166,50 @@ const NATIVE_NAMES: Record<string, string[]> = {
   portuguese: ['português', 'portugues', 'portuguese'],
   polish: ['polski', 'polish'],
   swedish: ['svenska', 'swedish'],
-  mandarin: ['mandarin', 'chinese', '中文', '普通话'],
-  japanese: ['japanese', '日本語'],
+  mandarin: ['mandarin', 'chinese', '中文', '华语', '國語', '国语', '普通话', '普通話'],
+  cantonese: ['cantonese', '廣東話', '广东话', '粵語', '粤语'],
+  japanese: ['japanese', '日本語', '日本语'],
+  korean: ['korean', '한국어', '한글'],
+  hindi: ['hindi', 'हिन्दी', 'हिंदी'],
+  arabic: ['arabic', 'العربية', 'عربي'],
+  thai: ['thai', 'ภาษาไทย', 'ไทย'],
+  vietnamese: ['vietnamese', 'tiếng việt', 'tieng viet'],
+  indonesian: ['indonesian', 'bahasa indonesia'],
+  malay: ['malay', 'bahasa melayu'],
+  russian: ['russian', 'русский'],
+  turkish: ['turkish', 'türkçe', 'turkce'],
+  greek: ['greek', 'ελληνικά', 'ελληνικη'],
+  tagalog: ['tagalog', 'filipino'],
+  filipino: ['filipino', 'tagalog'],
+  bengali: ['bengali', 'bangla', 'বাংলা'],
+  tamil: ['tamil', 'தமிழ்'],
   hebrew: ['hebrew', 'עברית'],
 }
 export function languageNamed(language: string, text: string): boolean {
   const haystack = text.toLowerCase()
   const key = language.trim().toLowerCase()
   return (NATIVE_NAMES[key] ?? [key]).some((name) => haystack.includes(name))
+}
+
+/** A required-language claim must be backed by the text (named in it, or the posting is written in that language). */
+const OPTIONAL_LANGUAGE = /\b(?:plus|bonus|advantage|asset|nice to have|preferred|optional|desirable|welcome|beneficial|an? help)\b|尚可|歓迎|優遇|望ましい|있으면 좋|우대|优先|加分|优势/iu
+
+/**
+ * Required languages in canonical lowercase names ("mandarin", "japanese"). Each must be named in the posting or be
+ * the language it is written in, and English is dropped when the only mention of it sits next to a "plus/optional" word.
+ */
+export function requiredLanguages(claimed: string[], description: string): string[] {
+  const written = new Set(scriptLanguages(description))
+  const named = canonicalLanguages(uniq(claimed, 5)).filter((l) => written.has(l) || languageNamed(l, description))
+  return named.filter((l) => !onlyOptional(l, description))
+}
+
+/** True when every mention of the language is in a sentence that calls it optional. */
+function onlyOptional(language: string, text: string): boolean {
+  const names = NATIVE_NAMES[language] ?? [language]
+  const sentences = text.split(/(?<=[.!?。！？\n])\s*/u).filter((s) => names.some((n) => s.toLowerCase().includes(n)))
+  if (!sentences.length) return false
+  return sentences.every((s) => OPTIONAL_LANGUAGE.test(s))
 }
 
 const CLEARANCE_WORDS = /\b(security clearance|clearance|ts\/sci|top secret|secret clearance|dv cleared|sc cleared|bpss|vetting|public trust|polygraph)\b/i
@@ -219,7 +265,7 @@ export function normalizeJobFacts(raw: RawJobFacts, description: string): JobFac
     visa_sponsorship: visaBacked ? raw.visaSponsorship : 'unknown',
     visa_evidence: visaBacked ? evidence : null,
     clearance,
-    languages: uniq(raw.languages, 5).filter((l) => languageNamed(l, description)),
+    languages: requiredLanguages(raw.languages, description),
     travel,
     on_call: raw.onCall === true && !ON_CALL_WORDS.test(description) ? null : raw.onCall,
     timezone_limit: clean(raw.timezoneLimit, 80),

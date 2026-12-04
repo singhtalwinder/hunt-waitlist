@@ -269,6 +269,69 @@ export function domainFromJobUrls(jobs: { url: string; applyUrl: string | null }
   return best && best[1] >= Math.min(2, jobs.length) ? best[0] : null
 }
 
+/**
+ * Domains the job descriptions link to or write out ("Learn more at www.acme.com.hk"), most-mentioned first. A company
+ * names its own site in its postings whatever its country suffix is, which makes this far better evidence than a
+ * guessed suffix. Vendor, social, hosting and noise domains are skipped. A domain has to appear in more than one job
+ * unless the board has a single job. Each is only a lead: the site still has to vouch for the board.
+ */
+export function domainsFromDescriptions(jobs: { description: string | null }[], max = 3): string[] {
+  const jobsWith = new Map<string, number>()
+  let withText = 0
+  for (const job of jobs) {
+    if (!job.description) continue
+    withText += 1
+    const seen = new Set<string>()
+    for (const m of job.description.matchAll(/(?:https?:\/\/|href=["']|\bwww\.)([a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:\/[^\s"'<>)]*)?)/gi)) {
+      const url = m[0].replace(/^href=["']/i, '')
+      const full = /^https?:/i.test(url) ? url : `https://${url}`
+      if (findAtsFingerprints(full).length) continue
+      const domain = rootDomain(full)
+      if (!domain || NOISE_DOMAINS.test(domain) || HOSTING_DOMAINS.test(domain) || !/\.[a-z]{2,}$/i.test(domain)) continue
+      seen.add(domain)
+    }
+    for (const d of seen) jobsWith.set(d, (jobsWith.get(d) ?? 0) + 1)
+  }
+  const need = withText <= 1 ? 1 : 2
+  return [...jobsWith]
+    .filter(([, n]) => n >= need)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, max)
+    .map(([d]) => d)
+}
+
+/** Where a company may list a profile instead of a site of its own. Never the company's domain. */
+const NOT_A_COMPANY_SITE = /(^|\.)(linkedin|facebook|instagram|twitter|x|tiktok|youtube|linktr|linktree|wa|github|medium)\.(com|ee|me|co)$/i
+
+/**
+ * The website Ashby holds for a customer, the one the customer entered themselves. Authoritative, so it is used as is.
+ * Null for any other vendor, or when Ashby doesn't know one.
+ */
+export async function vendorWebsite(recipe: Recipe): Promise<string | null> {
+  if (recipe.method !== 'ashby' || !recipe.atsSlug) return null
+  try {
+    const { data } = await fetchJson<{ data?: { organization?: { publicWebsite?: unknown } | null } }>(
+      'https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName',
+      {
+        body: {
+          operationName: 'ApiOrganizationFromHostedJobsPageName',
+          variables: { organizationHostedJobsPageName: recipe.atsSlug, searchContext: 'JobBoard' },
+          query:
+            'query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!, $searchContext: OrganizationSearchContext) { organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName, searchContext: $searchContext) { publicWebsite } }',
+        },
+        retries: 0,
+        timeoutMs: 10_000,
+      },
+    )
+    const site = data.data?.organization?.publicWebsite
+    const domain = typeof site === 'string' ? rootDomain(site) : null
+    // NOISE_DOMAINS (tools every site links to, like notion.com) is for links found on pages. This one is declared by the company itself.
+    return domain && !NOT_A_COMPANY_SITE.test(domain) && !HOSTING_DOMAINS.test(domain) ? domain : null
+  } catch {
+    return null
+  }
+}
+
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 const GENERIC_TLDS = ['com', 'io', 'ai', 'co']
@@ -325,7 +388,15 @@ async function resolveBoardDomain(recipe: Recipe, name: string, hasRealName: boo
   const fromJobs = domainFromJobUrls(jobs)
   if (fromJobs) return { domain: fromJobs, how: 'job links' }
 
+  const declared = await vendorWebsite(recipe)
+  if (declared) return { domain: declared, how: 'vendor website' }
+
   const names = [name, nameFromSlug(recipe.atsSlug!)]
+  // Sites the postings themselves point at: the company's own, whatever its country suffix.
+  for (const lead of domainsFromDescriptions(jobs)) {
+    const domain = await vouchedDomain(lead, recipe, names, false)
+    if (domain) return { domain, how: 'job descriptions' }
+  }
   // A name lookup returns whichever company has that name ("OpenUp" the travel site), so the site must vouch for the board.
   if (hasRealName) {
     const found = await resolveDomain(name)

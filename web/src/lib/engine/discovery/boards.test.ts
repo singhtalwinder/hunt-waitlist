@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from '../types'
-import { collectBoards, domainFromJobUrls, guessDomains, nameFromSlug, nameFromSnapshot, parseCdxLines, placeholderDomain, shardUrl, siteVouchesFor } from './boards'
+import { collectBoards, domainFromJobUrls, domainsFromDescriptions, guessDomains, vendorWebsite, nameFromSlug, nameFromSnapshot, parseCdxLines, placeholderDomain, shardUrl, siteVouchesFor } from './boards'
 
 const board = (method: Recipe['method'], atsSlug: string): Recipe => ({ method, atsSlug, config: {} })
 
@@ -103,6 +103,45 @@ describe('finding the company website', () => {
       { url: 'https://acme.vercel.app/careers', applyUrl: null },
     ]
     expect(domainFromJobUrls(jobs)).toBeNull()
+  })
+
+  describe('a website the vendor holds', () => {
+    it('only asks Ashby, and never for another vendor or a board with no slug', async () => {
+      expect(await vendorWebsite({ method: 'lever', atsSlug: 'acme', config: {} })).toBeNull()
+      expect(await vendorWebsite({ method: 'greenhouse', atsSlug: 'acme', config: {} })).toBeNull()
+      expect(await vendorWebsite({ method: 'ashby', config: {} })).toBeNull()
+    })
+  })
+
+  describe('domains named in job descriptions', () => {
+    const d = (description: string | null) => ({ description })
+
+    it('finds a company site whatever its country suffix', () => {
+      const jobs = [
+        d('<p>Join us. More about us at <a href="https://www.harbourlight.com.hk/about">our site</a>.</p>'),
+        d('We are a Hong Kong team. Visit www.harbourlight.com.hk for more.'),
+      ]
+      expect(domainsFromDescriptions(jobs)).toEqual(['harbourlight.com.hk'])
+    })
+
+    it('ignores vendor, social and noise links, and one-off mentions when there are several jobs', () => {
+      const jobs = [
+        d('Apply at https://jobs.lever.co/acme/1 or follow https://www.linkedin.com/company/acme and https://other-partner.com'),
+        d('Powered by https://jobs.lever.co/acme/2, see https://twitter.com/acme'),
+      ]
+      expect(domainsFromDescriptions(jobs)).toEqual([])
+    })
+
+    it('trusts a single job with a single mention, and ranks by how many jobs mention a site', () => {
+      expect(domainsFromDescriptions([d('See www.solo-studio.jp')])).toEqual(['solo-studio.jp'])
+      const jobs = [d('www.alpha.com and www.beta.com'), d('www.alpha.com'), d('www.alpha.com and www.beta.com'), d(null)]
+      expect(domainsFromDescriptions(jobs)).toEqual(['alpha.com', 'beta.com'])
+    })
+
+    it('copes with jobs that have no description', () => {
+      expect(domainsFromDescriptions([d(null), d('')])).toEqual([])
+      expect(domainsFromDescriptions([])).toEqual([])
+    })
   })
 
   it('guesses likely domains from a slug', () => {

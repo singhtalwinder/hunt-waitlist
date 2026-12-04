@@ -3,6 +3,25 @@ import type { Workplace } from './types'
 
 /** 'other' is everywhere outside the US, UK and Europe (Canada, India, Australia, Brazil, the UAE and so on). */
 export type MarketRegion = 'us' | 'uk' | 'eu' | 'other'
+
+export function isMarketRegion(value: string | null | undefined): value is MarketRegion {
+  return value === 'us' || value === 'uk' || value === 'eu' || value === 'other'
+}
+
+/** The company's home market: stored region first, then HQ / country if we only have those. */
+export function companyMarketRegion(company: {
+  region?: string | null
+  hq_country?: string | null
+  country?: string | null
+}): MarketRegion | null {
+  if (isMarketRegion(company.region)) return company.region
+  if (company.hq_country) {
+    const fromHq = regionForCountry(company.hq_country)
+    if (fromHq) return fromHq
+  }
+  return company.country ? regionForCountry(company.country) : null
+}
+
 export type RemoteScope = 'us' | 'uk' | 'eu' | 'global' | 'other'
 
 /** EU member states plus the EEA and Switzerland: European employers hire across all of them. */
@@ -155,6 +174,55 @@ const EUROPE = /\b(europe|european union|emea|eu|eea|cet|cest)\b/i
 const AMERICAS = /\b(north america|americas|us|usa|u\.s\.|united states|us[- ]based)\b/i
 const UK = /\b(uk|united kingdom|gb)\b/i
 
+const OCEANIA = ['AU', 'NZ', 'FJ', 'PG']
+const SOUTHEAST_ASIA = ['SG', 'MY', 'ID', 'TH', 'VN', 'PH', 'KH', 'MM', 'LA', 'BN', 'TL']
+const SOUTH_ASIA = ['IN', 'PK', 'BD', 'LK', 'NP', 'BT', 'MV']
+const EAST_ASIA = ['JP', 'KR', 'CN', 'HK', 'TW', 'MO', 'MN']
+const ASIA = [...EAST_ASIA, ...SOUTHEAST_ASIA, ...SOUTH_ASIA]
+const GULF = ['AE', 'SA', 'QA', 'KW', 'BH', 'OM']
+const MIDDLE_EAST = [...GULF, 'IL', 'JO', 'LB', 'IQ', 'TR']
+const NORTH_AFRICA = ['EG', 'MA', 'TN', 'DZ', 'LY']
+const AFRICA = [...NORTH_AFRICA, 'ZA', 'NG', 'KE', 'GH', 'ET', 'TZ', 'UG', 'RW', 'SN', 'CI', 'CM', 'ZM', 'BW', 'NA', 'MU', 'AO', 'MZ', 'ZW']
+const LATAM = ['MX', 'BR', 'AR', 'CO', 'CL', 'PE', 'UY', 'CR', 'PA', 'DO', 'EC', 'GT', 'VE', 'BO', 'PY', 'SV', 'HN', 'NI', 'CU', 'JM', 'TT', 'PR']
+
+/**
+ * Named areas outside the US, UK and Europe that postings use for remote roles ("Remote - APAC"). Each one is the
+ * countries the area means, so a candidate in any of them matches by country and no per-area logic is needed
+ * downstream. Order matters: a specific area ("Southeast Asia") is removed from the text before a broader one ("Asia")
+ * can claim it too.
+ */
+const AREAS: [RegExp, string[]][] = [
+  [/\b(southeast asia|south[- ]east asia|asean)\b/i, SOUTHEAST_ASIA],
+  [/\bsouth asia\b/i, SOUTH_ASIA],
+  [/\beast asia\b/i, EAST_ASIA],
+  [/\b(apac|apj|asia[- ]?pacific|asia[- ]?pac)\b/i, [...ASIA, ...OCEANIA]],
+  [/\b(anz|au\/nz|aunz|australasia|oceania)\b/i, OCEANIA],
+  [/\basia\b/i, ASIA],
+  [/\b(latam|latin america|south america|central america|caribbean)\b/i, LATAM],
+  [/\b(gcc|gulf states|gulf region)\b/i, GULF],
+  [/\b(mena|middle east)\b/i, [...MIDDLE_EAST, ...NORTH_AFRICA]],
+  [/\b(sub[- ]saharan africa)\b/i, AFRICA.filter((c) => !NORTH_AFRICA.includes(c))],
+  [/(?<!south )\bafrica\b/i, AFRICA],
+]
+/** Time-zone codes people write instead of an area. Case-sensitive: "ist" and "sgt" are also ordinary words. */
+const ZONES: [RegExp, string[]][] = [
+  [/\b(SGT|HKT|PHT|WIB|JST|KST)\b/, [...ASIA, ...OCEANIA]],
+  [/\b(AEST|AEDT|AWST|ACST|NZST|NZDT)\b/, OCEANIA],
+]
+
+/** Countries a named area or time zone stands for, or none when the text names no area. */
+export function countriesFromAreas(text: string): string[] {
+  const found = new Set<string>()
+  let rest = text
+  for (const [re, codes] of AREAS) {
+    if (!re.test(rest)) continue
+    for (const c of codes) found.add(c)
+    rest = rest.replace(new RegExp(re.source, 'gi'), ' ')
+  }
+  for (const [re, codes] of ZONES) if (re.test(text)) for (const c of codes) found.add(c)
+  return [...found]
+}
+
 export interface ParsedLocation {
   countries: string[]
   regions: MarketRegion[]
@@ -179,9 +247,11 @@ export function countriesFromText(text: string): string[] {
   return [...found]
 }
 
-function remoteScopeFrom(text: string, countries: string[]): RemoteScope | null {
+function remoteScopeFrom(text: string, countries: string[], areaScoped = false): RemoteScope | null {
   if (!REMOTE.test(text)) return null
   if (GLOBAL.test(text)) return 'global'
+  // "Remote - APAC" is open to those countries, not to everyone and not to a single region.
+  if (areaScoped) return 'other'
   if (EUROPE.test(text)) return 'eu'
   if (UK.test(text)) return 'uk'
   if (AMERICAS.test(text)) return 'us'
@@ -201,22 +271,34 @@ export function parseLocation(raw: string | null, options: { countryCodes?: stri
   const text = (raw ?? '').replace(/\s+/g, ' ').trim()
   const countries = new Set((options.countryCodes ?? []).map((c) => c.toUpperCase()))
   for (const c of countriesFromText(text)) countries.add(c)
+  const named = [...countries]
+
+  // Areas only mean something for remote roles; "APAC" next to an office is just a region the office covers.
+  const remoteText = REMOTE.test(text) || options.workplace === 'remote'
+  const areas = remoteText ? countriesFromAreas(text) : []
+  for (const c of areas) countries.add(c)
   const list = [...countries]
 
   let workplace: Workplace = options.workplace && options.workplace !== 'unknown' ? options.workplace : 'unknown'
   if (workplace === 'unknown') {
     if (HYBRID.test(text)) workplace = 'hybrid'
     else if (REMOTE.test(text)) workplace = 'remote'
-    else if (list.length) workplace = 'onsite'
+    else if (named.length) workplace = 'onsite'
   }
 
-  const remoteScope = workplace === 'remote' || REMOTE.test(text) ? remoteScopeFrom(text, list) ?? (list.length ? null : 'global') : null
+  const remoteScope = workplace === 'remote' || REMOTE.test(text) ? remoteScopeFrom(text, list, areas.length > 0) ?? (list.length ? null : 'global') : null
   const regions = new Set<MarketRegion>()
   for (const c of list) {
     const r = regionForCountry(c)
     if (r) regions.add(r)
   }
   if (remoteScope === 'us' || remoteScope === 'uk' || remoteScope === 'eu') regions.add(remoteScope)
+  // "Remote - Europe or APAC": the area made the scope 'other', but the other half still belongs in Europe.
+  if (areas.length && remoteScope === 'other') {
+    if (EUROPE.test(text)) regions.add('eu')
+    if (UK.test(text)) regions.add('uk')
+    if (AMERICAS.test(text)) regions.add('us')
+  }
 
   let inRegion: boolean | null = null
   if (regions.size || remoteScope === 'global') inRegion = true

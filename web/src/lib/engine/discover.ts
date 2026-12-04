@@ -3,6 +3,9 @@ import { isRecruitmentFirm } from '@/lib/live/recruiters'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import { detectSource, saveDetection, saveDiscoveredPages } from './detect'
+import { sampleJobRegion } from './discovery/agent'
+import { companyMarketRegion, parseLocation, type MarketRegion } from './location'
+import { countryFromDomain } from './discovery/country'
 import { boardKey } from './discovery/sources'
 import { runExtractor } from './extract'
 import { diagnoseNoSource } from './discovery/diagnose'
@@ -11,7 +14,7 @@ import { extractLinks, extractOutboundDomains } from './extract/html'
 import { fetchHtml, mapLimit } from './http'
 import { classifyIndustry, isIndustry, type Industry } from './industry'
 import { saveCompanyLogo } from './logo'
-import { isInMarket, qualifyJobs } from './qualify'
+import { evaluationPlacement, qualifyJobs } from './qualify'
 import { cleanText } from './text'
 import type { Recipe } from './types'
 import { validateJobs } from './validate'
@@ -99,14 +102,14 @@ export interface Evaluation {
 export async function evaluateCandidate(
   db: ServiceClient,
   companyId: string,
-  options: { allowBrowser?: boolean; allowLlm?: boolean; /** Let a model settle the industry when the rules are unsure. Default on when a key is configured. */ allowIndustryLlm?: boolean } = {},
+  options: { allowBrowser?: boolean; allowLlm?: boolean; /** Let the AI-guided agent find job pages the rules can't (see `detectSource`). */ allowAgent?: boolean; /** Let a model settle the industry when the rules are unsure. Default on when a key is configured. */ allowIndustryLlm?: boolean } = {},
 ): Promise<Evaluation> {
-  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, discovery_hint, industry, logo_url').eq('id', companyId).single()
+  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, hq_country, country, discovery_hint, industry, logo_url').eq('id', companyId).single()
   if (error) throw error
 
   const report = await detectSource(
     { name: company.name, domain: company.domain, website: company.website, careersUrl: company.careers_url, hint: company.discovery_hint as Recipe | null },
-    { allowBrowser: !!options.allowBrowser, allowLlm: !!options.allowLlm, allowSlugProbe: true },
+    { allowBrowser: !!options.allowBrowser, allowLlm: !!options.allowLlm, allowAgent: !!options.allowAgent, allowSlugProbe: true },
   )
   const home = report.pages[0]
   const name = home && company.name === nameFromDomain(company.domain) ? siteName(home.html, company.name) : company.name
@@ -132,7 +135,19 @@ export async function evaluateCandidate(
     const result = await runExtractor(report.detection.recipe).catch(() => null)
     const valid = result ? validateJobs(result.jobs).valid : []
     const q = qualifyJobs(valid)
-    region = q.region ?? company.region
+
+    // Scraped lists (HTML, sitemap) often carry no location. Job text first, then sampled job pages, then the
+    // company's own region (Wikidata HQ). Enrichment already fills empty job locations from that region.
+    const known = valid.filter((j) => parseLocation(j.location, { countryCodes: j.countryCodes, workplace: j.workplace }).inRegion !== null).length
+    const mostlyUnlocated = valid.length > 0 && known / valid.length < 0.5
+    let sampledRegion: MarketRegion | null = null
+    const home = companyMarketRegion(company)
+    const early = evaluationPlacement(q, home)
+    if (mostlyUnlocated && !early.placed) {
+      sampledRegion = report.detection.region ?? (await sampleJobRegion(valid.map((j) => j.url), { useLlm: options.allowAgent }).catch(() => null))?.region ?? null
+    }
+    const place = evaluationPlacement(q, home, sampledRegion)
+    region = place.region ?? company.region
     isTech = q.techShare >= TECH_LABEL_SHARE
     await saveDetection(db, companyId, report.detection, report.discoveredPages)
 
@@ -144,14 +159,16 @@ export async function evaluateCandidate(
       ).catch(() => null)
     }
 
+    const placedHow =
+      place.how === 'samples' ? `region ${place.region} from sampled job pages` : place.how === 'company' ? `region ${place.region} from the company` : `${q.inRegionJobs} roles with a known location`
     if (q.jobs === 0) evaluation = { status: 'candidate', reason: 'Job source found but no open roles right now' }
-    else if (!isInMarket(q)) evaluation = { status: 'rejected', reason: `None of the ${q.jobs} roles has a usable location` }
+    else if (!place.placed) evaluation = { status: 'rejected', reason: `None of the ${q.jobs} roles has a usable location` }
     else if (report.detection.confidence < AUTO_APPROVE_CONFIDENCE) {
       evaluation = { status: 'candidate', reason: `Source is a guess (${report.detection.evidence}); confirm it belongs to ${name}` }
     } else if (industry === 'staffing' || isRecruitmentFirm({ name, domain: company.domain })) {
       // Agencies post on behalf of other employers, so a "match" isn't a real opening at the company shown.
       evaluation = { status: 'candidate', reason: 'Recruitment or staffing agency: listings are for other employers' }
-    } else evaluation = { status: 'active', reason: `Auto-approved: ${report.detection.evidence}, ${q.inRegionJobs} roles with a known location` }
+    } else evaluation = { status: 'active', reason: `Auto-approved: ${report.detection.evidence}, ${placedHow}` }
   }
 
   await db
@@ -174,7 +191,7 @@ export async function evaluateCandidate(
   return evaluation
 }
 
-export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl'
+export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl' | 'user_submission' | 'wantedly'
 
 export interface CandidateInput {
   domain: string
@@ -187,6 +204,8 @@ export interface CandidateInput {
   hint?: Recipe | null
   region?: 'us' | 'uk' | 'eu' | 'other' | 'unknown'
   via?: string | null
+  /** ISO country the source knows the company belongs to. Otherwise guessed from the domain's country code. */
+  country?: string | null
   from: DiscoveredFrom
 }
 
@@ -210,6 +229,8 @@ export async function addCandidates(db: ServiceClient, rows: CandidateInput[]): 
           status: 'candidate',
           discovered_from: r.from,
           discovered_via_company_id: r.via ?? null,
+          country: r.country ?? countryFromDomain(r.domain),
+          country_source: r.country ? 'source' : countryFromDomain(r.domain) ? 'tld' : null,
         })),
         { onConflict: 'domain', ignoreDuplicates: true },
       )

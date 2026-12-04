@@ -1,11 +1,13 @@
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SLUG_PROBE_METHODS } from '../detect'
 import { extractOutboundDomains } from '../extract/html'
 import { sitemapConfigFrom } from '../extract/sitemap'
 import { diagnoseNoSource, unsupportedAts } from './diagnose'
 import { candidatePriority, dedupeByLabel, domainLabel, pickHubLinks } from './links'
+import { evaluationFlags, pastEvaluationBudget } from './run'
 import { crawlSitemaps, parseSitemap, sitemapsFromRobots } from './sitemaps'
-import { boardKey, parseA16zPortfolio, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
+import { boardKey, orderWikidataJobs, parseA16zPortfolio, wikidataJobs, wikidataKindQuery, wikidataQuery, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
 import { dominantJobPrefix, isJobDetailUrl, listingScore } from './urls'
 
 describe('listing page detection', () => {
@@ -273,5 +275,78 @@ describe('diagnose on pathological pages', () => {
     expect(unsupportedAts(blob)).toBeNull()
     expect(diagnoseNoSource([{ url: 'https://x.com', html: blob }, { url: 'https://x.com/careers', html: `<p>${blob}</p>` }])).toBeNull()
     expect(Date.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('evaluation time budget', () => {
+  it('stops starting new companies once the budget is gone, and never without one', () => {
+    const started = 1_000_000
+    expect(pastEvaluationBudget(started, 25 * 60_000, started + 24 * 60_000)).toBe(false)
+    expect(pastEvaluationBudget(started, 25 * 60_000, started + 25 * 60_000)).toBe(true)
+    expect(pastEvaluationBudget(started, undefined, started + 99 * 60_000)).toBe(false)
+  })
+
+  it('does not slug-probe Workable, whose host is globally paced', () => {
+    expect(SLUG_PROBE_METHODS).not.toContain('workable')
+    expect(SLUG_PROBE_METHODS).toContain('greenhouse')
+  })
+})
+
+describe('evaluation tiers', () => {
+  const escalate = { regions: ['eu', 'other'], allowBrowser: true, allowLlm: true, allowAgent: true }
+
+  it('keeps the plain pass for US and UK companies', () => {
+    expect(evaluationFlags('us', {}, escalate)).toEqual({})
+    expect(evaluationFlags('uk', {}, escalate)).toEqual({})
+    expect(evaluationFlags(null, {}, escalate)).toEqual({})
+  })
+
+  it('uses the browser, model and agent for the regions the plain pass misses', () => {
+    for (const region of ['other', 'eu']) {
+      expect(evaluationFlags(region, {}, escalate)).toEqual({ allowBrowser: true, allowLlm: true, allowAgent: true })
+    }
+  })
+
+  it('never turns off something the caller asked for, and does nothing without a policy', () => {
+    expect(evaluationFlags('us', { allowBrowser: true }, escalate)).toEqual({ allowBrowser: true })
+    expect(evaluationFlags('other', { allowBrowser: true }, { regions: ['other'] })).toEqual({ allowBrowser: true, allowLlm: undefined, allowAgent: undefined })
+    expect(evaluationFlags('other', { allowLlm: true })).toEqual({ allowLlm: true })
+  })
+})
+
+describe('Wikidata coverage', () => {
+  const jobs = wikidataJobs()
+
+  it('reads employers of any size, down to a handful of staff', () => {
+    expect(wikidataQuery(['Q668'], 1, 50)).toContain('?employees >= 1 && ?employees < 50')
+    expect(wikidataQuery(['Q668'], 50_000, null)).toContain('?employees >= 50000')
+    const labels = jobs.map((j) => j.label)
+    expect(labels).toContain('1+ employees')
+    expect(labels).toContain('company')
+    expect(labels).toContain('bank')
+  })
+
+  it('also reads companies that state no employee count', () => {
+    const q = wikidataKindQuery(['Q8646'], 'Q4830453', 0)
+    expect(q).toContain('?item wdt:P31 wd:Q4830453')
+    expect(q).not.toContain('P1128')
+    // Not every company has an English name; that must not drop it.
+    expect(q).toContain('OPTIONAL { ?item rdfs:label ?name')
+  })
+
+  it('pages without overlap', () => {
+    expect(wikidataKindQuery(['Q668'], 'Q783794', 0, 1000)).toContain('ORDER BY ?item LIMIT 1000 OFFSET 0')
+    expect(wikidataKindQuery(['Q668'], 'Q783794', 2, 1000)).toContain('ORDER BY ?item LIMIT 1000 OFFSET 2000')
+  })
+
+  it('runs the thinnest regions first and rotates the start so a budget never starves the same queries', () => {
+    const order = (day: number) => orderWikidataJobs(jobs, day).map((j) => j.region)
+    const regions = order(0)
+    expect(regions.indexOf('us')).toBeGreaterThan(regions.lastIndexOf('other'))
+    expect(regions.indexOf('eu')).toBeGreaterThan(regions.lastIndexOf('other'))
+    expect(regions.lastIndexOf('eu')).toBeLessThan(regions.indexOf('uk'))
+    const first = (day: number) => orderWikidataJobs(jobs, day)[0]
+    expect(first(0)).not.toBe(first(1))
+    expect(orderWikidataJobs(jobs, 0)).toHaveLength(jobs.length)
   })
 })

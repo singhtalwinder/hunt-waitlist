@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { z } from 'zod'
 import { requireUser } from '@/lib/auth'
-import { parseResume, refreshCandidateEmbedding } from '@/lib/candidate/parse'
+import { parseResume } from '@/lib/candidate/parse'
 import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
 import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
@@ -13,7 +13,10 @@ import { searchJobTitles } from '@/lib/candidate/titles'
 import { requestContext } from '@/lib/analytics/context'
 import { track } from '@/lib/analytics/track'
 import { createServiceClient } from '@/lib/supabase/service'
-import { dispatchMatch } from '@/lib/trigger/dispatch'
+import { dispatchMatch, runInline } from '@/lib/trigger/dispatch'
+
+// Inline matching (and resume parse) run in this process after the response; they need the same budget as the matches page.
+export const maxDuration = 120
 
 export type ActionResult = { ok: boolean; message: string }
 
@@ -44,7 +47,7 @@ async function restartSearchIfOnboarded(db: ReturnType<typeof createServiceClien
   const { data } = await db.from('candidates').select('onboarding_completed_at').eq('id', candidateId).maybeSingle()
   if (!data?.onboarding_completed_at) return
   await db.from('candidates').update({ last_matched_at: null }).eq('id', candidateId)
-  await dispatchMatch(candidateId, { reason: 'profile' }).catch((err) => console.error('restart search failed', { candidateId, err }))
+  await enqueueMatch(candidateId, { reason: 'profile' }).catch((err) => console.error('restart search failed', { candidateId, err }))
 }
 
 async function currentCandidate() {
@@ -124,14 +127,10 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
   if (error) return { ok: false, message: error.message }
   if (finishing) await track(db, { name: 'onboarding_completed', userId: user.id, properties: await requestContext() })
 
-  // The profile is saved; embedding and matching can take many seconds (inline matching calls the model),
-  // so they run after the response instead of keeping the person staring at a spinner.
-  // Matching still works on hard filters if embedding fails.
+  // The worker embeds, then matches. Enqueue before the response (and before redirect) so a best-effort
+  // `after()` can't lose the first run. Inline matching is the slow path, so that still goes in `after()`.
   const reason = completeOnboarding ? 'onboarding' : 'profile'
-  after(async () => {
-    await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
-    await dispatchMatch(candidate.id, { reason }).catch((err) => console.error('dispatch match failed', err))
-  })
+  await enqueueMatch(candidate.id, { reason }).catch((err) => console.error('dispatch match failed', { candidateId: candidate.id, err }))
   return { ok: true, message: 'Saved', candidateId: candidate.id }
 }
 
@@ -141,16 +140,30 @@ export async function completeOnboarding(input: SaveProfileInput): Promise<Actio
   redirect('/app/matches?welcome=1')
 }
 
-/** For someone stuck on "Finding your first matches" because the first run failed: embed and match again. */
+/** For someone stuck on "Finding your first matches" because the first run failed: match again. */
 export async function retryMatch(): Promise<ActionResult> {
   const { candidate } = await currentCandidate()
   if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }
-  const db = createServiceClient()
-  after(async () => {
-    await refreshCandidateEmbedding(db, candidate.id).catch((err) => console.error('embed candidate failed', err))
-    await dispatchMatch(candidate.id, { reason: 'onboarding' }).catch((err) => console.error('retry match failed', { candidateId: candidate.id, err }))
-  })
+  // Bumps updated_at so the stall clock restarts; last_matched_at is already null while they're stuck.
+  await createServiceClient().from('candidates').update({ last_matched_at: null }).eq('id', candidate.id)
+  try {
+    await enqueueMatch(candidate.id, { reason: 'onboarding', force: true })
+  } catch (err) {
+    console.error('retry match failed', { candidateId: candidate.id, err })
+    return { ok: false, message: 'We could not start matching. Try again in a moment.' }
+  }
   return { ok: true, message: 'Matching again' }
+}
+
+/** Trigger enqueue is fast and must complete; inline matching is the slow path and belongs in `after()`. */
+async function enqueueMatch(candidateId: string, options: { reason: 'onboarding' | 'profile'; force?: boolean }) {
+  if (runInline()) {
+    after(() =>
+      dispatchMatch(candidateId, options).catch((err) => console.error('inline match failed', { candidateId, err })),
+    )
+    return
+  }
+  await dispatchMatch(candidateId, options)
 }
 
 /** Turns the 9am/6pm new-match emails on or off. They are on by default. */
