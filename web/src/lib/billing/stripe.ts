@@ -28,6 +28,32 @@ export function subscriptionIdFromCheckout(session: Stripe.Checkout.Session): st
   return typeof session.subscription === 'string' ? session.subscription : session.subscription.id
 }
 
+export interface CheckoutPurchase {
+  transactionId: string
+  value: number
+  currency: string
+}
+
+/** Paid Checkout Session owned by this user, for the Google Ads purchase event. */
+export function purchaseFromCheckoutSession(session: Stripe.Checkout.Session, userId: string): CheckoutPurchase | null {
+  if (session.client_reference_id !== userId) return null
+  if (session.payment_status === 'unpaid' || session.status === 'expired') return null
+  return {
+    transactionId: session.id,
+    value: (session.amount_total ?? 0) / 100,
+    currency: (session.currency ?? 'usd').toUpperCase(),
+  }
+}
+
+export async function loadCheckoutPurchase(userId: string, sessionId: string): Promise<CheckoutPurchase | null> {
+  if (!sessionId.startsWith('cs_') || !process.env.STRIPE_SECRET_KEY) return null
+  try {
+    return purchaseFromCheckoutSession(await stripe().checkout.sessions.retrieve(sessionId), userId)
+  } catch {
+    return null
+  }
+}
+
 export function billingReady(): boolean {
   return billingEnabled() && !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_PRICE_ID
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
+import { GoogleTag } from '@/components/google-tag'
 import { PostHogIdentify } from '@/components/posthog-identify'
 import './globals.css'
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body className={`${inter.variable} ${plusJakartaSans.variable} antialiased`}>
+        <GoogleTag />
         <PostHogIdentify />
         {children}
       </body>

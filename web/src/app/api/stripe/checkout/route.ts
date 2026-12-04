@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     billing_address_collection: 'auto',
     customer_update: { address: 'auto', name: 'auto' },
     integration_identifier: CHECKOUT_INTEGRATION,
-    success_url: `${siteUrl()}/app/settings?billing=success`,
+    success_url: `${siteUrl()}/app/settings?billing=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${siteUrl()}/app/settings?billing=cancelled`,
   })
   return NextResponse.redirect(session.url!, 303)

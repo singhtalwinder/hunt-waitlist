@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { AddEmployer } from '@/components/app/add-employer'
 import { DeleteAccount, EmailToggle } from '@/components/app/settings-controls'
+import { GoogleTagPurchase } from '@/components/google-tag-events'
 import { PageExit } from '@/components/motion/page-transition'
 import { Button } from '@/components/ui/button'
 import { requireUser } from '@/lib/auth'
-import { billingReady, FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
+import { billingReady, FREE_MATCH_LIMIT, hasFullAccess, loadCheckoutPurchase } from '@/lib/billing/stripe'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { loadSubmissions } from '@/lib/candidate/submissions-server'
 import { billingEnabled } from '@/lib/env'
@@ -26,14 +27,17 @@ function Card({ title, i, id, children }: { title: string; i: number; id?: strin
 }
 
 export default async function SettingsPage({ searchParams }: PageProps<'/app/settings'>) {
-  const { billing } = await searchParams
+  const params = await searchParams
+  const billing = params.billing
+  const sessionId = (params as { session_id?: string }).session_id
   const user = await requireUser('/app/settings')
   const db = createServiceClient()
-  const [candidate, { data: sub }, full, employers] = await Promise.all([
+  const [candidate, { data: sub }, full, employers, purchase] = await Promise.all([
     requireOnboardedCandidate(user),
     db.from('subscriptions').select('status, current_period_end, stripe_customer_id').eq('user_id', user.id).maybeSingle(),
     hasFullAccess(db, user.id),
     loadSubmissions(user.id),
+    sessionId ? loadCheckoutPurchase(user.id, sessionId) : null,
   ])
   const notice = typeof billing === 'string' ? BILLING_NOTICE[billing] : undefined
 
@@ -42,6 +46,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="fade-up font-hunt text-2xl font-bold text-black sm:text-3xl">Settings</h1>
       {notice && <p className="fade-up rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
+      {purchase && <GoogleTagPurchase purchase={purchase} />}
 
       <Card title="Email" i={1}>
         <div className="flex items-start justify-between gap-4 sm:gap-6">
