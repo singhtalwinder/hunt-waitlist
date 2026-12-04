@@ -62,7 +62,7 @@ const explainSchema = z.object({
 })
 
 const JUDGE = [
-  'You are a senior tech recruiter judging whether a candidate should apply to each job.',
+  'You are a senior recruiter, expert in the candidate\'s own field, judging whether they should apply to each job.',
   'Score 0-100 for how well they fit AND how likely they would get an interview.',
   'verdict: "strong" = clearly qualified and aligned with what they want; "stretch" = plausible but with real gaps;',
   '"skip" = wrong level, wrong field, violates their dealbreakers, or they would not get an interview.',
@@ -78,12 +78,19 @@ const JUDGE = [
   'If it says nothing about something (team size, company stage, culture, growth, stability), treat that as unknown. Do not guess, do not penalise it, and do not claim it in your reasons.',
   'Only treat an avoid item as violated when the description clearly shows it.',
   'Spoken languages they listed are facts. Roles that require a language they did not list were already removed, so a language gap you still see is one the posting only prefers, or fluency beyond what they listed: mention it under stretches and do not treat it as disqualifying. The same holds for remote roles tied to time zones far from where they live: those were removed already.',
+  'Jobs they saved or applied to before show what appeals to them; jobs they dismissed show what does not. Use these as light evidence about taste, never over their stated preferences or dealbreakers.',
   'Be honest and specific. Cite their actual experience. Never invent experience they do not have.',
 ]
 
 const label = <T extends readonly { id: string; label: string }[]>(list: T, id: string | null) => list.find((o) => o.id === id)?.label
 
-function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
+/** Titles of roles the candidate acted on in earlier lists. */
+export interface MatchFeedback {
+  liked: string[]
+  passed: string[]
+}
+
+function candidateBrief(profile: ResumeProfile, prefs: Preferences, feedback?: MatchFeedback): string {
   const exp = profile.experience
     .slice(0, 5)
     .map((e) => `- ${e.title} at ${e.company} (${e.start ?? '?'}–${e.end ?? 'now'})${e.highlights.length ? `: ${e.highlights.join('; ')}` : ''}`)
@@ -107,6 +114,8 @@ function candidateBrief(profile: ResumeProfile, prefs: Preferences): string {
     prefs.strengths.length ? `Wants to spend their time on: ${prefs.strengths.map((s) => label(STRENGTHS, s)).join(', ')}` : '',
     prefs.avoid.length ? `Avoid: ${prefs.avoid.map((s) => label(AVOID, s)).join(', ')}` : '',
     prefs.notes ? `Their notes: ${prefs.notes}` : '',
+    feedback?.liked.length ? `Saved or applied to before: ${feedback.liked.join('; ')}` : '',
+    feedback?.passed.length ? `Dismissed before: ${feedback.passed.join('; ')}` : '',
     profile.education.length ? `Education: ${profile.education.map((e) => [e.degree, e.school].filter(Boolean).join(', ')).join('; ')}` : '',
   ]
     .filter(Boolean)
@@ -122,10 +131,10 @@ function jobBlock(job: RankJob, n: number, score?: JobScore): string {
   ].join('\n')
 }
 
-function jobsPrompt(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[], scores?: JobScore[]): string {
+function jobsPrompt(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[], scores?: JobScore[], feedback?: MatchFeedback): string {
   return [
     '## Candidate',
-    candidateBrief(profile, prefs),
+    candidateBrief(profile, prefs, feedback),
     '',
     '## Jobs',
     jobs.map((j, i) => jobBlock(j, i + 1, scores?.[i])).join('\n\n'),
@@ -154,12 +163,12 @@ export function pickJobsToExplain<T extends { id: string }>(jobs: readonly T[], 
  * Cheap first pass: score and verdict only, so all shortlisted jobs can be judged in parallel before anyone
  * sees a list. Jobs the model skips or garbles come back missing and keep their heuristic score.
  */
-export async function scoreJobs(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[]): Promise<Map<string, JobScore>> {
+export async function scoreJobs(profile: ResumeProfile, prefs: Preferences, jobs: RankJob[], feedback?: MatchFeedback): Promise<Map<string, JobScore>> {
   const { output } = await generateText({
     model: fastModel(),
     output: Output.object({ schema: scoreSchema }),
     temperature: 0,
-    prompt: [...JUDGE, 'Return a score and verdict for every job number. Do not write reasons.', '', jobsPrompt(profile, prefs, jobs)].join('\n'),
+    prompt: [...JUDGE, 'Return a score and verdict for every job number. Do not write reasons.', '', jobsPrompt(profile, prefs, jobs, undefined, feedback)].join('\n'),
   })
   const out = new Map<string, JobScore>()
   for (const r of output.results) {
@@ -174,7 +183,7 @@ export async function scoreJobs(profile: ResumeProfile, prefs: Preferences, jobs
  * Writes the copy for jobs whose scores are already decided. Does not re-judge: the first list the person sees
  * has to stay in the order the score pass produced.
  */
-export async function explainJobs(profile: ResumeProfile, prefs: Preferences, jobs: Array<RankJob & JobScore>): Promise<Map<string, JobExplanation>> {
+export async function explainJobs(profile: ResumeProfile, prefs: Preferences, jobs: Array<RankJob & JobScore>, feedback?: MatchFeedback): Promise<Map<string, JobExplanation>> {
   const { output } = await generateText({
     model: smartModel(),
     output: Output.object({ schema: explainSchema }),
@@ -190,6 +199,7 @@ export async function explainJobs(profile: ResumeProfile, prefs: Preferences, jo
         prefs,
         jobs,
         jobs.map((j) => ({ score: j.score, verdict: j.verdict })),
+        feedback,
       ),
     ].join('\n'),
   })

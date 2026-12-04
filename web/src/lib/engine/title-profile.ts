@@ -11,6 +11,18 @@
  */
 import { IC_MANAGER, roleFamilyFromTitle, seniorityFromTitle, type RoleFamily, type Seniority } from './classify'
 
+/**
+ * Words people type into "titles you're aiming for" that describe the arrangement, not the job: "Remote", "Full time".
+ * A target like that says nothing about the work and would only widen the search, so it is not kept.
+ */
+const NOT_A_TITLE =
+  /^(remote|hybrid|on-?site|anywhere|worldwide|global|flexible|full[- ]?time|part[- ]?time|contract(or)?|freelance|temp(orary)?|permanent|job|jobs|work|any|anything|other|others|n\/?a|none|nothing|tbd|idk|open|all|not sure)(\s+(job|jobs|work|role|roles|position|positions))?$/i
+
+export function isNotATitle(title: string): boolean {
+  const t = title.trim()
+  return t.length < 2 || !/[a-z\u00c0-\uffff]/i.test(t) || NOT_A_TITLE.test(t)
+}
+
 const MANAGEMENT: readonly Seniority[] = ['manager', 'director', 'executive']
 const isManagement = (level: Seniority | null) => !!level && MANAGEMENT.includes(level)
 

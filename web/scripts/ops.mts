@@ -13,11 +13,15 @@
  *   npm run ops -- regions             re-derive countries/regions/in_region for every job marked out of region (run after widening the markets)
  *   npm run ops -- countries           fill in every company's country (from its roles, else its domain) for the markets page
  *   npm run ops -- facts [limit]       read postings nobody has read yet (languages, time zone, visa stance); 600 per batch, repeats until `limit` (default 3000)
+ *   npm run ops -- rematch [--apply]  remove "For you" matches that no longer pass the rules, and repeats of the same posting (dry run unless --apply; saved/applied/dismissed are never touched)
+ *   npm run ops -- languages          rewrite job_facts.languages as plain language names ("fluent English" → english); phrases naming no language are dropped
  *   npm run ops -- titles [limit]      label job titles the word rules cannot place (title_profiles); 1000 per batch (the API row cap), repeats until `limit` (default 5000)
  */
 import { closeBrowser } from '../src/lib/engine/browser'
 import { profileFromTitle, storedFamily } from '../src/lib/engine/title-profile'
 import { labelPendingTitles } from '../src/lib/engine/titles/label'
+import { languagesIn } from '../src/lib/languages'
+import { sweepStaleMatches } from '../src/lib/match/rematch'
 import { mapLimit } from '../src/lib/engine/http'
 import { classifyIndustry } from '../src/lib/engine/industry'
 import { scrapeCompany } from '../src/lib/engine/scrape'
@@ -217,6 +221,34 @@ if (command === 'enrich') {
     console.log(`picked ${stats.picked} · saved ${stats.saved} · failed ${stats.failed} · tokens in ${stats.tokens.input} out ${stats.tokens.output}`)
     if (stats.picked < 600 || stats.saved === 0) break
   }
+} else if (command === 'languages') {
+  const rows = await selectAll<{ job_id: string; languages: string[] }>(
+    (from, to) => db.from('job_facts').select('job_id, languages').not('languages', 'eq', '{}').order('job_id').range(from, to),
+    200_000,
+  )
+  const changed = rows
+    .map((r) => ({ job_id: r.job_id, before: r.languages, after: [...new Set(r.languages.flatMap(languagesIn))] }))
+    .filter((r) => r.before.length !== r.after.length || r.before.some((l, i) => l !== r.after[i]))
+  console.log(`${rows.length} postings name languages; ${changed.length} need rewriting`)
+  let done = 0
+  await mapLimit(changed, 10, async (r) => {
+    const { error } = await db.from('job_facts').update({ languages: r.after }).eq('job_id', r.job_id)
+    if (error) throw error
+    done += 1
+  })
+  console.log(`rewrote ${done}`)
+} else if (command === 'rematch') {
+  const apply = arg === '--apply'
+  const { data: people } = await db.from('candidates').select('id').not('onboarding_completed_at', 'is', null)
+  let failing = 0
+  let repeated = 0
+  for (const person of people ?? []) {
+    const r = await sweepStaleMatches(db, person.id, { apply })
+    failing += r.failing
+    repeated += r.repeated
+    console.log(`${person.id.slice(0, 8)} checked ${r.checked} · fail the rules ${r.failing} · repeats ${r.repeated}${apply ? ` · removed ${r.removed}` : ''}${r.sample.length ? ` · e.g. ${r.sample.slice(0, 4).join(' | ')}` : ''}`)
+  }
+  console.log(apply ? `removed ${failing + repeated}` : `dry run: would remove ${failing + repeated} (${failing} fail the rules, ${repeated} repeats). Run with --apply to do it.`)
 } else if (command === 'titles') {
   const cap = Number(arg) || 5000
   let done = 0
@@ -227,6 +259,6 @@ if (command === 'enrich') {
     if (stats.picked < 1000 || stats.labelled + stats.byRules === 0) break
   }
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit] | titles [limit]')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit] | titles [limit] | rematch [--apply] | languages')
   process.exit(1)
 }

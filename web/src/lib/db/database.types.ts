@@ -1159,6 +1159,7 @@ export type Database = {
           p_languages?: string[]
           p_limit?: number
           p_max_years?: number
+          p_exclude_industries?: string[]
           p_regions?: string[]
           p_role_families?: string[]
           p_scope_regions?: string[]

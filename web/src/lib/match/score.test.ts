@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
-import { heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
   id: 'j1',
@@ -311,5 +311,56 @@ describe('preferences', () => {
   it('searches every market when no country is picked', () => {
     const prefs = readPreferences({ workCountries: [], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
     expect(prefs.regions).toEqual(['us', 'uk', 'eu', 'other'])
+  })
+})
+
+describe('avoid', () => {
+  it('does not avoid the kind of work they are aiming for', () => {
+    const accountant = { ...prefs, roleFamilies: ['finance' as const], avoid: ['finance' as const] }
+    expect(passesHardFilters(job({ title: 'Accountant', role_family: 'finance', industry: 'retail' }), accountant)).toBe(true)
+    // The industry they ticked is still left out.
+    expect(passesHardFilters(job({ title: 'Accountant', role_family: 'finance', industry: 'financial_services' }), accountant)).toBe(false)
+    // Someone who is not aiming at finance does not want finance work.
+    const designer = { ...prefs, roleFamilies: ['design' as const], avoid: ['finance' as const] }
+    expect(passesHardFilters(job({ title: 'Accountant', role_family: 'finance' }), designer)).toBe(false)
+  })
+  it('names the industries to leave out of the shortlist', () => {
+    expect(avoidedIndustries(['finance', 'defense', 'oncall'])).toEqual(['financial_services', 'insurance', 'aerospace_defense'])
+    expect(avoidedIndustries([])).toEqual([])
+  })
+})
+
+describe('dedupeJobs', () => {
+  const j = (id: string, title: string, company = 'c1') => ({ id, title, company_id: company })
+  it('treats one posting per city or code as the same job', () => {
+    expect(dedupeKey(j('1', 'Gold Loan Relationship Officer_Loans Against Gold_Bangalore'))).toBe(
+      dedupeKey(j('2', 'Gold Loan Relationship Officer_Loans Against Gold_Ludhiana')),
+    )
+    expect(dedupeKey(j('1', 'Product Manager_Personal Loan_0408_1288_1100005'))).toBe(dedupeKey(j('2', 'Product Manager_Personal Loan_0412_1780_1053213')))
+    expect(dedupeKey(j('1', 'Data Engineer (m/f/d)'))).toBe(dedupeKey(j('2', 'Data Engineer')))
+  })
+  it('keeps different jobs and different employers apart', () => {
+    expect(dedupeKey(j('1', 'Software Engineer - Payments'))).not.toBe(dedupeKey(j('2', 'Software Engineer - Search')))
+    expect(dedupeKey(j('1', 'Chief of Staff', 'a'))).not.toBe(dedupeKey(j('2', 'Chief of Staff', 'b')))
+  })
+  it('keeps the preferred posting in the original order', () => {
+    const rank: Record<string, number> = { a: 1, b: 3, c: 2 }
+    const out = dedupeJobs([j('a', 'Chief of Staff'), j('x', 'Analyst'), j('b', 'Chief of Staff'), j('c', 'Chief of Staff')], (p, q) => (rank[p.id] ?? 0) - (rank[q.id] ?? 0))
+    expect(out.map((o) => o.id)).toEqual(['x', 'b'])
+  })
+})
+
+describe('crypto and gambling dealbreakers', () => {
+  const p = { ...prefs, avoid: ['crypto' as const, 'gambling' as const] }
+  const withText = (description: string, title = 'Senior Backend Engineer') => job({ title, description })
+  it('does not read "define" or "cryptography" as crypto, or one passing mention as the business', () => {
+    const filler = 'You will define the roadmap and own the definition of done. '.repeat(10)
+    expect(passesHardFilters(withText(`${filler}We use cryptography for storage.`), p)).toBe(true)
+    expect(passesHardFilters(withText(`${filler}Our benefits are better than a casino and we never touched crypto.`), p)).toBe(true)
+  })
+  it('drops a posting that is about it', () => {
+    expect(passesHardFilters(withText('Join our crypto exchange. Crypto custody, crypto trading, DeFi products.'), p)).toBe(false)
+    expect(passesHardFilters(withText('Build things.', 'Backend Engineer, Web3 Platform'), p)).toBe(false)
+    expect(passesHardFilters(withText('Our online casino and sportsbook serve millions; the casino games team is growing.'), p)).toBe(false)
   })
 })

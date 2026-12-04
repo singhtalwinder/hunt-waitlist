@@ -48,20 +48,10 @@ const STUB = {
   model: PENDING,
 }
 
-export async function extractPendingJobFacts(
-  db: ServiceClient,
-  options: { limit: number; concurrency?: number; deadlineMs?: number },
-): Promise<FactsRunStats> {
-  const stats: FactsRunStats = { picked: 0, claimed: 0, saved: 0, failed: 0, tokens: { input: 0, output: 0 } }
-  const stale = new Date(Date.now() - 30 * 60_000).toISOString()
-  await db.from('job_facts').delete().eq('model', PENDING).lt('extracted_at', stale)
+type FactsRow = { id: string; title: string; description: string | null; location_raw: string | null; department: string | null; company_name: string | null }
 
-  const { data, error } = await db.rpc('jobs_needing_facts', { p_limit: options.limit })
-  if (error) throw error
-  const rows = data ?? []
-  stats.picked = rows.length
-  if (!rows.length) return stats
-
+/** Claims the rows (so two workers never read the same posting) and reads each with the model. */
+async function readRows(db: ServiceClient, rows: FactsRow[], options: { concurrency?: number; deadlineMs?: number }, stats: FactsRunStats) {
   const { data: claimedRows, error: claimError } = await db
     .from('job_facts')
     .upsert(
@@ -77,7 +67,10 @@ export async function extractPendingJobFacts(
   const model = fastModelId()
 
   await mapLimit(mine, options.concurrency ?? 8, async (row) => {
-    if (Date.now() > stopAt) return
+    if (Date.now() > stopAt) {
+      await db.from('job_facts').delete().eq('job_id', row.id).eq('model', PENDING)
+      return
+    }
     try {
       const input = { title: row.title, company: row.company_name ?? 'Unknown', location: row.location_raw, department: row.department, description: row.description ?? '' }
       const { facts, usage } = await extractJobFacts(input)
@@ -94,5 +87,49 @@ export async function extractPendingJobFacts(
       await db.from('job_facts').delete().eq('job_id', row.id).eq('model', PENDING)
     }
   })
+}
+
+export async function extractPendingJobFacts(
+  db: ServiceClient,
+  options: { limit: number; concurrency?: number; deadlineMs?: number },
+): Promise<FactsRunStats> {
+  const stats: FactsRunStats = { picked: 0, claimed: 0, saved: 0, failed: 0, tokens: { input: 0, output: 0 } }
+  const stale = new Date(Date.now() - 30 * 60_000).toISOString()
+  await db.from('job_facts').delete().eq('model', PENDING).lt('extracted_at', stale)
+
+  const { data, error } = await db.rpc('jobs_needing_facts', { p_limit: options.limit })
+  if (error) throw error
+  const rows = data ?? []
+  stats.picked = rows.length
+  if (!rows.length) return stats
+  await readRows(db, rows, options, stats)
+  return stats
+}
+
+/** The shortest posting worth reading, the same bar `jobs_needing_facts` uses. */
+const MIN_DESCRIPTION = 300
+
+/**
+ * Reads these particular postings now (the ones a candidate's shortlist turned up) instead of waiting for the
+ * newest-first queue. Postings that already have facts, or are being read by another worker, are left alone. The
+ * caller reloads `job_facts` afterwards.
+ */
+export async function extractFactsForJobs(
+  db: ServiceClient,
+  jobs: Array<{ id: string; title: string; description: string | null; location_raw: string | null; company: string | null }>,
+  options: { concurrency?: number; deadlineMs?: number } = {},
+): Promise<FactsRunStats> {
+  const stats: FactsRunStats = { picked: 0, claimed: 0, saved: 0, failed: 0, tokens: { input: 0, output: 0 } }
+  const readable = jobs.filter((j) => (j.description ?? '').length >= MIN_DESCRIPTION)
+  stats.picked = readable.length
+  if (!readable.length) return stats
+  const stale = new Date(Date.now() - 30 * 60_000).toISOString()
+  await db.from('job_facts').delete().eq('model', PENDING).lt('extracted_at', stale)
+  await readRows(
+    db,
+    readable.map((j) => ({ id: j.id, title: j.title, description: j.description, location_raw: j.location_raw, department: null, company_name: j.company })),
+    options,
+    stats,
+  )
   return stats
 }

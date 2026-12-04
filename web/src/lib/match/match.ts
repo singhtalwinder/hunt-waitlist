@@ -1,13 +1,13 @@
 import { track } from '@/lib/analytics/track'
 import { aiConfigured, fastModelId, smartModelId } from '@/lib/ai/models'
 import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
-import { candidateCurrency, candidateTitles, readPreferences, readProfile, wantedRoleFamilies, wantedSeniorities } from '@/lib/candidate/profile'
+import { candidateCurrency } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { chunk, selectAll } from '@/lib/db/paginate'
-import { profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
-import { resolveTitleProfiles } from '@/lib/engine/titles/label'
+import { extractFactsForJobs } from '@/lib/engine/facts/run'
 import type { Insert } from '@/lib/db/types'
 import type { ServiceClient } from '@/lib/supabase/service'
+import { JOB_COLUMNS, JOB_COLUMNS_PLAIN, loadFacts, prepareCandidate, withTitleProfiles } from './context'
 import {
   explainJobs,
   isRetryableLlmError,
@@ -16,17 +16,22 @@ import {
   scoreJobs,
   type JobExplanation,
   type JobScore,
+  type MatchFeedback,
   type RankJob,
 } from './rank'
-import { heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
-import { candidateSignals } from './signals'
+import { avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
 
+/** How many nearest jobs the database returns. The rules then trim these, so it is several times what is kept. */
+const POOL = 300
+/** What to ask for if the full pool times out. */
+const POOL_FALLBACK = 120
+/** Most jobs kept after the rules, and every one of them is judged by the model. */
 const SHORTLIST = 80
-const MAX_RANKED = 30
-const JOB_COLUMNS_PLAIN =
-  'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name, industry)'
-const JOB_COLUMNS = `${JOB_COLUMNS_PLAIN}, job_facts(languages, timezone_limit, visa_sponsorship, role_family, seniority, years_min, required_skills, clearance, travel, on_call, manages_people, confidence)`
-
+/** Postings read on demand per run (best matches first). Each is read once and kept, so later runs find them done. */
+const READ_ON_DEMAND = 120
+const READ_BUDGET_MS = 90_000
+/** Postings per request when loading jobs, to keep the URL short. */
+const FETCH_CHUNK = 60
 export interface MatchOptions {
   /** 'profile' replaces every match still in "For you" (the old ones were scored against a stale profile). Saved, applied and dismissed ones stay. */
   reason: 'onboarding' | 'profile' | 'nightly' | 'manual'
@@ -58,27 +63,13 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     .eq('id', candidateId)
     .single()
   if (error || !c) throw new Error(`Candidate ${candidateId} not found: ${error?.message}`)
-  const profile = readProfile(c.parsed_profile)
   const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, explained: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
-  if (!profile || !c.onboarding_completed_at) return result
-  const prefs = readPreferences(c.preferences, profile)
-  // The titles they aim for and their latest roles, read by rules and, for the ones the rules cannot place (another
-  // language, an unusual title), by the model once. A failure just leaves those titles unread.
-  const titleReadings = await resolveTitleProfiles(db, candidateTitles(profile, prefs), { label: aiConfigured() }).catch(() => new Map<string, TitleProfile>())
-  const families = wantedRoleFamilies(profile, prefs, titleReadings)
-  const targetProfiles = prefs.targetRoles.map((t) => titleReadings.get(titleKey(t)) ?? profileFromTitle(t))
-  const seniorities = wantedSeniorities(prefs)
-  const matchPrefs = { ...prefs, roleFamilies: families, seniorities }
+  if (!c.onboarding_completed_at) return result
+  // Target and past titles the rules cannot place (another language, an unusual title) are read by the model once.
+  const ctx = await prepareCandidate(db, c, { label: true })
+  if (!ctx) return result
+  const { profile, prefs, matchPrefs, families, seniorities, who } = ctx
   const rates = await getRates()
-  const who = candidateSignals({
-    languages: profile.languages,
-    homeCountry: prefs.homeCountry,
-    sponsorship: prefs.sponsorship,
-    yearsExperience: profile.yearsExperience,
-    skills: profile.skills,
-    families,
-    targetProfiles,
-  })
   const currency = candidateCurrency(prefs)
 
   // Embed here, on the worker, so the Next.js request only has to enqueue. First-run matching used to embed in
@@ -108,23 +99,34 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   let jobs: JobRow[] = []
   let usedVector = false
   if (c.embedding) {
-    const { data: shortlist, error: slError } = await db.rpc('shortlist_jobs', {
-      p_candidate_id: candidateId,
-      p_limit: SHORTLIST,
-      p_regions: prefs.regions,
-      p_workplaces: prefs.workplaces,
-      p_seniorities: seniorities.length ? seniorities : undefined,
-      p_role_families: families.length ? families : undefined,
-      p_employment_types: prefs.employmentTypes.length ? prefs.employmentTypes : undefined,
-      p_max_years:
-        profile.yearsExperience != null ? profile.yearsExperience + (prefs.strictness === 'strict' ? 0 : YEARS_SLACK) : undefined,
-      // By country inside the shortlist, so a candidate in Singapore isn't shortlisted against every job in the rest of the world.
-      p_countries: prefs.workCountries.length ? prefs.workCountries : undefined,
-      p_scope_regions: prefs.workCountries.length ? scopeRegionsFor(prefs.workCountries) : undefined,
-      // Postings that require a language the candidate never listed are left out here too, so they don't take shortlist slots.
-      p_languages: who.languages.length ? [...new Set([...who.languages, 'english'])] : undefined,
-      p_since: since ?? undefined,
-    })
+    // A big pool is best but a restrictive profile can make the vector search slow enough to time out, so ask for less
+    // before giving up on the index.
+    let shortlist: Array<{ job_id: string; similarity: number }> | null = null
+    let slError: { message: string } | null = null
+    for (const limit of [POOL, POOL_FALLBACK, SHORTLIST]) {
+      const res = await db.rpc('shortlist_jobs', {
+        p_candidate_id: candidateId,
+        p_limit: limit,
+        p_regions: prefs.regions,
+        p_workplaces: prefs.workplaces,
+        p_seniorities: seniorities.length ? seniorities : undefined,
+        p_role_families: families.length ? families : undefined,
+        p_employment_types: prefs.employmentTypes.length ? prefs.employmentTypes : undefined,
+        p_max_years:
+          profile.yearsExperience != null ? profile.yearsExperience + (prefs.strictness === 'strict' ? 0 : YEARS_SLACK) : undefined,
+        // By country inside the shortlist, so a candidate in Singapore isn't shortlisted against every job in the rest of the world.
+        p_countries: prefs.workCountries.length ? prefs.workCountries : undefined,
+        p_scope_regions: prefs.workCountries.length ? scopeRegionsFor(prefs.workCountries) : undefined,
+        // Postings that require a language the candidate never listed are left out here too, so they don't take shortlist slots.
+        p_languages: who.languages.length ? [...new Set([...who.languages, 'english'])] : undefined,
+        p_since: since ?? undefined,
+        p_exclude_industries: avoidedIndustries(prefs.avoid).length ? avoidedIndustries(prefs.avoid) : undefined,
+      })
+      shortlist = res.data
+      slError = res.error
+      if (!res.error) break
+      console.error('shortlist_jobs failed; retrying with a smaller pool', { candidateId, limit, error: res.error.message })
+    }
     if (slError) {
       // A timeout or a missing RPC argument used to abort the whole run, so last_matched_at stayed null and
       // the matches page never left "Finding your matches". Filter mode still applies the same hard rules.
@@ -132,7 +134,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     } else {
       usedVector = true
       similarity = new Map((shortlist ?? []).map((s) => [s.job_id, s.similarity]))
-      if (similarity.size) jobs = await fetchJobs((columns) => db.from('jobs').select(columns).in('id', [...similarity.keys()]))
+      jobs = await fetchJobsById(db, [...similarity.keys()])
     }
   }
   if (!usedVector) {
@@ -152,11 +154,40 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   }
 
   // What the model made of the titles the rules cannot place: a cache lookup only, never a model call per job.
-  const jobReadings = await resolveTitleProfiles(db, jobs.map((j) => j.title), { label: false }).catch(() => new Map<string, TitleProfile>())
-  const candidates = jobs
-    .map((j) => ({ ...j, title_profile: jobReadings.get(titleKey(j.title)) ?? null }))
+  const pool = await withTitleProfiles(db, jobs)
+  const passes = (j: JobRow) => passesHardFilters(j, matchPrefs, rates, who)
+
+  // First pass with what is already known about each posting. Then read the survivors nobody has read yet (best
+  // matches first), because language, visa, level, years and dealbreaker rules can only act on a posting once read.
+  const unread = pool
     .map((j) => withFacts(j))
-    .filter((j) => passesHardFilters(j, matchPrefs, rates, who))
+    .filter((j) => !j.job_facts && passes(j))
+    .sort((a, b) => (similarity.get(b.id) ?? 0) - (similarity.get(a.id) ?? 0))
+    .slice(0, READ_ON_DEMAND)
+  if (unread.length && aiConfigured()) {
+    try {
+      await extractFactsForJobs(
+        db,
+        unread.map((j) => ({ id: j.id, title: j.title, description: j.description, location_raw: j.location_raw, company: j.companies?.name ?? null })),
+        { concurrency: 12, deadlineMs: READ_BUDGET_MS },
+      )
+      const facts = await loadFacts(db, unread.map((j) => j.id))
+      for (const j of pool) if (facts.has(j.id)) j.job_facts = facts.get(j.id)
+    } catch (err) {
+      console.error('reading postings on demand failed; matching without them', { candidateId, err })
+    }
+  }
+
+  // The same posting listed once per city or code is one job, and so is one they already have a match for.
+  const have = await selectAll<{ jobs: unknown }>((from, to) => db.from('matches').select('jobs(company_id, title)').eq('candidate_id', candidateId).range(from, to), 20_000)
+  const haveKeys = new Set(
+    have.flatMap((m) => {
+      const j = (Array.isArray(m.jobs) ? m.jobs[0] : m.jobs) as { company_id: string; title: string } | null | undefined
+      return j ? [dedupeKey(j)] : []
+    }),
+  )
+  const survivors = pool.map((j) => withFacts(j)).filter(passes).filter((j) => !haveKeys.has(dedupeKey(j)))
+  const candidates = dedupeJobs(survivors, (a, b) => (similarity.get(a.id) ?? 0) - (similarity.get(b.id) ?? 0))
     .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, matchPrefs, similarity.get(j.id) ?? null) }))
     .sort((a, b) => b.heuristic.score - a.heuristic.score)
     .slice(0, SHORTLIST)
@@ -168,7 +199,8 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
 
   // Heuristic order only decides who is worth a model call. Scores for the whole set land before anyone sees a
   // list, so the first cards are the strongest matches, not the first chunk the model happened to finish.
-  const toRank = aiConfigured() ? candidates.slice(0, MAX_RANKED) : []
+  const feedback = aiConfigured() ? await loadFeedback(db, candidateId) : undefined
+  const toRank = aiConfigured() ? candidates : []
   const input: RankJob[] = toRank.map(({ job }) => ({
     id: job.id,
     title: job.title,
@@ -182,7 +214,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   const ranked = new Map<string, JobScore>()
   const explanations = new Map<string, JobExplanation>()
   if (input.length) {
-    const scored = await Promise.allSettled(chunk(input, RANK_CHUNK).map((part) => scoreJobs(profile, matchPrefs, part)))
+    const scored = await Promise.allSettled(chunk(input, RANK_CHUNK).map((part) => scoreJobs(profile, matchPrefs, part, feedback)))
     for (const part of scored) {
       if (part.status === 'fulfilled') {
         for (const [id, s] of part.value) ranked.set(id, s)
@@ -195,7 +227,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     const toExplain = pickJobsToExplain(input, ranked)
     if (toExplain.length) {
       try {
-        for (const [id, e] of await explainJobs(profile, matchPrefs, toExplain)) explanations.set(id, e)
+        for (const [id, e] of await explainJobs(profile, matchPrefs, toExplain, feedback)) explanations.set(id, e)
       } catch {
         result.llmFailures += 1
         // Order is already decided; missing blurbs are better than holding the list for a retry.
@@ -258,4 +290,25 @@ async function fetchJobs(run: (columns: string) => PromiseLike<{ data: unknown; 
   const plain = await run(JOB_COLUMNS_PLAIN)
   if (plain.error) throw plain.error
   return ((plain.data ?? []) as JobRow[]).map(unwrapFacts)
+}
+
+async function fetchJobsById(db: ServiceClient, ids: string[]): Promise<JobRow[]> {
+  const parts = await Promise.all(chunk(ids, FETCH_CHUNK).map((part) => fetchJobs((columns) => db.from('jobs').select(columns).in('id', part))))
+  return parts.flat()
+}
+
+/** Titles of roles they saved, applied to or dismissed before, newest first. A light taste signal for the ranker. */
+async function loadFeedback(db: ServiceClient, candidateId: string): Promise<MatchFeedback | undefined> {
+  const { data } = await db
+    .from('matches')
+    .select('state, jobs(title)')
+    .eq('candidate_id', candidateId)
+    .in('state', ['saved', 'applied', 'dismissed'])
+    .order('created_at', { ascending: false })
+    .limit(60)
+  const titleOf = (m: { jobs: unknown }) => ((Array.isArray(m.jobs) ? m.jobs[0] : m.jobs) as { title?: string } | null)?.title?.slice(0, 80)
+  const rows = (data ?? []) as Array<{ state: string; jobs: unknown }>
+  const pick = (states: string[]) => [...new Set(rows.filter((m) => states.includes(m.state)).map(titleOf).filter((t): t is string => !!t))].slice(0, 8)
+  const feedback = { liked: pick(['saved', 'applied']), passed: pick(['dismissed']) }
+  return feedback.liked.length || feedback.passed.length ? feedback : undefined
 }

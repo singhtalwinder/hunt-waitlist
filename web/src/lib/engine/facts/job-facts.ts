@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { fastModel } from '@/lib/ai/models'
-import { canonicalLanguages, scriptLanguages } from '@/lib/languages'
+import { languagesIn, scriptLanguages } from '@/lib/languages'
 import { ROLE_FAMILIES, SENIORITIES, type RoleFamily } from '../classify'
 
 export const EDUCATION = ['none', 'high_school', 'vocational', 'bachelors', 'masters', 'phd'] as const
@@ -200,7 +200,7 @@ const OPTIONAL_LANGUAGE = /\b(?:plus|bonus|advantage|asset|nice to have|preferre
  */
 export function requiredLanguages(claimed: string[], description: string): string[] {
   const written = new Set(scriptLanguages(description))
-  const named = canonicalLanguages(uniq(claimed, 5)).filter((l) => written.has(l) || languageNamed(l, description))
+  const named = [...new Set(uniq(claimed, 5).flatMap(languagesIn))].filter((l) => written.has(l) || languageNamed(l, description))
   return named.filter((l) => !onlyOptional(l, description))
 }
 

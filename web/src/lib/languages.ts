@@ -83,3 +83,63 @@ export function scriptLanguages(text: string): string[] {
   if (share(text, /[\u0590-\u05ff]/gu) >= 0.3) out.push('hebrew')
   return out
 }
+
+/**
+ * Each language, written the ways postings write it: English names, and the language's own name for itself and for
+ * English ("Deutschkenntnisse", "anglais courant", "engelska"). Stems that take endings end in `\w*`.
+ */
+const NAMED: Array<[string, string]> = [
+  ['english', 'english|englisch\\w*|engels\\w*|engelsk\\w*|engelska|engelse|anglais\\w*|ingl[eé]s|inglese|angielski\\w*'],
+  ['german', 'german|deutsch\\w*|allemand\\w*|alem[aá]n|tedesco|duits\\w*|tyska|tysk'],
+  ['french', 'french|fran[cç]ais\\w*|franz[oö]sisch\\w*|frans\\w*|franc[eé]s|francese|franska|fransk'],
+  ['dutch', 'dutch|nederland\\w*|niederl[aä]ndisch\\w*|n[eé]erlandais\\w*|holland\\w*'],
+  ['spanish', 'spanish|spanisch\\w*|espa[nñ]ol\\w*|espagnol\\w*|castellano|castilian|spaanse?|spanska'],
+  ['italian', 'italian|italiano|italienisch\\w*|italien\\w*'],
+  ['portuguese', 'portuguese|portugu[eê]s|portugiesisch\\w*|portugais\\w*|brazilian'],
+  ['swedish', 'swedish|svenska|flytande svenska|schwedisch\\w*|su[eé]dois'],
+  ['norwegian', 'norwegian|norsk\\w*|norwegisch\\w*'],
+  ['danish', 'danish|dansk\\w*|d[aä]nisch\\w*'],
+  ['finnish', 'finnish|suomi|finnisch\\w*|finska'],
+  ['polish', 'polish|polski\\w*|polnisch\\w*'],
+  ['czech', 'czech|[cč]e[sš]tina|tschechisch\\w*'],
+  ['slovak', 'slovak|slovensk\\w*'],
+  ['hungarian', 'hungarian|magyar|ungarisch\\w*'],
+  ['romanian', 'romanian|rom[aâ]n[aă]|rum[aä]nisch\\w*'],
+  ['bulgarian', 'bulgarian|bulgarisch\\w*'],
+  ['greek', 'greek|griechisch\\w*|ελληνικ\\w*'],
+  ['turkish', 'turkish|t[uü]rk[cç]e|t[uü]rkisch\\w*'],
+  ['russian', 'russian|russisch\\w*|русск\\w*'],
+  ['ukrainian', 'ukrainian|ukrainisch\\w*'],
+  ['arabic', 'arabic|arabisch\\w*|العربية'],
+  ['hebrew', 'hebrew|ivrit|hebr[aä]isch\\w*'],
+  ['persian', 'persian|farsi'],
+  ['hindi', 'hindi'],
+  ['bengali', 'bengali|bangla'],
+  ['urdu', 'urdu'],
+  ['tamil', 'tamil'],
+  ['mandarin', 'mandarin|putonghua|chinese|中文|普通话'],
+  ['cantonese', 'cantonese'],
+  ['japanese', 'japanese|nihongo|japanisch\\w*|日本語'],
+  ['korean', 'korean|koreanisch\\w*|한국어'],
+  ['thai', 'thai'],
+  ['vietnamese', 'vietnamese'],
+  ['indonesian', 'indonesian|bahasa indonesia'],
+  ['malay', 'malay|bahasa melayu|bahasa malaysia'],
+  ['tagalog', 'tagalog|filipino'],
+  ['swahili', 'swahili|kiswahili'],
+  ['afrikaans', 'afrikaans'],
+  ['catalan', 'catalan|catal[aà]'],
+  ...['lithuanian', 'latvian', 'estonian', 'serbian', 'croatian', 'slovenian', 'bosnian', 'macedonian', 'albanian', 'icelandic', 'maltese', 'irish', 'welsh', 'basque', 'galician', 'georgian', 'armenian', 'kazakh', 'mongolian', 'burmese', 'khmer', 'lao', 'nepali', 'punjabi', 'telugu', 'marathi', 'gujarati', 'kannada', 'malayalam', 'sinhala', 'amharic', 'hausa', 'yoruba', 'zulu', 'somali', 'pashto', 'kurdish', 'uzbek', 'azerbaijani'].map((l): [string, string] => [l, l]),
+]
+const NAMED_RES: Array<[string, RegExp]> = NAMED.map(([name, pattern]) => [name, new RegExp(`(?<![\\p{L}])(?:${pattern})(?![\\p{L}])`, 'iu')])
+
+/**
+ * The languages a phrase names: "fluent German" → german, "english/french" → english and french, "Deutsch auf C2-Niveau" →
+ * german, "local language" → none. Postings word language requirements as free text, so only a name we recognise counts.
+ */
+export function languagesIn(phrase: string | null | undefined): string[] {
+  const text = (phrase ?? '').toLowerCase()
+  const out: string[] = []
+  for (const [name, re] of NAMED_RES) if (re.test(text) && !out.includes(name)) out.push(name)
+  return out
+}

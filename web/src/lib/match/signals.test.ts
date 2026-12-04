@@ -86,6 +86,24 @@ describe('candidateUtcRange', () => {
   })
 })
 
+describe('missingLanguages with free-text requirements', () => {
+  it('reads "fluent English" as English, which everyone is assumed to have', () => {
+    expect(missingLanguages(['fluent english', 'c1 english', 'englisch'], ['spanish'])).toEqual([])
+  })
+  it('is met by any language it names', () => {
+    expect(missingLanguages(['english/french'], ['spanish'])).toEqual([])
+    expect(missingLanguages(['german/french'], ['spanish'])).toEqual(['german'])
+    expect(missingLanguages(['german/french'], ['spanish', 'french'])).toEqual([])
+  })
+  it('drops on a named language they lack, in the language of the posting too', () => {
+    expect(missingLanguages(['sehr gute Deutschkenntnisse'], ['english'])).toEqual(['german'])
+    expect(missingLanguages(['sehr gute Deutschkenntnisse'], ['English', 'German'])).toEqual([])
+  })
+  it('rules no one out for a requirement that names no language', () => {
+    expect(missingLanguages(['local language'], ['english'])).toEqual([])
+  })
+})
+
 describe('missingLanguages', () => {
   it('reports required languages the candidate does not speak, ignoring English', () => {
     expect(missingLanguages(['japanese'], ['english'])).toEqual(['japanese'])
@@ -160,5 +178,6 @@ describe('hard filters with posting facts', () => {
     expect(passesHardFilters(j, prefs, undefined, who({ languages: ['English'], homeCountry: 'JP' }))).toBe(false)
     expect(passesHardFilters(j, prefs, undefined, who({ languages: ['English', 'Japanese'], homeCountry: 'JP' }))).toBe(true)
     expect(passesHardFilters(j, prefs)).toBe(true)
-  })
+    // The first time zone lookup loads Intl data, which can take seconds on a busy machine.
+  }, 30_000)
 })

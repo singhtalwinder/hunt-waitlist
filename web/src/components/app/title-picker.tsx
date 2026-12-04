@@ -3,6 +3,7 @@
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { suggestTitles } from '@/app/app/actions'
+import { isNotATitle } from '@/lib/engine/title-profile'
 
 const DISPLAY = 12
 
@@ -70,7 +71,7 @@ export function TitlePicker({
   const has = (t: string) => value.some((v) => v.toLowerCase() === t.toLowerCase())
   const typed = query.trim()
   const ready = typed.length >= minChars
-  const canAddTyped = ready && !!typed && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
+  const canAddTyped = ready && !!typed && !isNotATitle(typed) && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
   const rows = ready
     ? [...options.map((title) => ({ title, custom: false })), ...(canAddTyped ? [{ title: typed, custom: true }] : [])]
     : []
@@ -158,7 +159,7 @@ export function TitlePicker({
       e.preventDefault()
       const row = showList ? rows[active] : undefined
       if (row) toggle(row.title)
-      else if (typed) toggle(typed)
+      else if (typed && !isNotATitle(typed)) toggle(typed)
     } else if (e.key === 'Escape') {
       setOpen(false)
     } else if (e.key === 'Backspace' && !query && value.length) {

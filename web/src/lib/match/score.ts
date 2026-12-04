@@ -101,23 +101,42 @@ const INDUSTRY_AVOID: Partial<Record<Preferences['avoid'][number], readonly stri
   healthcare: ['healthcare_providers', 'pharma_biotech', 'medical_devices'],
   defense: ['aerospace_defense'],
 }
-const CRYPTO = /\b(crypto|web3|blockchain|defi|\bnfts?\b)/i
-const GAMBLING = /\b(gambling|casino|betting|i[- ]?gaming|sportsbook)\b/i
+const CRYPTO = /\b(crypto|cryptocurrenc(?:y|ies)|web3|blockchain|defi|nfts?)\b/gi
+const GAMBLING = /\b(gambling|casino|casinos|betting|i[- ]?gaming|sportsbook)\b/gi
 
-/** Dealbreakers they ticked in onboarding, applied only when the listing or employer actually says so. */
-function passesAvoid(job: MatchableJob, avoid: Preferences['avoid']): boolean {
+/** A theme is the business when the title or the opening says it, or the posting keeps coming back to it. One passing mention deep in the text is not. */
+function isAbout(re: RegExp, title: string, description: string | null): boolean {
+  re.lastIndex = 0
+  if (re.test(title)) return true
+  const text = description ?? ''
+  re.lastIndex = 0
+  if (re.test(text.slice(0, 400))) return true
+  return (text.match(re)?.length ?? 0) >= 2
+}
+
+/** Company industries to leave out of the shortlist for what they ticked, so those jobs don't take shortlist slots. */
+export function avoidedIndustries(avoid: Preferences['avoid']): string[] {
+  return [...new Set(avoid.flatMap((a) => INDUSTRY_AVOID[a] ?? []))]
+}
+
+/**
+ * Dealbreakers they ticked in onboarding, applied only when the listing or employer actually says so. "Avoid finance"
+ * means the industry (banks, insurers), and never the work they are aiming for: an accountant who ticks it still
+ * wants accountant roles, so a kind of work they want is not avoided by family.
+ */
+function passesAvoid(job: MatchableJob, avoid: Preferences['avoid'], wantedFamilies: readonly string[] = []): boolean {
+  const family = familyFromProfile(jobProfile(job))
   if (avoid.includes('contract') && (job.employment_type === 'contract' || job.employment_type === 'temporary')) return false
   const facts = job.job_facts
   if (avoid.includes('oncall') && facts?.on_call === true) return false
   if (avoid.includes('travel') && facts?.travel === 'frequent') return false
   if (avoid.includes('clearance') && facts?.clearance === 'required') return false
-  if (avoid.includes('finance') && (job.role_family === 'finance' || INDUSTRY_AVOID.finance?.includes(job.industry ?? ''))) return false
-  if (avoid.includes('healthcare') && (job.role_family === 'healthcare' || INDUSTRY_AVOID.healthcare?.includes(job.industry ?? ''))) return false
+  if (avoid.includes('finance') && ((family === 'finance' && !wantedFamilies.includes('finance')) || INDUSTRY_AVOID.finance?.includes(job.industry ?? ''))) return false
+  if (avoid.includes('healthcare') && ((family === 'healthcare' && !wantedFamilies.includes('healthcare')) || INDUSTRY_AVOID.healthcare?.includes(job.industry ?? ''))) return false
   if (avoid.includes('defense') && INDUSTRY_AVOID.defense?.includes(job.industry ?? '')) return false
   if (avoid.includes('crypto') || avoid.includes('gambling')) {
-    const text = `${job.title} ${job.description ?? ''}`
-    if (avoid.includes('crypto') && CRYPTO.test(text)) return false
-    if (avoid.includes('gambling') && GAMBLING.test(text)) return false
+    if (avoid.includes('crypto') && isAbout(CRYPTO, job.title, job.description ?? null)) return false
+    if (avoid.includes('gambling') && isAbout(GAMBLING, job.title, job.description ?? null)) return false
   }
   return true
 }
@@ -174,7 +193,7 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?:
     if (job.seniority && LADDER.includes(job.seniority as Seniority)) return false
   }
   if (prefs.seniorities.length && job.seniority && !prefs.seniorities.includes(job.seniority as never)) return false
-  if (!passesAvoid(job, prefs.avoid)) return false
+  if (!passesAvoid(job, prefs.avoid, prefs.roleFamilies)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
   if (!inWantedCountries(job, prefs.workCountries)) return false
@@ -254,4 +273,29 @@ export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, 
 /** Which verdicts a candidate sees, by how picky they asked us to be. Skips are stored, never shown. */
 export function visibleVerdicts(strictness: Preferences['strictness']): Verdict[] {
   return strictness === 'strict' ? ['strong'] : ['strong', 'stretch']
+}
+
+/**
+ * Postings that are the same job listed several times: one per branch city, per requisition code, per shift.
+ * Same employer plus the title once codes, brackets and a trailing "_City" are stripped.
+ */
+export function dedupeKey(job: Pick<MatchableJob, 'company_id' | 'title'>): string {
+  const stripped = job.title
+    .toLowerCase()
+    .replace(/[([{][^)\]}]*[)\]}]/g, ' ')
+    .replace(/(?<![\p{L}\d])\d{3,}(?![\p{L}\d])/gu, ' ')
+  const parts = stripped.split('_').map((p) => p.trim()).filter(Boolean)
+  const head = parts.length >= 3 ? parts.slice(0, -1) : parts
+  return `${job.company_id}|${head.join(' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`
+}
+
+/** One posting per `dedupeKey`, keeping the one `better` prefers. Order of the survivors follows the input. */
+export function dedupeJobs<T extends Pick<MatchableJob, 'company_id' | 'title'>>(jobs: readonly T[], better: (a: T, b: T) => number): T[] {
+  const best = new Map<string, T>()
+  for (const job of jobs) {
+    const key = dedupeKey(job)
+    const held = best.get(key)
+    if (!held || better(job, held) > 0) best.set(key, job)
+  }
+  return jobs.filter((job) => best.get(dedupeKey(job)) === job)
 }

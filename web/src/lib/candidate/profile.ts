@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { familiesFromTitles, ROLE_FAMILIES, SENIORITIES, type RoleFamily } from '@/lib/engine/classify'
-import { familyFromProfile, profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
+import { familyFromProfile, isNotATitle, profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
 import { currencyForCountry, isCurrency } from '@/lib/currency'
 import { regionForCountry } from '@/lib/engine/location'
 
@@ -434,7 +434,7 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   // Preferences saved before there could be several titles hold a single `targetRole` string.
   const legacy = (value as { targetRole?: unknown }).targetRole
   if (!(value as { targetRoles?: unknown }).targetRoles && typeof legacy === 'string' && legacy.trim()) merged.targetRoles = [legacy.trim()]
-  if (Array.isArray(merged.targetRoles)) merged.targetRoles = [...new Set(merged.targetRoles.map((t) => String(t).trim()).filter(Boolean))]
+  if (Array.isArray(merged.targetRoles)) merged.targetRoles = [...new Set(merged.targetRoles.map((t) => String(t).trim()).filter((t) => t && !isNotATitle(t)))]
   if (Array.isArray(merged.avoid)) merged.avoid = merged.avoid.filter((id) => AVOID.some((o) => o.id === id))
   // Before "where you want to work" was its own question, not relocating meant working where you live.
   if (!Array.isArray((value as { workCountries?: unknown }).workCountries)) {
@@ -473,7 +473,7 @@ export function wantedSeniorities(prefs: Preferences): Preferences['seniorities'
     const s = profileFromTitle(title).seniority
     if (s) levels.add(s)
   }
-  if (prefs.track === 'management' && (levels.size || prefs.targetRoles.length)) {
+  if (prefs.track === 'management') {
     levels.add('manager')
     levels.add('director')
   }
@@ -486,6 +486,12 @@ export function wantedSeniorities(prefs: Preferences): Preferences['seniorities'
       const j = mgmt.indexOf(s as (typeof mgmt)[number])
       if (j >= 0 && j < mgmt.length - 1) levels.add(mgmt[j + 1])
     }
+  }
+  // The track is a hard rule in matching, so the levels the shortlist asks for must agree with it: a management
+  // candidate's saved ladder levels (senior, staff…) would only fill the shortlist with jobs matching then drops.
+  for (const level of [...levels]) {
+    if (prefs.track === 'management' && !isManagementLevel(level)) levels.delete(level)
+    if (prefs.track === 'ic' && isManagementLevel(level)) levels.delete(level)
   }
   return [...levels]
 }

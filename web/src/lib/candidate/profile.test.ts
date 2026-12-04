@@ -6,6 +6,7 @@ import {
   normalizeLanguages,
   onboardingNeedsLanguages,
   onboardingNeedsSalary,
+  readPreferences,
   readProfile,
   resumeSupplies,
   wantedRoleFamilies,
@@ -22,15 +23,22 @@ describe('wantedRoleFamilies', () => {
   })
 })
 
+describe('readPreferences', () => {
+  it('drops target titles that describe an arrangement rather than a job', () => {
+    expect(readPreferences({ targetRoles: ['Remote', 'Product Designer', 'full time'] }).targetRoles).toEqual(['Product Designer'])
+  })
+})
+
 describe('wantedSeniorities', () => {
   it('adds director when they want to lead, and the level of titles they typed', () => {
     const base = defaultPreferences()
-    expect(wantedSeniorities({ ...base, seniorities: ['mid', 'senior', 'staff'], track: 'management' })).toEqual(
-      expect.arrayContaining(['mid', 'senior', 'staff', 'manager', 'director']),
-    )
+    expect(wantedSeniorities({ ...base, seniorities: ['mid', 'senior', 'staff'], track: 'management' }).sort()).toEqual(['director', 'manager'])
     expect(wantedSeniorities({ ...base, seniorities: ['senior'], targetRoles: ['Director of Operations', 'Managing Director'] })).toEqual(
       expect.arrayContaining(['senior', 'director', 'executive']),
     )
+    // The track is a hard rule, so the shortlist never asks for levels it would then drop.
+    expect(wantedSeniorities({ ...base, seniorities: ['senior', 'manager'], track: 'ic' })).toEqual(['senior'])
+    expect(wantedSeniorities({ ...base, seniorities: [], track: 'management' }).sort()).toEqual(['director', 'manager'])
     expect(wantedSeniorities({ ...base, seniorities: ['manager'], direction: 'more-scope' })).toEqual(expect.arrayContaining(['manager', 'director']))
   })
 })

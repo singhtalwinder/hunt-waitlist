@@ -4,7 +4,7 @@
  * country, and a posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
  */
 import type { TitleProfile } from '@/lib/engine/title-profile'
-import { canonicalLanguage, canonicalLanguages } from '@/lib/languages'
+import { canonicalLanguage, canonicalLanguages, languagesIn } from '@/lib/languages'
 import { timezoneFor } from '@/lib/time/local'
 
 /** The slice of `job_facts` matching reads. */
@@ -199,11 +199,21 @@ export function candidateSignals(
 /**
  * Languages a posting requires that the candidate doesn't speak. English is assumed for everyone (the product, resume
  * parsing and this app are in English), and a candidate who never listed a language isn't filtered on it.
+ *
+ * Requirements are free text ("fluent English", "Deutsch auf C2-Niveau", "english/french", "local language"), so each is
+ * read for the languages it names. One that names several ("english/french") is met by any of them, and one that
+ * names no language we recognise ("local language") rules no one out: an unknown is not a mismatch.
  */
 export function missingLanguages(required: readonly string[] | null | undefined, spoken: readonly string[]): string[] {
   if (!required?.length || !spoken.length) return []
-  const have = new Set(spoken.map(canonicalLanguage))
-  return required.map(canonicalLanguage).filter((l) => l && l !== 'english' && !have.has(l))
+  const have = new Set([...spoken.map(canonicalLanguage), 'english'])
+  const missing: string[] = []
+  for (const phrase of required) {
+    const named = languagesIn(phrase)
+    if (!named.length || named.some((l) => have.has(l))) continue
+    missing.push(named[0])
+  }
+  return missing
 }
 
 type SignalJob = {
