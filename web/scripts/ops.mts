@@ -39,7 +39,7 @@ if (command === 'enrich') {
   for (;;) {
     const stats = await enrichPending(db, batch)
     const embedded = await embedPending(db, batch, { onError: console.warn })
-    console.log(`enriched ${stats.enriched} · described ${stats.described} · failed ${stats.failed} · embedded ${embedded}`)
+    console.log(`enriched ${stats.enriched} · described ${stats.described} · skipped ${stats.skipped} · failed ${stats.failed} · embedded ${embedded}`)
     if (stats.enriched + stats.failed === 0 && embedded === 0) break
     if (maxMs && Date.now() - started >= maxMs) {
       console.log(`stopping after ${maxMs}ms with work remaining`)

@@ -1,10 +1,10 @@
 import { aiConfigured, embedTexts, toPgVector } from '@/lib/ai/models'
 import { chunk } from '@/lib/db/paginate'
-import type { Update } from '@/lib/db/types'
+import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { extractSalary, extractSkills, roleFamilyFromTitle, seniorityFromTitle } from './classify'
-import { describeJob } from './extract'
+import { describeJob, DETAIL_DESCRIPTION_METHODS, listingOmitsDescription } from './extract'
 import { mapLimit } from './http'
 import { parseLocation, type MarketRegion } from './location'
 import { normalizeEmploymentType } from './normalize'
@@ -12,8 +12,11 @@ import { recipeFromSource } from './scrape'
 import { htmlToText } from './text'
 import type { Workplace } from './types'
 
-const DESCRIBE_PER_RUN = 150
+const DESCRIBE_PER_RUN = 400
+const DESCRIBE_CONCURRENCY = 6
 const EMBED_BATCH = 100
+const JOB_ENRICH_COLUMNS =
+  'id, company_id, url, external_id, title, description, location_raw, countries, workplace, employment_type, salary_min, salary_max, salary_currency, enriched_at'
 
 interface JobForEnrich {
   id: string
@@ -29,6 +32,46 @@ interface JobForEnrich {
   salary_min: number | null
   salary_max: number | null
   salary_currency: string | null
+  enriched_at?: string | null
+}
+
+type DescribeAttempt = 'unattempted' | 'failed' | 'ok'
+
+function uniqueById<T extends { id: string }>(rows: T[]): T[] {
+  const seen = new Set<string>()
+  return rows.filter((row) => {
+    if (seen.has(row.id)) return false
+    seen.add(row.id)
+    return true
+  })
+}
+
+/**
+ * Split the per-run describe budget between new jobs (so they aren't marked enriched without a JD)
+ * and already-enriched jobs that never got one (backfill). Leftover slots go to whichever side still has work.
+ */
+export function pickJobsToDescribe<T extends { id: string; description: string | null }>(unenriched: T[], backfill: T[], limit: number): T[] {
+  const seen = new Set<string>()
+  const take = (list: T[], n: number) => {
+    const out: T[] = []
+    for (const job of list) {
+      if (out.length >= n) break
+      if (job.description || seen.has(job.id)) continue
+      seen.add(job.id)
+      out.push(job)
+    }
+    return out
+  }
+  const fromNew = take(unenriched, Math.ceil(limit / 2))
+  const fromOld = take(backfill, limit - fromNew.length)
+  return [...fromNew, ...fromOld, ...take(unenriched, limit - fromNew.length - fromOld.length)]
+}
+
+/** Listing APIs that omit the JD must be fetched (or confirmed empty) before we stamp `enriched_at`. */
+export function shouldEnrichJob(job: { description: string | null }, method: string | null | undefined, attempt: DescribeAttempt): boolean {
+  if (job.description) return true
+  if (!listingOmitsDescription(method)) return true
+  return attempt === 'ok'
 }
 
 /** Pure: everything we can derive from a job's own fields. */
@@ -77,21 +120,40 @@ export interface EnrichStats {
   described: number
   embedded: number
   failed: number
+  skipped: number
+}
+
+type SourceRow = Pick<CompanySource, 'company_id' | 'method' | 'ats_slug' | 'url' | 'config'>
+
+interface DescribeResult {
+  described: number
+  attempted: Set<string>
+  failed: Set<string>
+  sourceByCompany: Map<string, SourceRow>
 }
 
 /** Fills in descriptions that listing APIs leave out (SmartRecruiters, Workday, scraped pages). */
-async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[]): Promise<number> {
-  const missing = jobs.filter((j) => !j.description).slice(0, DESCRIBE_PER_RUN)
-  if (!missing.length) return 0
-  const companyIds = [...new Set(missing.map((j) => j.company_id))]
-  const { data: sources } = await db.from('company_sources').select('company_id, method, ats_slug, url, config').in('company_id', companyIds)
+async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[], describeIds: Set<string>): Promise<DescribeResult> {
+  const missing = jobs.filter((j) => describeIds.has(j.id) && !j.description)
+  const companyIds = [...new Set(jobs.map((j) => j.company_id))]
+  const { data: sources } = companyIds.length
+    ? await db.from('company_sources').select('company_id, method, ats_slug, url, config').in('company_id', companyIds)
+    : { data: [] as SourceRow[] }
   const sourceByCompany = new Map((sources ?? []).map((s) => [s.company_id, s]))
+  const result: DescribeResult = { described: 0, attempted: new Set(), failed: new Set(), sourceByCompany }
+  if (!missing.length) return result
 
-  let described = 0
-  await mapLimit(missing, 4, async (job) => {
+  await mapLimit(missing, DESCRIBE_CONCURRENCY, async (job) => {
     const source = sourceByCompany.get(job.company_id)
     if (!source) return
-    const detail = await describeJob(recipeFromSource(source), { url: job.url, external_id: job.external_id }).catch(() => null)
+    result.attempted.add(job.id)
+    let detail: Awaited<ReturnType<typeof describeJob>> = null
+    try {
+      detail = await describeJob(recipeFromSource(source), { url: job.url, external_id: job.external_id })
+    } catch {
+      result.failed.add(job.id)
+      return
+    }
     // A scraped list often has no location; the job page's own data does.
     if (detail?.location && !job.location_raw) job.location_raw = detail.location.slice(0, 500)
     const description = detail?.description ? htmlToText(detail.description) ?? detail.description : null
@@ -100,9 +162,29 @@ async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[]): Promis
     if (detail?.countryCode && !job.countries.includes(detail.countryCode)) job.countries = [...job.countries, detail.countryCode]
     if (detail?.workplace && detail.workplace !== 'unknown' && job.workplace === 'unknown') job.workplace = detail.workplace
     if (detail?.employmentType && !job.employment_type) job.employment_type = normalizeEmploymentType(detail.employmentType)
-    described += 1
+    result.described += 1
   })
-  return described
+  return result
+}
+
+async function loadUndescribed(db: ServiceClient, limit: number): Promise<JobForEnrich[]> {
+  const { data: sources, error: sourceError } = await db
+    .from('company_sources')
+    .select('company_id')
+    .in('method', [...DETAIL_DESCRIPTION_METHODS])
+  if (sourceError) throw sourceError
+  const companyIds = [...new Set((sources ?? []).map((s) => s.company_id))]
+  if (!companyIds.length) return []
+  const { data, error } = await db
+    .from('jobs')
+    .select(JOB_ENRICH_COLUMNS)
+    .eq('status', 'active')
+    .is('description', null)
+    .in('company_id', companyIds)
+    .order('first_seen_at', { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return (data ?? []) as JobForEnrich[]
 }
 
 /** Replaces the cities a job is listed under (see `job_cities`). Not on `jobs` itself: that table's vector index makes row updates slow. */
@@ -116,25 +198,38 @@ export async function saveCities(db: ServiceClient, jobId: string, cities: strin
 
 /** Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. */
 export async function enrichPending(db: ServiceClient, limit = 1000): Promise<EnrichStats> {
-  const stats: EnrichStats = { enriched: 0, described: 0, embedded: 0, failed: 0 }
+  const stats: EnrichStats = { enriched: 0, described: 0, embedded: 0, failed: 0, skipped: 0 }
   const { data, error } = await db
     .from('jobs')
-    .select('id, company_id, url, external_id, title, description, location_raw, countries, workplace, employment_type, salary_min, salary_max, salary_currency')
+    .select(JOB_ENRICH_COLUMNS)
     .is('enriched_at', null)
     .neq('status', 'closed')
     .order('first_seen_at', { ascending: true })
     .limit(limit)
   if (error) throw error
-  const jobs = (data ?? []) as JobForEnrich[]
+  const unenriched = (data ?? []) as JobForEnrich[]
+  const backfill = await loadUndescribed(db, DESCRIBE_PER_RUN)
+  const toDescribe = pickJobsToDescribe(unenriched, backfill, DESCRIBE_PER_RUN)
+  const jobs = uniqueById([...toDescribe, ...unenriched])
   if (!jobs.length) return stats
 
-  stats.described = await fillDescriptions(db, jobs)
+  const describe = await fillDescriptions(db, jobs, new Set(toDescribe.map((j) => j.id)))
+  stats.described = describe.described
 
   const companyIds = [...new Set(jobs.map((j) => j.company_id))]
   const { data: companies } = await db.from('companies').select('id, region').in('id', companyIds)
   const regionByCompany = new Map((companies ?? []).map((c) => [c.id, c.region]))
 
   await mapLimit(jobs, 10, async (job) => {
+    const method = describe.sourceByCompany.get(job.company_id)?.method
+    const attempt: DescribeAttempt = describe.failed.has(job.id) ? 'failed' : describe.attempted.has(job.id) ? 'ok' : 'unattempted'
+    const gotDescription = describe.attempted.has(job.id) && !!job.description
+    // Already-enriched backfill rows only need a write when we actually fetched the listing.
+    if (job.enriched_at && !gotDescription) return
+    if (!shouldEnrichJob(job, method, attempt)) {
+      stats.skipped += 1
+      return
+    }
     try {
       const fields = deriveFields(job, regionByCompany.get(job.company_id) ?? null)
       const { error: updateError } = await db

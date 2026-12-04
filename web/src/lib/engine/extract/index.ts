@@ -19,7 +19,7 @@ import { describeWorkday, fetchWorkday, workdayConfigFrom } from '../ats/workday
 import { renderPage } from '../browser'
 import { ScrapeError } from '../errors'
 import { fetchHtml, mapLimit } from '../http'
-import type { ExtractResult, Recipe } from '../types'
+import type { ExtractResult, Recipe, SourceMethod } from '../types'
 import { extractHtmlJobs } from './html'
 import { extractJsonLdJobs } from './jsonld'
 import { extractJobsWithLlm } from './llm'
@@ -221,6 +221,30 @@ export interface JobDetail {
   employmentType?: string | null
   countryCode?: string | null
   workplace?: 'remote' | 'hybrid' | 'onsite' | 'unknown'
+}
+
+/**
+ * Board listings for these methods don't include the job description. Enrichment has to fetch each
+ * posting. Keep in sync with `describeJob` — a method listed here that falls through to `default`
+ * will never get a description, then never be marked enriched.
+ */
+export const DETAIL_DESCRIPTION_METHODS = [
+  'smartrecruiters',
+  'workday',
+  'oracle',
+  'bamboohr',
+  'wantedly',
+  'green',
+  'icims',
+  'breezy',
+  'html',
+  'sitemap',
+  'browser',
+  'llm',
+] as const satisfies readonly SourceMethod[]
+
+export function listingOmitsDescription(method: string | null | undefined): boolean {
+  return !!method && (DETAIL_DESCRIPTION_METHODS as readonly string[]).includes(method)
 }
 
 /** Fetches a single job's description for sources whose listing omits it. */

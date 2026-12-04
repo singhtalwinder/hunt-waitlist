@@ -68,6 +68,7 @@ describe('ATS adapters (real API payloads)', () => {
     const jobs = expectAllValid(parseSmartRecruitersPage('Ubisoft2', json('smartrecruiters.json')))
     expect(jobs[0].url).toBe(`https://jobs.smartrecruiters.com/Ubisoft2/${jobs[0].externalId}`)
     expect(jobs[0].countryCodes).toEqual(['CA'])
+    expect(jobs[0].description).toBeNull()
   })
 
   it('recruitee: yearly salary and hybrid flag', () => {
