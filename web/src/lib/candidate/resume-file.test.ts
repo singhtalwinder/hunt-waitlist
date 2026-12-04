@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildResumePath, resumeFileName } from './resume-file'
+import { buildResumePath, isPdfBytes, resumeFileName } from './resume-file'
 
 /** Same character set Supabase Storage uses in isValidKey. */
 const STORAGE_KEY = /^(\w|\/|!|-|\.|\*|'|\(|\)| |&|\$|@|=|;|:|\+|,|\?)*$/
@@ -21,5 +21,11 @@ describe('resume file names', () => {
   })
   it('keeps very long names within a safe key length', () => {
     expect(buildResumePath('u', 'a'.repeat(400) + '.pdf').length).toBeLessThan(300)
+  })
+  it('accepts a PDF from its magic bytes, not the name', () => {
+    const header = new TextEncoder().encode('%PDF-1.4' + ' '.repeat(200))
+    expect(isPdfBytes(header)).toBe(true)
+    expect(isPdfBytes(new Uint8Array(50))).toBe(false)
+    expect(isPdfBytes(new TextEncoder().encode('PK' + ' '.repeat(200)))).toBe(false)
   })
 })

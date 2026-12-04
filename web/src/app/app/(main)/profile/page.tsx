@@ -67,7 +67,7 @@ export default async function ProfilePage() {
                 ? 'Change it to upload a new PDF. We will re-read it and update your profile.'
                 : 'Add a resume and we will fill in your experience for you, or add it by hand under Work history below.'}
         </p>
-        <ResumeUpload userId={user.id} compact current={resume} />
+        <ResumeUpload compact current={resume} />
         {candidate.parse_status === 'pending' && <RefreshPoller everyMs={3000} maxTimes={40} />}
       </section>
 

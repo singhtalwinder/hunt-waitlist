@@ -2,6 +2,7 @@ import { generateText, Output } from 'ai'
 import { aiConfigured, embedTexts, fastModel, toPgVector } from '@/lib/ai/models'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { candidateEmbeddingText, normalizeResumeProfile, readPreferences, readProfile, resumeProfileSchema, type ResumeProfile } from './profile'
+import { isPdfBytes } from './resume-file'
 
 export const RESUME_BUCKET = 'resumes'
 
@@ -34,7 +35,7 @@ export async function parseResume(db: ServiceClient, candidateId: string): Promi
   const { data: file, error: dlError } = await db.storage.from(RESUME_BUCKET).download(candidate.resume_path)
   if (dlError || !file) return fail('We could not read the uploaded file. Please upload it again.')
   const bytes = new Uint8Array(await file.arrayBuffer())
-  if (bytes.length < 200 || String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return fail('That file is not a valid PDF.')
+  if (!isPdfBytes(bytes)) return fail('That file is not a valid PDF.')
 
   let profile: ResumeProfile
   try {

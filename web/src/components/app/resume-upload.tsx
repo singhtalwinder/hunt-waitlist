@@ -5,10 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { removeResume, submitResume } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
-import { buildResumePath } from '@/lib/candidate/resume-file'
-import { createClient } from '@/lib/supabase/client'
-
-const MAX_BYTES = 5 * 1024 * 1024
+import { RESUME_MAX_BYTES } from '@/lib/candidate/resume-file'
 
 /** A resume that is already uploaded and stored, so the page can show it instead of an empty drop zone. */
 export interface CurrentResume {
@@ -21,19 +18,17 @@ export interface CurrentResume {
 const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`
 
 /**
- * Uploads the PDF straight to storage, then tells the server to read it in the background. `onUploaded` and
+ * Posts the PDF to Hunt, which writes it to Storage. Direct browser uploads to supabase.co fail as
+ * "Failed to fetch" on some networks (the phone can load Hunt, but not Frankfurt). `onUploaded` and
  * `onSkip` are plain client callbacks so onboarding moves on immediately; without them (the profile page)
- * the page just re-renders to show the new state. With `current`, the uploaded PDF is shown with options to
- * view, replace or remove it.
+ * the page just re-renders. With `current`, the uploaded PDF is shown with options to view, replace or remove it.
  */
 export function ResumeUpload({
-  userId,
   compact = false,
   current = null,
   onUploaded,
   onSkip,
 }: {
-  userId: string
   compact?: boolean
   current?: CurrentResume | null
   onUploaded?: () => void
@@ -51,7 +46,7 @@ export function ResumeUpload({
     setError(null)
     if (!f) return
     if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) return setError('Please upload a PDF. Export from Word or Google Docs with “Save as PDF”.')
-    if (f.size > MAX_BYTES) return setError('That file is over 5 MB. Try exporting a smaller PDF.')
+    if (f.size > RESUME_MAX_BYTES) return setError('That file is over 5 MB. Try exporting a smaller PDF.')
     setConfirmingRemove(false)
     setFile(f)
   }
@@ -64,11 +59,14 @@ export function ResumeUpload({
   const upload = () =>
     file &&
     start(async () => {
-      const path = buildResumePath(userId, file.name)
-      const { error: upError } = await createClient().storage.from('resumes').upload(path, file, { contentType: 'application/pdf' })
-      if (upError) return setError(`Upload failed: ${upError.message}`)
-      const res = await submitResume(path)
-      if (!res.ok) return setError(res.message)
+      const data = new FormData()
+      data.append('file', file)
+      try {
+        const res = await submitResume(data)
+        if (!res.ok) return setError(res.message)
+      } catch {
+        return setError('Upload failed. Check your connection and try again.')
+      }
       if (onUploaded) onUploaded()
       else {
         clearFile()

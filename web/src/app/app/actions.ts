@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { z } from 'zod'
 import { requireUser } from '@/lib/auth'
-import { parseResume } from '@/lib/candidate/parse'
+import { parseResume, RESUME_BUCKET } from '@/lib/candidate/parse'
+import { buildResumePath, isPdfBytes, RESUME_MAX_BYTES } from '@/lib/candidate/resume-file'
 import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
 import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
@@ -55,13 +56,25 @@ async function currentCandidate() {
   return { user, candidate: await getOrCreateCandidate(user) }
 }
 
-export async function submitResume(path: string): Promise<ActionResult> {
+/**
+ * The PDF is posted to this action, then we write it to Storage from the server. Browsers in some
+ * networks (seen from Congo on Android Chrome) cannot reach supabase.co at all, which showed up as
+ * "Upload failed: Failed to fetch" after a tiny valid PDF. Hunt itself loaded, so same-origin works.
+ */
+export async function submitResume(formData: FormData): Promise<ActionResult> {
   const user = await requireUser()
-  // The storage policy already scopes uploads to the user's folder; this stops a forged path being recorded.
-  if (!path.startsWith(`${user.id}/`) || !path.endsWith('.pdf') || path.includes('..')) {
-    return { ok: false, message: 'Invalid upload path.' }
-  }
+  const file = formData.get('file')
+  if (!(file instanceof Blob) || file.size < 1) return { ok: false, message: 'Choose a PDF to upload.' }
+  if (file.size > RESUME_MAX_BYTES) return { ok: false, message: 'That file is over 5 MB. Try exporting a smaller PDF.' }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (!isPdfBytes(bytes)) return { ok: false, message: 'Please upload a PDF. Export from Word or Google Docs with “Save as PDF”.' }
+  const path = buildResumePath(user.id, file instanceof File ? file.name : 'resume.pdf')
   const db = createServiceClient()
+  const { error: upError } = await db.storage.from(RESUME_BUCKET).upload(path, bytes, { contentType: 'application/pdf', upsert: false })
+  if (upError) {
+    console.error('resume storage upload failed', { userId: user.id, message: upError.message })
+    return { ok: false, message: 'Upload failed. Check your connection and try again.' }
+  }
   const update = { resume_path: path, parse_status: 'pending', parse_error: null }
   // The row almost always exists already, so go straight to the update instead of reading it first.
   let { data, error } = await db.from('candidates').update(update).eq('user_id', user.id).select('id').maybeSingle()

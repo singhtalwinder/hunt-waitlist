@@ -458,7 +458,6 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
           </p>
         </div>
         <ResumeUpload
-          userId={userId}
           onUploaded={takeResume}
           onSkip={() => {
             capture('resume_skipped')
@@ -562,7 +561,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-hover:translate-x-1" />
             </button>
           </div>
-          <ResumeInstead userId={userId} onUploaded={takeResume} />
+          <ResumeInstead onUploaded={takeResume} />
         </div>
       </>
     )
@@ -630,7 +629,6 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             </div>
             <div className="mt-3">
               <ResumeUpload
-                userId={userId}
                 compact
                 onUploaded={() => {
                   setHasResume(true)
@@ -821,7 +819,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             <ArrowRight className="size-4 transition-transform duration-300 ease-[var(--ease-out-expo)] group-enabled:group-hover:translate-x-1" />
           </button>
         </div>
-        {collectingHistory && <ResumeInstead userId={userId} onUploaded={takeResume} />}
+        {collectingHistory && <ResumeInstead onUploaded={takeResume} />}
       </div>
     </>
   )
@@ -874,7 +872,7 @@ function ProgressBar({ current, total }: { current: number; total: number }) {
 }
 
 /** Same upload control as the first screen, offered again so typing a history is never a trap. */
-function ResumeInstead({ userId, onUploaded }: { userId: string; onUploaded: () => void }) {
+function ResumeInstead({ onUploaded }: { onUploaded: () => void }) {
   return (
     <div className="mt-8">
       <div className="mb-3 flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
@@ -883,7 +881,7 @@ function ResumeInstead({ userId, onUploaded }: { userId: string; onUploaded: () 
         <span className="h-px flex-1 bg-gray-200" />
       </div>
       <p className="mb-3 text-center text-sm text-gray-500">Have a resume? We&apos;ll read it and fill this in.</p>
-      <ResumeUpload userId={userId} compact onUploaded={onUploaded} />
+      <ResumeUpload compact onUploaded={onUploaded} />
     </div>
   )
 }
