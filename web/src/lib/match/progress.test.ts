@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultPreferences } from '@/lib/candidate/profile'
-import { buildSteps, currentProgress, matchCriteria, progressFraction } from './progress'
+import { barFraction, buildSteps, currentProgress, MATCH_STAGES, stageIndex } from './progress'
 
 const now = Date.parse('2026-12-05T10:00:00Z')
 const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString()
@@ -17,40 +16,31 @@ describe('currentProgress', () => {
   })
 })
 
+describe('stageIndex', () => {
+  it('is the first step until the matcher says otherwise', () => {
+    expect(stageIndex(null)).toBe(0)
+    expect(stageIndex({ stage: 'rules' })).toBe(3)
+  })
+})
+
 describe('buildSteps', () => {
-  const criteria = { search: ['In Singapore'], rules: ['Not: gambling'] }
-
-  it('starts on the first step with nothing known', () => {
-    const steps = buildSteps(null, criteria)
-    expect(steps.map((s) => s.state)).toEqual(['active', 'pending', 'pending', 'pending', 'pending', 'pending'])
-    expect(steps.every((s) => !s.chips)).toBe(true)
+  it('marks what is behind, on, and ahead of the shown step', () => {
+    expect(buildSteps(0).map((s) => s.state)).toEqual(['active', 'pending', 'pending', 'pending', 'pending', 'pending'])
+    expect(buildSteps(4).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'active', 'pending'])
   })
-
-  it('shows the criteria a step applied once it is reached, and never a number', () => {
-    const steps = buildSteps({ stage: 'rank' }, criteria)
-    expect(steps.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'active', 'pending'])
-    expect(steps[1].chips).toEqual(['In Singapore'])
-    expect(steps[3].chips).toEqual(['Not: gambling'])
-    for (const step of buildSteps({ stage: 'write' }, criteria)) expect(`${step.title} ${step.note}`).not.toMatch(/\d/)
+  it('never puts a number in the commentary', () => {
+    for (const step of buildSteps(0)) expect(`${step.title} ${step.note}`).not.toMatch(/\d/)
   })
 })
 
-describe('progressFraction', () => {
-  it('moves forward with the stage and never reaches the end', () => {
-    expect(progressFraction({ stage: 'rules' })).toBeGreaterThan(progressFraction({ stage: 'search' }))
-    expect(progressFraction({ stage: 'write' })).toBeLessThan(1)
-    expect(progressFraction(null)).toBeGreaterThan(0)
+describe('barFraction', () => {
+  it('keeps moving inside a step but never reaches the next one', () => {
+    const slice = 1 / MATCH_STAGES.length
+    expect(barFraction(2, 5000)).toBeGreaterThan(barFraction(2, 0))
+    expect(barFraction(2, 10 * 60_000)).toBeLessThan(3 * slice)
+    expect(barFraction(2, 0)).toBeGreaterThanOrEqual(2 * slice)
   })
-})
-
-describe('matchCriteria', () => {
-  it('words only what they set', () => {
-    const prefs = { ...defaultPreferences(null), workCountries: ['SG'], workplaces: ['remote', 'hybrid'] as const, avoid: ['gambling'] as const, minSalary: 120_000, salaryCurrency: 'SGD' }
-    const { search, rules } = matchCriteria({ ...prefs, workplaces: [...prefs.workplaces], avoid: [...prefs.avoid] }, null)
-    expect(search[0]).toBe('In Singapore')
-    expect(search).toContain('Remote or Hybrid')
-    expect(rules).toContain('Not: gambling')
-    expect(rules.some((r) => r.startsWith('Pays'))).toBe(true)
-    expect(rules).toContain('Repeat listings merged into one')
+  it('never fills the bar', () => {
+    expect(barFraction(5, 10 * 60_000)).toBeLessThan(1)
   })
 })

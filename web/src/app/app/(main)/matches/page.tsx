@@ -17,7 +17,7 @@ import { loadSubmissions } from '@/lib/candidate/submissions-server'
 import { onActualMatchesShown } from '@/lib/digest/match-feedback-send'
 import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
-import { currentProgress, matchCriteria } from '@/lib/match/progress'
+import { currentProgress } from '@/lib/match/progress'
 import { htmlToText } from '@/lib/engine/text'
 import { logoFor } from '@/lib/live/brands'
 import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, parseSelectedMatch, postedMs, salarySortValue } from '@/lib/match/list'
@@ -185,7 +185,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
             onceKey="hunt.matches_checked"
             properties={{ returning: !welcome, unseen: unseenCount }}
           />
-          <MatchProgressView progress={currentProgress(run)} criteria={matchCriteria(prefs, readProfile(candidate.parsed_profile))} />
+          <MatchProgressView progress={currentProgress(run)} />
         </div>
       </PageExit>
     )

@@ -35,7 +35,6 @@ import {
   type Preferences,
   type ResumeProfile,
 } from '@/lib/candidate/profile'
-import { matchCriteria, type MatchCriteria } from '@/lib/match/progress'
 import { countryFromName } from '@/lib/candidate/countries'
 import {
   emptyExperienceRow,
@@ -616,7 +615,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
-  if (finishing) return <FindingMatchesOverlay criteria={matchCriteria(reviewPreferences, reviewProfile)} />
+  if (finishing) return <FindingMatchesOverlay />
 
   if (questionsDone) {
     if (parse.status === 'pending') {
@@ -884,7 +883,7 @@ function useHeaderHeight() {
  * Shown the moment onboarding can be saved, in the matches layout (nav, then the matching steps).
  * The save then redirects onto the same screen, so there is no blank "finding matches" card in between.
  */
-function FindingMatchesOverlay({ criteria }: { criteria: MatchCriteria }) {
+function FindingMatchesOverlay() {
   const top = useHeaderHeight()
   useLayoutEffect(() => {
     setAppNavForced(true)
@@ -894,7 +893,7 @@ function FindingMatchesOverlay({ criteria }: { criteria: MatchCriteria }) {
   return createPortal(
     <div className="fixed inset-x-0 bottom-0 z-10 overflow-y-auto bg-[#faf9f7]" style={{ top }}>
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8">
-        <MatchProgressView progress={null} criteria={criteria} poll={false} />
+        <MatchProgressView progress={null} poll={false} />
       </div>
     </div>,
     document.body,
