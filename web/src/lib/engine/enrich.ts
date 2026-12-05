@@ -1,5 +1,5 @@
 import { aiConfigured, embedTexts, toPgVector } from '@/lib/ai/models'
-import { chunk } from '@/lib/db/paginate'
+import { chunk, selectIn } from '@/lib/db/paginate'
 import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
@@ -147,10 +147,10 @@ interface DescribeResult {
 async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[], describeIds: Set<string>): Promise<DescribeResult> {
   const missing = jobs.filter((j) => describeIds.has(j.id) && !j.description)
   const companyIds = [...new Set(jobs.map((j) => j.company_id))]
-  const { data: sources } = companyIds.length
-    ? await db.from('company_sources').select('company_id, method, ats_slug, url, config').in('company_id', companyIds)
-    : { data: [] as SourceRow[] }
-  const sourceByCompany = new Map((sources ?? []).map((s) => [s.company_id, s]))
+  const sources = await selectIn<SourceRow>(companyIds, (part) =>
+    db.from('company_sources').select('company_id, method, ats_slug, url, config').in('company_id', part),
+  )
+  const sourceByCompany = new Map(sources.map((s) => [s.company_id, s]))
   const result: DescribeResult = { described: 0, attempted: new Set(), failed: new Set(), sourceByCompany }
   if (!missing.length) return result
 
@@ -179,23 +179,21 @@ async function fillDescriptions(db: ServiceClient, jobs: JobForEnrich[], describ
 }
 
 async function loadUndescribed(db: ServiceClient, limit: number): Promise<JobForEnrich[]> {
-  const { data: sources, error: sourceError } = await db
-    .from('company_sources')
-    .select('company_id')
-    .in('method', [...DETAIL_DESCRIPTION_METHODS])
-  if (sourceError) throw sourceError
-  const companyIds = [...new Set((sources ?? []).map((s) => s.company_id))]
-  if (!companyIds.length) return []
+  // Join through the company rather than `.in(company_id, thousands of uuids)`: that filter
+  // lives in the query string and Warp closes the connection ("Request headers too large").
   const { data, error } = await db
     .from('jobs')
-    .select(JOB_ENRICH_COLUMNS)
+    .select(`${JOB_ENRICH_COLUMNS}, companies!inner(company_sources!inner(method))`)
     .eq('status', 'active')
     .is('description', null)
-    .in('company_id', companyIds)
+    .in('companies.company_sources.method', [...DETAIL_DESCRIPTION_METHODS])
     .order('first_seen_at', { ascending: false })
     .limit(limit)
   if (error) throw error
-  return (data ?? []) as JobForEnrich[]
+  return ((data ?? []) as Array<JobForEnrich & { companies?: unknown }>).map((row) => {
+    delete row.companies
+    return row
+  })
 }
 
 /** Replaces the cities a job is listed under (see `job_cities`). Not on `jobs` itself: that table's vector index makes row updates slow. */
@@ -228,8 +226,11 @@ export async function enrichPending(db: ServiceClient, limit = 1000): Promise<En
   stats.described = describe.described
 
   const companyIds = [...new Set(jobs.map((j) => j.company_id))]
-  const { data: companies } = await db.from('companies').select('id, region, country, hq_country').in('id', companyIds)
-  const placeByCompany = new Map((companies ?? []).map((c) => [c.id, { region: c.region, country: c.country, hq_country: c.hq_country }]))
+  const companies = await selectIn<{ id: string; region: string | null; country: string | null; hq_country: string | null }>(
+    companyIds,
+    (part) => db.from('companies').select('id, region, country, hq_country').in('id', part),
+  )
+  const placeByCompany = new Map(companies.map((c) => [c.id, { region: c.region, country: c.country, hq_country: c.hq_country }]))
 
   await mapLimit(jobs, 10, async (job) => {
     const method = describe.sourceByCompany.get(job.company_id)?.method
