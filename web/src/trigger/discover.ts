@@ -1,5 +1,6 @@
 import { logger, schedules, task } from '@trigger.dev/sdk'
-import { aiConfigured } from '@/lib/ai/models'
+import { aiConfigured, fastModelId } from '@/lib/ai/models'
+import { trackUsage } from '@/lib/ai/telemetry'
 import { closeBrowser } from '@/lib/engine/browser'
 import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
@@ -47,34 +48,53 @@ export const discoverCompanies = schedules.task({
  * run was killed with nothing returned. A time budget leaves room for in-flight companies to finish;
  * leftover work is picked up by a follow-up task instead of waiting for the next cron.
  *
- * Three workers run at once. Each claims a disjoint slice of the ranked queue (`claim_evaluation_candidates`)
- * so they never evaluate the same company.
+ * One worker runs at a time. Three used to run side by side, which kept three `medium-1x` machines busy around the
+ * clock whenever the queue was deep: most of the Trigger.dev bill, and most of the model spend, for a queue that
+ * only needs to drain, not drain fast. A daily cap bounds the rest (see `EVALUATE_DAILY_CAP`).
  */
-const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 3 } as const
-const EVALUATE_WORKERS = 3
+const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 1 } as const
+const EVALUATE_WORKERS = 1
 /** Shorter than `maxDuration` by one per-company timeout, so in-flight work can finish and the run can return. */
 const EVALUATE_MAX_MS = 50 * 60_000
 const EVALUATE_FOLLOWUPS = 8
+const EVALUATE_BATCH = 100
+
+/** Most companies evaluated in a rolling day. Each heavy evaluation runs Chromium and the model, so this is the spend dial. */
+function evaluateDailyCap(): number {
+  const n = Number(process.env.EVALUATE_DAILY_CAP)
+  return Number.isFinite(n) && n >= 0 ? n : 1500
+}
 
 /**
  * US and UK companies are read with plain HTTP, which is what their career sites (Greenhouse, Lever, Ashby) need. Everywhere
  * else, careers sites are often rendered in the browser, run on a regional vendor, or list jobs with no location, and the
  * plain pass rejects them as "no job source found". Those regions get the browser, a model and the AI-guided agent instead.
- * The agent's cost is a fraction of a cent per company, and only companies in these regions pay it. Companies whose
- * region isn't known yet (most Wikidata imports) are in the same position as the rest of the world, so they are included.
+ * The agent costs a fraction of a cent per company, but a bulk import sends tens of thousands, so companies whose region isn't
+ * known yet (most Wikidata imports) only get it when their country is one candidates picked. The rest are read with plain HTTP.
  */
 function escalation() {
   const ai = aiConfigured()
-  return { regions: ['eu', 'other', 'unknown'], allowBrowser: true, allowLlm: ai, allowAgent: ai } as const
+  return { regions: ['eu', 'other', 'unknown'], demandOnly: ['unknown'], allowBrowser: true, allowLlm: ai, allowAgent: ai } as const
 }
 
 async function runEvaluation(db: ReturnType<typeof createServiceClient>) {
-  const { activated, ...counts } = await evaluateQueue(db, { limit: 100, concurrency: 4, maxMs: EVALUATE_MAX_MS, escalate: escalation(), log })
-  return { ...counts, activated: activated.length }
+  const since = new Date(Date.now() - 24 * 3_600_000).toISOString()
+  const { count, error } = await db.from('companies').select('id', { count: 'exact', head: true }).gte('evaluated_at', since)
+  if (error) throw error
+  const room = evaluateDailyCap() - (count ?? 0)
+  if (room <= 0) {
+    logger.info('Daily evaluation cap reached', { evaluatedToday: count, cap: evaluateDailyCap() })
+    return { skipped: 'daily cap reached' as const }
+  }
+  const usage = trackUsage(fastModelId())
+  const { activated, ...counts } = await evaluateQueue(db, { limit: Math.min(EVALUATE_BATCH, room), concurrency: 4, maxMs: EVALUATE_MAX_MS, escalate: escalation(), log })
+  const used = usage()
+  logger.info('Evaluation model usage', { ...used })
+  return { ...counts, activated: activated.length, model: used }
 }
 
-function shouldContinue(result: Awaited<ReturnType<typeof runEvaluation>> | { skipped: string }): result is Awaited<ReturnType<typeof runEvaluation>> {
-  return 'stoppedEarly' in result && result.stoppedEarly
+function shouldContinue(result: Awaited<ReturnType<typeof runEvaluation>> | { skipped: string }): result is Extract<Awaited<ReturnType<typeof runEvaluation>>, { stoppedEarly: boolean }> {
+  return 'stoppedEarly' in result && result.stoppedEarly && !('aiUnavailable' in result && result.aiUnavailable)
 }
 
 function evaluateSlot(): string {
@@ -82,8 +102,8 @@ function evaluateSlot(): string {
 }
 
 /**
- * Hourly dispatcher: puts candidates whose "not now" verdict is due for another look back in the queue, then starts
- * three evaluation workers. The workers share a concurrency-3 queue.
+ * Hourly dispatcher: puts candidates whose "not now" verdict is due for another look back in the queue (a few at a
+ * time), then starts the evaluation worker.
  */
 export const evaluateCandidates = schedules.task({
   id: 'evaluate-candidates',
@@ -111,7 +131,8 @@ export const evaluateCandidates = schedules.task({
 
 /**
  * Evaluates one claimed slice. If the queue still has work, it queues another round two minutes later.
- * Bounded so a stuck queue cannot loop forever; the next cron starts a fresh set of workers.
+ * Bounded so a stuck queue cannot loop forever; the next cron starts a fresh worker. Stops at once when the model
+ * is out of credit: those companies stay unevaluated instead of being recorded as having no job source.
  */
 export const evaluateCandidatesNow = task({
   id: 'evaluate-candidates-now',
@@ -245,7 +266,13 @@ export const backfillIndustriesTask = schedules.task({
   machine: 'small-1x',
   maxDuration: 1800,
   queue: { concurrencyLimit: 1 },
-  run: async () => guarded('backfill-industries', (db) => backfillIndustries(db, { limit: 400, maxMs: 25 * 60_000, log })),
+  run: async () => {
+    const usage = trackUsage(fastModelId())
+    const result = await guarded('backfill-industries', (db) => backfillIndustries(db, { limit: 400, maxMs: 25 * 60_000, log }))
+    const model = usage()
+    if (model.calls) logger.info('Industry model usage', { ...model })
+    return model.calls ? { ...result, model } : result
+  },
 })
 
 /**

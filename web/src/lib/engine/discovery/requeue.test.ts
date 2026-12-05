@@ -38,23 +38,40 @@ describe('REQUEUE_RULES', () => {
 })
 
 describe('requeueCandidates', () => {
-  it('updates only evaluated candidates matching each rule, older than its cutoff, and counts them', async () => {
-    const calls: { table: string; patch: unknown; filters: [string, ...unknown[]][] }[] = []
-    const chain = (table: string, patch: unknown) => {
-      const call = { table, patch, filters: [] as [string, ...unknown[]][] }
+  /** A stand-in database: selects return `due` (per rule, in order), and every call is recorded. */
+  function fakeDb(due: string[][]) {
+    const calls: { op: 'select' | 'update'; patch?: unknown; filters: [string, ...unknown[]][] }[] = []
+    let selects = 0
+    const query = (op: 'select' | 'update', patch?: unknown) => {
+      const call = { op, patch, filters: [] as [string, ...unknown[]][] }
       calls.push(call)
+      const result = op === 'select' ? { data: (due[selects++] ?? []).map((id) => ({ id })), error: null } : { data: null, error: null }
       const q: Record<string, unknown> = {}
-      for (const name of ['eq', 'like', 'not', 'lt']) q[name] = (...args: unknown[]) => (call.filters.push([name, ...args]), q)
-      q.then = (resolve: (v: unknown) => void) => resolve({ count: 3, error: null })
+      for (const name of ['eq', 'like', 'not', 'lt', 'order', 'limit', 'in']) q[name] = (...args: unknown[]) => (call.filters.push([name, ...args]), q)
+      q.then = (resolve: (v: unknown) => void) => resolve(result)
       return q
     }
-    const db = { from: (table: string) => ({ update: (patch: unknown) => chain(table, patch) }) } as never
-    const out = await requeueCandidates(db, [{ like: 'A%', afterDays: 1 }, { like: 'B', afterDays: 0 }], now)
-    expect(out).toEqual({ 'A%': 3, B: 3 })
+    const db = { from: () => ({ select: () => query('select'), update: (patch: unknown) => query('update', patch) }) } as never
+    return { db, calls }
+  }
+
+  it('selects due candidates per rule, oldest first, then re-queues exactly those', async () => {
+    const { db, calls } = fakeDb([['a', 'b', 'c'], ['d']])
+    const out = await requeueCandidates(db, [{ like: 'A%', afterDays: 1 }, { like: 'B', afterDays: 0 }], now, 100)
+    expect(out).toEqual({ 'A%': 3, B: 1 })
     expect(calls[0]).toMatchObject({
-      table: 'companies',
-      patch: { evaluated_at: null, evaluation_claimed_at: null },
-      filters: [['eq', 'status', 'candidate'], ['like', 'review_reason', 'A%'], ['not', 'evaluated_at', 'is', null], ['lt', 'evaluated_at', '2026-12-09T00:00:00.000Z']],
+      op: 'select',
+      filters: [['eq', 'status', 'candidate'], ['like', 'review_reason', 'A%'], ['not', 'evaluated_at', 'is', null], ['lt', 'evaluated_at', '2026-12-09T00:00:00.000Z'], ['order', 'evaluated_at', { ascending: true }], ['limit', 100]],
     })
+    expect(calls[1]).toMatchObject({ op: 'update', patch: { evaluated_at: null, evaluation_claimed_at: null }, filters: [['in', 'id', ['a', 'b', 'c']]] })
+  })
+
+  it('stops at the per-run cap, so a class of verdicts that all became stale is spread over several runs', async () => {
+    const { db, calls } = fakeDb([['a', 'b'], ['c', 'd']])
+    const out = await requeueCandidates(db, [{ like: 'A%', afterDays: 1 }, { like: 'B', afterDays: 1 }, { like: 'C', afterDays: 1 }], now, 3)
+    // Rule A takes 2 of the 3 places, rule B is asked for only the 1 left, and rule C gets none.
+    expect(out['A%']).toBe(2)
+    expect(calls.filter((c) => c.op === 'select').map((c) => c.filters.at(-1))).toEqual([['limit', 3], ['limit', 1]])
+    expect(out.C).toBe(0)
   })
 })

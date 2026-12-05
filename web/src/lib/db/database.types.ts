@@ -1106,7 +1106,7 @@ export type Database = {
         }[]
       }
       jobs_needing_facts: {
-        Args: { p_limit?: number }
+        Args: { p_limit?: number; p_countries?: string[] }
         Returns: {
           company_name: string | null
           department: string | null

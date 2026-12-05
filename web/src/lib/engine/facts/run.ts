@@ -14,7 +14,7 @@ import type { ServiceClient } from '@/lib/supabase/service'
 import { mapLimit } from '../http'
 import { descriptionHash, extractJobFacts } from './job-facts'
 
-const PENDING = 'pending'
+export const PENDING = 'pending'
 
 export interface FactsRunStats {
   picked: number
@@ -25,7 +25,7 @@ export interface FactsRunStats {
   lastError?: string
 }
 
-const STUB = {
+export const STUB = {
   role_family: 'other',
   seniority: null,
   years_min: null,

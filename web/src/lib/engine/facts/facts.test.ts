@@ -20,7 +20,6 @@ const rawJob = (over: Partial<RawJobFacts> = {}): RawJobFacts => ({
   onCall: null,
   timezoneLimit: null,
   domain: null,
-  summary: 'Builds backend services.',
   confidence: 'high',
   ...over,
 })

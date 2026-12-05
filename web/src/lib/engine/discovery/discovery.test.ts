@@ -307,6 +307,18 @@ describe('evaluation tiers', () => {
     }
   })
 
+  it('gives an unknown-region company the heavy pass only when its country is one candidates picked', () => {
+    const policy = { regions: ['eu', 'other', 'unknown'], demandOnly: ['unknown'], allowBrowser: true, allowLlm: true, allowAgent: true }
+    const demanded = new Set(['JP', 'IN'])
+    expect(evaluationFlags('unknown', {}, policy, { country: 'JP', demanded })).toEqual({ allowBrowser: true, allowLlm: true, allowAgent: true })
+    expect(evaluationFlags('unknown', {}, policy, { country: 'jp', demanded })).toEqual({ allowBrowser: true, allowLlm: true, allowAgent: true })
+    expect(evaluationFlags('unknown', {}, policy, { country: 'FR', demanded })).toEqual({})
+    expect(evaluationFlags('unknown', {}, policy, { country: null, demanded })).toEqual({})
+    expect(evaluationFlags('unknown', {}, policy)).toEqual({})
+    // The other escalated regions are unaffected.
+    expect(evaluationFlags('eu', {}, policy, { country: 'FR', demanded })).toEqual({ allowBrowser: true, allowLlm: true, allowAgent: true })
+  })
+
   it('never turns off something the caller asked for, and does nothing without a policy', () => {
     expect(evaluationFlags('us', { allowBrowser: true }, escalate)).toEqual({ allowBrowser: true })
     expect(evaluationFlags('other', { allowBrowser: true }, { regions: ['other'] })).toEqual({ allowBrowser: true, allowLlm: undefined, allowAgent: undefined })

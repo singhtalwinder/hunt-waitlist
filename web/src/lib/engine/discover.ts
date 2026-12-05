@@ -1,3 +1,4 @@
+import { aiOutageSince, AiUnavailableError } from '@/lib/ai/telemetry'
 import * as cheerio from 'cheerio'
 import { isRecruitmentFirm } from '@/lib/live/recruiters'
 import type { ServiceClient } from '@/lib/supabase/service'
@@ -107,10 +108,14 @@ export async function evaluateCandidate(
   const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, hq_country, country, discovery_hint, industry, logo_url').eq('id', companyId).single()
   if (error) throw error
 
+  const startedAt = Date.now()
   const report = await detectSource(
     { name: company.name, domain: company.domain, website: company.website, careersUrl: company.careers_url, hint: company.discovery_hint as Recipe | null },
     { allowBrowser: !!options.allowBrowser, allowLlm: !!options.allowLlm, allowAgent: !!options.allowAgent, allowSlugProbe: true },
   )
+  // An out-of-credit model makes the agent and the model read fail quietly, and the rest of detection then reports
+  // "no readable job source". That is not a verdict about the company: leave it unevaluated for when the model is back.
+  if (aiOutageSince(startedAt)) throw new AiUnavailableError()
   const home = report.pages[0]
   const name = home && company.name === nameFromDomain(company.domain) ? siteName(home.html, company.name) : company.name
   const now = new Date().toISOString()

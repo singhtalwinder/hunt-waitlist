@@ -3,6 +3,7 @@
  * (`npm run discover`). Every stage isolates failures per item: one dead site, one bad row or one
  * hung request is recorded and skipped, never allowed to stop the run or poison the queue.
  */
+import { AiUnavailableError } from '@/lib/ai/telemetry'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { addCandidates, evaluateCandidate, knownBoardKeys, scanOutboundLinks, type CandidateInput } from '../discover'
@@ -207,6 +208,8 @@ export interface EvaluateReport {
   stoppedEarly: boolean
   /** Companies this run approved: ready to scrape. */
   activated: string[]
+  /** The model could not be used (no credit or over quota). The run stopped and left the rest unevaluated. */
+  aiUnavailable?: boolean
 }
 
 /** How many active companies each industry has: what discovery steers against. */
@@ -243,11 +246,23 @@ export interface EvaluationFlags {
  */
 export interface EvaluationEscalation extends EvaluationFlags {
   regions: readonly string[]
+  /**
+   * Regions in `regions` that only get the heavier evaluation when the company's country is one candidates picked.
+   * "unknown" is mostly bulk imports from Wikidata, where most companies are in countries nobody asked for and the
+   * agent's cost buys nothing.
+   */
+  demandOnly?: readonly string[]
 }
 
 /** How to evaluate one company: the base flags, or the heavier ones when its region is escalated. */
-export function evaluationFlags(region: string | null | undefined, base: EvaluationFlags, escalate?: EvaluationEscalation): EvaluationFlags {
+export function evaluationFlags(
+  region: string | null | undefined,
+  base: EvaluationFlags,
+  escalate?: EvaluationEscalation,
+  context: { country?: string | null; demanded?: ReadonlySet<string> } = {},
+): EvaluationFlags {
   if (!escalate || !region || !escalate.regions.includes(region)) return base
+  if (escalate.demandOnly?.includes(region) && !(context.country && context.demanded?.has(context.country.toUpperCase()))) return base
   return {
     allowBrowser: base.allowBrowser || escalate.allowBrowser,
     allowLlm: base.allowLlm || escalate.allowLlm,
@@ -305,6 +320,7 @@ export async function evaluateQueue(
 
   let pool: { id: string; domain: string; discovered_from: string; industry: string | null; region: string | null; country?: string | null }[]
   const markets = await loadMarketDemand(db)
+  const demanded = new Set(markets.keys())
   if (options.from) {
     // An ad-hoc run of one source should see the whole batch, not the mixed-industry slice used for the scheduled queue.
     const { data, error } = await base().limit(Math.max(limit, options.pool ?? limit))
@@ -366,6 +382,12 @@ export async function evaluateQueue(
   const unstartedIds: string[] = []
   let done = 0
   await mapLimit(taken, options.concurrency ?? 6, async (c) => {
+    // Once the model is known to be down, every further company would fail the same way. Hand them back untouched.
+    if (report.aiUnavailable) {
+      unstartedIds.push(c.id)
+      report.unstarted += 1
+      return
+    }
     if (pastEvaluationBudget(started, options.maxMs)) {
       unstartedIds.push(c.id)
       report.unstarted += 1
@@ -373,7 +395,7 @@ export async function evaluateQueue(
       return
     }
     try {
-      const flags = evaluationFlags(c.region, { allowBrowser: options.allowBrowser, allowLlm: options.allowLlm, allowAgent: options.allowAgent }, options.escalate)
+      const flags = evaluationFlags(c.region, { allowBrowser: options.allowBrowser, allowLlm: options.allowLlm, allowAgent: options.allowAgent }, options.escalate, { country: c.country, demanded })
       const result = await withTimeout(
         evaluateCandidate(db, c.id, flags),
         flags.allowBrowser ? EVALUATE_TIMEOUT_MS * 2 : EVALUATE_TIMEOUT_MS,
@@ -382,6 +404,13 @@ export async function evaluateQueue(
       report[result.status] += 1
       if (result.status === 'active') report.activated.push(c.id)
     } catch (err) {
+      if (err instanceof AiUnavailableError) {
+        report.aiUnavailable = true
+        unstartedIds.push(c.id)
+        report.unstarted += 1
+        log(`evaluate ${c.domain}: ${err.message}; stopping this run`)
+        return
+      }
       // Park the row for review instead of leaving it unevaluated, or one poison candidate is retried (and fails) on every run.
       report.failed += 1
       const reason = `Evaluation error: ${String((err as Error).message ?? err).slice(0, 300)}`
@@ -394,7 +423,7 @@ export async function evaluateQueue(
     await db.from('companies').update({ evaluation_claimed_at: null }).in('id', unstartedIds)
   }
   // A full batch means more unevaluated rows are likely waiting, even if we finished inside the time budget.
-  if (taken.length >= limit) report.stoppedEarly = true
+  if (taken.length >= limit && !report.aiUnavailable) report.stoppedEarly = true
   log(`evaluation: active ${report.active}, review ${report.candidate}, rejected ${report.rejected}, failed ${report.failed}${report.stoppedEarly ? `, unstarted ${report.unstarted}` : ''}`)
   return report
 }

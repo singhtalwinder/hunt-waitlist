@@ -6,6 +6,7 @@
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { aiConfigured, fastModel } from '@/lib/ai/models'
+import { noteAiError, recordUsage } from '@/lib/ai/telemetry'
 import { roleFamilyFromTitle, type RoleFamily } from './classify'
 
 export const INDUSTRIES = [
@@ -174,7 +175,7 @@ export async function classifyIndustryWithLlm(input: IndustryInput): Promise<Ind
   const titles = (input.titles ?? []).slice(0, 25).join('; ')
   const departments = [...new Set(input.departments ?? [])].slice(0, 15).join('; ')
   try {
-    const { output } = await generateText({
+    const { output, usage } = await generateText({
       model: fastModel(),
       output: Output.object({ schema: llmSchema }),
       temperature: 0,
@@ -190,8 +191,10 @@ export async function classifyIndustryWithLlm(input: IndustryInput): Promise<Ind
         .filter(Boolean)
         .join('\n'),
     })
+    recordUsage('industry', { input: usage?.inputTokens, output: usage?.outputTokens })
     return output.industry
-  } catch {
+  } catch (err) {
+    noteAiError(err)
     return null
   }
 }

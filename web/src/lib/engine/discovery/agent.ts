@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { aiConfigured, fastModel, fastModelId } from '@/lib/ai/models'
+import { noteAiError, recordUsage } from '@/lib/ai/telemetry'
 import { findAtsFingerprints, recipeFromFingerprint, type AtsFingerprint } from '../ats/fingerprint'
 import { renderPage } from '../browser'
 import { runExtractor } from '../extract'
@@ -112,9 +113,15 @@ class Meter {
 }
 
 async function ask<T>(meter: Meter, schema: z.ZodType<T>, prompt: string): Promise<T> {
-  const result = await generateText({ model: fastModel(), output: Output.object({ schema }), temperature: 0, prompt })
-  meter.add(result.usage?.inputTokens, result.usage?.outputTokens)
-  return result.output as T
+  try {
+    const result = await generateText({ model: fastModel(), output: Output.object({ schema }), temperature: 0, prompt })
+    meter.add(result.usage?.inputTokens, result.usage?.outputTokens)
+    recordUsage('agent', { input: result.usage?.inputTokens, output: result.usage?.outputTokens })
+    return result.output as T
+  } catch (err) {
+    noteAiError(err)
+    throw err
+  }
 }
 
 interface LoadedPage {

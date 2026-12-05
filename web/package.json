@@ -28,6 +28,8 @@
     "facts": "tsx --env-file=.env.local scripts/facts.mts",
     "domains": "tsx --env-file=.env.local scripts/domains.mts",
     "facts:review": "tsx --env-file=.env.local scripts/facts-review.mts",
+    "facts:batch": "tsx --env-file=.env.local scripts/facts-batch.mts",
+    "models:compare": "tsx --env-file=.env.local scripts/model-compare.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts"
   },

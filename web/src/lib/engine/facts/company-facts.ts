@@ -11,7 +11,7 @@
  */
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { fastModel } from '@/lib/ai/models'
+import { fastModel, fastProviderOptions } from '@/lib/ai/models'
 import { INDUSTRIES } from '../industry'
 import { SIZE_BAND_MAX, SIZE_BANDS, sizeBandFor, type OrgData, type SizeBand } from './company-evidence'
 import type { TokenUsage } from './job-facts'
@@ -209,7 +209,7 @@ export async function extractCompanyFacts(c: CompanyFactsInput, context: Aggrega
         output: Output.object({ schema: companyFactsSchema }),
         // Deliberately not 0: identical samples would agree on a hallucination just as readily as on a fact.
         temperature: 1,
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+        providerOptions: fastProviderOptions(),
         prompt,
       }),
     ),

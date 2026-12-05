@@ -38,22 +38,42 @@ export function requeueCutoff(rule: RequeueRule, now = Date.now()): string {
   return new Date(Math.max(byAge, byEngine)).toISOString()
 }
 
+/** Most candidates put back in the queue by one call. The queue is read hourly, so a verdict change never floods it. */
+export const REQUEUE_PER_RUN = 100
+
 /**
  * Puts due candidates back in the evaluation queue and returns how many per rule. The reason is kept until the next
- * evaluation overwrites it, so the admin queue still says why a company was last rejected.
+ * evaluation overwrites it, so the admin queue still says why a company was last rejected. At most `perRun` go back
+ * in one call, oldest verdict first and in rule order, so thousands that become due at once (an engine improvement
+ * makes a whole class of verdicts stale) are re-read over days instead of in one burst of model calls.
  */
-export async function requeueCandidates(db: ServiceClient, rules: readonly RequeueRule[] = REQUEUE_RULES, now = Date.now()): Promise<Record<string, number>> {
+export async function requeueCandidates(
+  db: ServiceClient,
+  rules: readonly RequeueRule[] = REQUEUE_RULES,
+  now = Date.now(),
+  perRun = REQUEUE_PER_RUN,
+): Promise<Record<string, number>> {
   const out: Record<string, number> = {}
+  let room = perRun
   for (const rule of rules) {
-    const { count, error } = await db
+    out[rule.like] = 0
+    if (room <= 0) continue
+    const { data, error } = await db
       .from('companies')
-      .update({ evaluated_at: null, evaluation_claimed_at: null }, { count: 'exact' })
+      .select('id')
       .eq('status', 'candidate')
       .like('review_reason', rule.like)
       .not('evaluated_at', 'is', null)
       .lt('evaluated_at', requeueCutoff(rule, now))
+      .order('evaluated_at', { ascending: true })
+      .limit(room)
     if (error) throw error
-    out[rule.like] = count ?? 0
+    const ids = (data ?? []).map((row) => row.id)
+    if (!ids.length) continue
+    const { error: updateError } = await db.from('companies').update({ evaluated_at: null, evaluation_claimed_at: null }).in('id', ids)
+    if (updateError) throw updateError
+    out[rule.like] = ids.length
+    room -= ids.length
   }
   return out
 }

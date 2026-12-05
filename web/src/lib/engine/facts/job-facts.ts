@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { fastModel } from '@/lib/ai/models'
+import { fastModel, fastModelId, fastProviderOptions } from '@/lib/ai/models'
 import { languagesIn, scriptLanguages } from '@/lib/languages'
 import { ROLE_FAMILIES, SENIORITIES, type RoleFamily } from '../classify'
 
@@ -89,7 +89,6 @@ export const jobFactsSchema = z.object({
   onCall: z.boolean().nullable().describe('True if on-call, rota or emergency cover is part of the role. null if not mentioned.'),
   timezoneLimit: z.string().nullable().describe('Timezone or overlap hours a remote role requires, e.g. "US Eastern". null if none.'),
   domain: z.string().nullable().describe('The product or problem area in 2-4 words, e.g. "payments infrastructure", "pediatric nursing". null if generic.'),
-  summary: z.string().describe('Two sentences, under 60 words: what the person actually does and what the role asks for. No company marketing.'),
   confidence: z.enum(CONFIDENCE).describe('Your confidence in the above given how much the posting says. low for very short or vague postings.'),
 })
 export type RawJobFacts = z.infer<typeof jobFactsSchema>
@@ -270,7 +269,8 @@ export function normalizeJobFacts(raw: RawJobFacts, description: string): JobFac
     on_call: raw.onCall === true && !ON_CALL_WORDS.test(description) ? null : raw.onCall,
     timezone_limit: clean(raw.timezoneLimit, 80),
     domain: clean(raw.domain, 80),
-    summary: clean(raw.summary, 500) ?? '',
+    // Nothing reads a posting summary, and asking the model for one was a third of the output tokens. Kept as a column for old rows.
+    summary: '',
     confidence: raw.confidence,
   }
 }
@@ -328,13 +328,17 @@ export function jobFactsPrompt(job: JobFactsInput): string {
     .join('\n')
 }
 
+/** Longest answer worth waiting for. A full answer is about 200 tokens; this stops a runaway one costing more. */
+export const JOB_FACTS_MAX_OUTPUT_TOKENS = 700
+
 /** One model call for one job. Throws on provider errors; callers decide whether to retry. */
-export async function extractJobFacts(job: JobFactsInput): Promise<{ facts: JobFacts; raw: RawJobFacts; usage: TokenUsage }> {
+export async function extractJobFacts(job: JobFactsInput, modelId: string = fastModelId()): Promise<{ facts: JobFacts; raw: RawJobFacts; usage: TokenUsage }> {
   const { output, usage } = await generateText({
-    model: fastModel(),
+    model: fastModel(modelId),
     output: Output.object({ schema: jobFactsSchema }),
     temperature: 0,
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+    maxOutputTokens: JOB_FACTS_MAX_OUTPUT_TOKENS,
+    providerOptions: fastProviderOptions(modelId),
     prompt: jobFactsPrompt(job),
   })
   return { facts: normalizeJobFacts(output, job.description), raw: output, usage: { input: usage.inputTokens ?? 0, output: usage.outputTokens ?? 0 } }

@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { aiConfigured, fastModel } from '@/lib/ai/models'
+import { noteAiError, recordUsage } from '@/lib/ai/telemetry'
 import { ScrapeError } from '../errors'
 import { absoluteUrl, cleanText, normalizeUrl } from '../text'
 import { emptyJob, type RawJob } from '../types'
@@ -47,7 +48,7 @@ export function pageDigest(html: string, pageUrl: string): { digest: string; lin
 export async function extractJobsWithLlm(html: string, pageUrl: string): Promise<RawJob[]> {
   if (!aiConfigured()) throw new ScrapeError('config', 'LLM extraction requires GOOGLE_GENERATIVE_AI_API_KEY')
   const { digest, links } = pageDigest(html, pageUrl)
-  const { output } = await generateText({
+  const call = generateText({
     model: fastModel(),
     output: Output.object({ schema: llmJobsSchema }),
     temperature: 0,
@@ -60,6 +61,15 @@ export async function extractJobsWithLlm(html: string, pageUrl: string): Promise
       digest,
     ].join('\n'),
   })
+  let output: Awaited<typeof call>['output']
+  try {
+    const result = await call
+    output = result.output
+    recordUsage('page-llm', { input: result.usage?.inputTokens, output: result.usage?.outputTokens })
+  } catch (err) {
+    noteAiError(err)
+    throw err
+  }
   return output.jobs
     .slice(0, 500)
     .map((j) => {

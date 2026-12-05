@@ -1,31 +1,65 @@
 import { logger, schedules, schemaTask } from '@trigger.dev/sdk'
 import { z } from 'zod'
-import { aiConfigured } from '@/lib/ai/models'
+import { aiConfigured, fastModelId } from '@/lib/ai/models'
+import { loadMarketDemand } from '@/lib/engine/discovery/run'
+import { collectJobFactsBatches, MAX_BATCH_SIZE, submitJobFactsBatch } from '@/lib/engine/facts/batch'
 import { extractPendingJobFacts } from '@/lib/engine/facts/run'
 import { createServiceClient } from '@/lib/supabase/service'
 
 const BATCH = 600
 const FOLLOWUPS = 250
 
+/** Most postings the background reader may claim in a rolling day. Matching reads shortlisted postings regardless. */
+function dailyCap(): number {
+  const n = Number(process.env.JOB_FACTS_DAILY_CAP)
+  return Number.isFinite(n) && n >= 0 ? n : 5000
+}
+
 /**
- * Reads new postings with the fast model (languages, time zone, visa stance, level) so matching can use them. Every 10
- * minutes, up to 600 jobs, newest first. While a backfill is already running, this just queues behind it (one worker).
+ * Reads new postings ahead of time, through the Batch API (half price; answers within hours). Only postings in
+ * countries that candidates picked are read, newest first, up to a daily cap. Nothing else needs them early: matching
+ * reads whatever it shortlists on demand. If the market data can't be read, nothing is sent rather than everything.
  */
-export const extractJobFactsTask = schedules.task({
-  id: 'extract-job-facts',
+export const submitJobFactsTask = schedules.task({
+  id: 'submit-job-facts',
+  cron: '10 * * * *',
+  machine: 'small-1x',
+  maxDuration: 120,
+  run: async () => {
+    if (!aiConfigured()) return { skipped: 'ai not configured' }
+    const db = createServiceClient()
+    const demand = await loadMarketDemand(db)
+    const countries = [...demand.keys()]
+    if (!countries.length) {
+      logger.warn('No countries with demand (or market health unavailable); not sending postings')
+      return { skipped: 'no demanded countries' }
+    }
+    const stats = await submitJobFactsBatch(db, { limit: MAX_BATCH_SIZE, dailyCap: dailyCap(), countries })
+    logger.info('Job facts batch submitted', { model: fastModelId(), countries: countries.length, ...stats })
+    return { countries: countries.length, ...stats }
+  },
+})
+
+/** Collects the answers of finished batches. Cheap: it only asks Google for status and writes what came back. */
+export const collectJobFactsTask = schedules.task({
+  id: 'collect-job-facts',
   cron: '*/10 * * * *',
   machine: 'small-1x',
-  maxDuration: 60,
+  maxDuration: 300,
   run: async () => {
-    await extractJobFactsNow.trigger({ round: 1 }, { queue: 'job-facts' })
-    return { queued: true }
+    if (!aiConfigured()) return { skipped: 'ai not configured' }
+    const stats = await collectJobFactsBatches(createServiceClient())
+    logger.info('Job facts batches collected', { model: fastModelId(), ...stats })
+    return stats
   },
 })
 
 /**
- * One batch of unread postings. If the queue still has work it starts the next round; a zero-save batch (model down)
- * stops so we don't loop on a failing provider. One worker at a time, so the schedule and a manual backfill cannot
- * read the same posting twice.
+ * Manual backfill: reads postings one call at a time at full price (twice the batch rate, but answers at once). It is
+ * not scheduled, since the hourly batch covers new postings; start it from the dashboard only to read a country now.
+ * Each round takes a batch of unread postings and, while the queue still has work, queues the next; a round that saves
+ * nothing (model down) stops, so a failing provider is not looped on. Both this and the batch submit claim a posting
+ * before reading it, so the two never read the same one twice.
  */
 export const extractJobFactsNow = schemaTask({
   id: 'extract-job-facts-now',
@@ -37,7 +71,7 @@ export const extractJobFactsNow = schemaTask({
   run: async ({ round = 1 }) => {
     if (!aiConfigured()) return { skipped: 'ai not configured', round }
     const stats = await extractPendingJobFacts(createServiceClient(), { limit: BATCH, concurrency: 10, deadlineMs: 480_000 })
-    logger.info('Job facts extracted', { round, ...stats })
+    logger.info('Job facts extracted', { round, model: fastModelId(), ...stats })
     if (stats.saved > 0 && stats.claimed >= BATCH && round < FOLLOWUPS) {
       await extractJobFactsNow.trigger({ round: round + 1 }, { delay: '15s' })
     }

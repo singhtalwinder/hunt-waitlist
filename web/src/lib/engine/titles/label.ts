@@ -8,7 +8,7 @@
  */
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
-import { aiConfigured, fastModel, fastModelId } from '@/lib/ai/models'
+import { aiConfigured, fastModel, fastModelId, fastProviderOptions } from '@/lib/ai/models'
 import { chunk } from '@/lib/db/paginate'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { ROLE_FAMILIES, SENIORITIES, type RoleFamily, type Seniority } from '../classify'
@@ -61,7 +61,7 @@ export async function labelTitleBatch(titles: string[]): Promise<{ profiles: Tit
     model: fastModel(),
     output: Output.object({ schema: labelSchema }),
     temperature: 0,
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+    providerOptions: fastProviderOptions(),
     prompt: `${INSTRUCTIONS}\n\nTitles:\n${list}`,
   })
   const answers = new Map(output.results.map((r) => [r.n, r]))

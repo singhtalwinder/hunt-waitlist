@@ -39,7 +39,7 @@ describe('normalizeJobFacts languages', () => {
   const raw = (languages: string[]): RawJobFacts => ({
     roleFamily: 'engineering', seniority: 'mid', yearsMin: null, yearsMax: null, managesPeople: null, requiredSkills: [], niceSkills: [], education: null,
     visaSponsorship: 'unknown', visaEvidence: null, clearance: 'unknown', languages, travel: 'unknown', onCall: null, timezoneLimit: null, domain: null,
-    summary: '', confidence: 'high',
+    confidence: 'high',
   })
 
   it('stores only required languages', () => {

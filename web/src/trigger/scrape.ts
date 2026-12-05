@@ -1,5 +1,7 @@
 import { logger, schedules, schemaTask, tasks } from '@trigger.dev/sdk'
 import { z } from 'zod'
+import { fastModelId } from '@/lib/ai/models'
+import { trackUsage } from '@/lib/ai/telemetry'
 import { chunk } from '@/lib/db/paginate'
 import { isDryRun } from '@/lib/env'
 import { closeBrowser } from '@/lib/engine/browser'
@@ -99,9 +101,12 @@ export const scrapeBatch = schemaTask({
   concurrency: { perKey: 2, total: 6 },
   maxDuration: 1800,
   run: async ({ companyIds, method, dryRun }, { ctx }) => {
+    const usage = trackUsage(fastModelId())
     const result = await scrapeMany(companyIds, dryRun ?? isDryRun(), `${method}:${ctx.run.id}`, ctx.run.id, method)
     logger.info('Batch finished', { method, ...result.summary, redetect: result.redetect })
-    return { method, summary: result.summary, redetect: result.redetect, infraFailures: result.infraFailures }
+    const model = usage()
+    if (model.calls) logger.info('Scrape model usage', { ...model })
+    return { method, summary: result.summary, redetect: result.redetect, infraFailures: result.infraFailures, ...(model.calls ? { model } : {}) }
   },
 })
 
@@ -125,11 +130,14 @@ export const browserScrape = schemaTask({
   concurrency: browserLimit,
   maxDuration: 600,
   run: async ({ companyId, dryRun }, { ctx }) => {
+    const usage = trackUsage(fastModelId())
     try {
       const { outcomes } = await scrapeMany([companyId], dryRun ?? isDryRun(), `browser:${ctx.run.id}`, ctx.run.id)
       return outcomes[0]
     } finally {
       await closeBrowser()
+      const model = usage()
+      if (model.calls) logger.info('Scrape model usage', { ...model })
     }
   },
 })

@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateText } from 'ai'
 import { google } from '@ai-sdk/google'
-import { fastModel, fastModelId } from '../src/lib/ai/models'
+import { fastModel, fastModelId, fastProviderOptions } from '../src/lib/ai/models'
 import { atsSlug, labelMatches } from '../src/lib/engine/facts/domain-check'
 import { fetchHtml, mapLimit } from '../src/lib/engine/http'
 import { rootDomain } from '../src/lib/engine/text'
@@ -108,7 +108,7 @@ async function lookup(c: Flagged, titles: string[]): Promise<{ domain: string | 
     temperature: 0,
     maxRetries: 1,
     tools: { google_search: google.tools.googleSearch({}) },
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+    providerOptions: fastProviderOptions(),
     prompt: [
       `Find the official company website for the employer below. It currently has the website "${c.domain}", which may be wrong: automated matching sometimes picked an unrelated company with a similar name.`,
       `Company name: ${c.name}`,
