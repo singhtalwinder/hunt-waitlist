@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
-import { GoogleTag } from '@/components/google-tag'
+import { GoogleTag, GoogleTagHead } from '@/components/google-tag'
 import { PostHogIdentify } from '@/components/posthog-identify'
 import './globals.css'
 
@@ -51,6 +51,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth">
+      <head>
+        <GoogleTagHead />
+      </head>
       <body className={`${inter.variable} ${plusJakartaSans.variable} antialiased`}>
         <GoogleTag />
         <PostHogIdentify />

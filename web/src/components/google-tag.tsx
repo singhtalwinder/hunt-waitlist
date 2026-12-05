@@ -1,15 +1,20 @@
-import Script from 'next/script'
 import { GTM_ID, gtmBootstrap, gtmEnabled } from '@/lib/analytics/gtag'
 import { GoogleTagEvents } from './google-tag-events'
 
-/** Loads the GTM snippet on every production page. Conversions fire from GoogleTagEvents / GoogleTagPurchase. */
+/**
+ * GTM bootstrap as a raw <script> in <head>. next/script (afterInteractive) only injects after
+ * hydration, so Google Ads' tag check and Tag Assistant never see it in the page HTML.
+ */
+export function GoogleTagHead() {
+  if (!gtmEnabled()) return null
+  return <script id="gtm-bootstrap" dangerouslySetInnerHTML={{ __html: gtmBootstrap(GTM_ID) }} />
+}
+
+/** <noscript> fallback plus the conversion events. Render right after <body> opens. */
 export function GoogleTag() {
   if (!gtmEnabled()) return null
   return (
     <>
-      <Script id="gtm-bootstrap" strategy="afterInteractive">
-        {gtmBootstrap(GTM_ID)}
-      </Script>
       <noscript>
         <iframe
           src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
