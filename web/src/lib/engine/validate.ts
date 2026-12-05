@@ -1,5 +1,5 @@
 import { extractedJobSchema, type ExtractedJob, type RawJob } from './types'
-import { normalizeUrl } from './text'
+import { normalizeUrl, stripTitleLabel } from './text'
 
 export interface ValidationResult {
   valid: ExtractedJob[]
@@ -29,7 +29,9 @@ export function validateJobs(raw: RawJob[]): ValidationResult {
   const seenUrls = new Set<string>()
 
   for (const payload of raw) {
-    const parsed = extractedJobSchema.safeParse(payload)
+    const parsed = extractedJobSchema.safeParse(
+      typeof payload.title === 'string' ? { ...payload, title: stripTitleLabel(payload.title) } : payload,
+    )
     if (!parsed.success) {
       const reason = parsed.error.issues
         .slice(0, 3)

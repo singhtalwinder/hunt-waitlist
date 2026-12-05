@@ -2,6 +2,8 @@ import { track } from '@/lib/analytics/track'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { candidateFooter } from '@/lib/email/layout'
 import { sendEmail } from '@/lib/email/send'
+import { cachedTitleProfiles } from '@/lib/engine/titles/label'
+import { familyFromProfile, titleKey } from '@/lib/engine/title-profile'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { renderMatchTeaser, type TeaserItem } from './teaser'
@@ -98,9 +100,16 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
   const rows = (data ?? []) as unknown as AlertRow[]
   if (!rows.length) return { status: 'none' }
 
-  const items: TeaserItem[] = rows.slice(0, TOP).map((m) => {
+  const top = rows.slice(0, TOP)
+  const labelled = await cachedTitleProfiles(
+    db,
+    top.map((m) => m.jobs.title),
+  ).catch(() => new Map())
+  const items: TeaserItem[] = top.map((m) => {
     const j = m.jobs
     const x = m.explanation ?? {}
+    const reading = labelled.get(titleKey(j.title))
+    const storedFamily = j.role_family && j.role_family !== 'other' ? j.role_family : null
     return {
       companyId: j.company_id,
       company: j.companies?.name ?? '',
@@ -108,8 +117,8 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
       title: j.title,
       score: m.score,
       verdict: m.verdict,
-      seniority: j.seniority,
-      family: j.role_family,
+      seniority: j.seniority ?? reading?.seniority ?? null,
+      family: storedFamily ?? (reading ? familyFromProfile(reading) : null),
       industry: j.companies?.industry ?? null,
       workplace: j.workplace,
       city: j.location_raw?.split(/[,;(/-]/)[0]?.trim() || null,

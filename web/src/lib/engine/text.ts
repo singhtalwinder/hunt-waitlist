@@ -66,6 +66,12 @@ export function cleanText(value: unknown, max = 2000): string | null {
   return text ? text.slice(0, max) : null
 }
 
+/** Pages often prefix the role with a field label ("Title: Engineer"). Keep the role, drop the label. */
+export function stripTitleLabel(title: string): string {
+  const next = title.replace(/^(title|job title|job name|position|role|vacancy)\s*[:\-–—]\s*/i, '').trim()
+  return next.length >= 2 ? next : title.trim()
+}
+
 const TRACKING_PARAMS = /^(utm_|gh_src|gh_jid_src|lever-source|source|ref|src|trk|fbclid|gclid)/i
 
 /** Canonical form of a job URL for matching across scrapes. */

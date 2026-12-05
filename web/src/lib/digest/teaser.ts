@@ -1,4 +1,5 @@
 import { brandEmailLayout, escapeHtml, FONT_HEADING, gray, pillButton } from '@/lib/email/layout'
+import { familyFromProfile, profileFromTitle } from '@/lib/engine/title-profile'
 import { siteUrl } from '@/lib/env'
 
 /**
@@ -38,6 +39,12 @@ const INDUSTRY: Record<string, string> = {
   manufacturing_industrial: 'Manufacturing',
   transportation_logistics: 'Transport & logistics',
 }
+const FAMILY: Record<string, string> = {
+  ml_ai: 'AI',
+  social_services: 'social services',
+  retail_hospitality: 'retail and hospitality',
+  skilled_trades: 'skilled trades',
+}
 const LIKELIHOOD: Record<string, string> = { high: 'Good chance of an interview', medium: 'Fair chance of an interview', low: 'Long shot' }
 const SYMBOL: Record<string, string> = { USD: '$', GBP: '£', EUR: '€' }
 // Words that say nothing about which company it is, so they don't count as naming it.
@@ -45,6 +52,7 @@ const GENERIC = new Set(['technologies', 'technology', 'labs', 'group', 'holding
 
 const words = (v: string) => v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 export const industryLabel = (v: string) => INDUSTRY[v] ?? words(v)
+const familyLabel = (v: string) => FAMILY[v] ?? words(v).toLowerCase()
 const tokens = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? []
 const k = (n: number) => `${Math.round(n / 1000)}k`
 
@@ -101,10 +109,14 @@ const an = (w: string) => (/^[aeiou]/i.test(w) ? 'An' : 'A')
 
 /** What the card says in place of the title and company, and the clues beneath. */
 export function clueFor(item: TeaserItem) {
-  // "other" and "unknown" are the classifier's way of saying it couldn't tell, which reads badly as "an other role".
-  const family = item.family && !['other', 'unknown'].includes(item.family) ? words(item.family).toLowerCase() : null
-  const role = `${item.seniority ? `${words(item.seniority)}-level ` : ''}${family ? `${family} role` : 'role'}`
-  const title = item.seniority ? role : `${an(role)} ${role}`
+  // Prefer what enrichment stored; if that never ran, read the title the same way matching does.
+  const fromTitle = profileFromTitle(item.title)
+  const seniority = item.seniority ?? fromTitle.seniority
+  const storedFamily = item.family && !['other', 'unknown'].includes(item.family) ? item.family : null
+  const family = storedFamily ?? familyFromProfile(fromTitle)
+  const familyWords = family ? familyLabel(family) : null
+  const role = `${seniority ? `${words(seniority)}-level ` : ''}${familyWords ? `${familyWords} role` : 'role'}`
+  const title = seniority ? role : `${an(role)} ${role}`
   const industry = item.industry ? industryLabel(item.industry) : null
   const company = industry ? `${an(industry)} ${industry.toLowerCase()} company` : 'A company you may know'
   const place = item.workplace === 'remote' ? 'Remote' : item.city

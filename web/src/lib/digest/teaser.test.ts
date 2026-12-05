@@ -81,14 +81,19 @@ describe('clueFor', () => {
     expect(c.details).toEqual(['Los Angeles', 'Onsite', '$157k to $184k'])
   })
   it('handles missing level, industry and pay', () => {
-    const c = clueFor(item({ seniority: null, industry: null, salary: { min: null, max: null, currency: null }, workplace: 'remote' }))
+    const c = clueFor(item({ title: 'Marketplace analyst', seniority: null, industry: null, salary: { min: null, max: null, currency: null }, workplace: 'remote' }))
     expect(c.title).toBe('An operations role')
     expect(c.company).toBe('A company you may know')
     expect(c.details).toEqual(['Remote'])
   })
   it('does not call an unclassified role "other"', () => {
-    expect(clueFor(item({ family: 'other' })).title).toBe('Director-level role')
-    expect(clueFor(item({ family: 'other', seniority: null })).title).toBe('A role')
+    expect(clueFor(item({ family: 'other' })).title).toBe('Director-level operations role')
+    expect(clueFor(item({ title: 'Open Application', family: 'other', seniority: null })).title).toBe('A role')
+  })
+  it('reads the title when the job row was never enriched', () => {
+    expect(clueFor(item({ seniority: null, family: null })).title).toBe('Director-level operations role')
+    expect(clueFor(item({ title: 'AI Product Manager', seniority: null, family: null })).title).toBe('An AI role')
+    expect(clueFor(item({ title: 'Staff Machine Learning Engineer', seniority: null, family: 'ml_ai' })).title).toBe('Staff-level AI role')
   })
   it('formats pay by currency and collapses a single figure', () => {
     expect(payLabel({ min: 90000, max: 90000, currency: 'GBP' })).toBe('£90k')

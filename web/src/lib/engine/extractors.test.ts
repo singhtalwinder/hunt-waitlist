@@ -229,6 +229,28 @@ describe('fingerprints', () => {
 })
 
 describe('validation', () => {
+  it('strips field labels that careers pages put in front of the role', () => {
+    const { valid } = validateJobs([
+      {
+        externalId: null,
+        applyUrl: null,
+        description: null,
+        department: null,
+        location: null,
+        employmentType: null,
+        postedAt: null,
+        salaryMin: null,
+        salaryMax: null,
+        salaryCurrency: null,
+        workplace: 'unknown',
+        countryCodes: [],
+        url: 'https://careers.example.com/jobs/1',
+        title: 'Title: Senior Partner Operations Analyst',
+      },
+    ])
+    expect(valid[0]?.title).toBe('Senior Partner Operations Analyst')
+  })
+
   it('quarantines bad rows without dropping good ones', () => {
     const { valid, invalid } = validateJobs([
       { title: 'Engineer', url: 'https://a.com/jobs/1', workplace: 'unknown', countryCodes: [] },
