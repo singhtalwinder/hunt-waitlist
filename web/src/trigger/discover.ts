@@ -50,7 +50,7 @@ export const discoverCompanies = schedules.task({
  *
  * One worker runs at a time. Three used to run side by side, which kept three `medium-1x` machines busy around the
  * clock whenever the queue was deep: most of the Trigger.dev bill, and most of the model spend, for a queue that
- * only needs to drain, not drain fast. A daily cap bounds the rest (see `EVALUATE_DAILY_CAP`).
+ * only needs to drain, not drain fast. An hourly cap bounds the rest (see `EVALUATE_HOURLY_CAP`).
  */
 const EVALUATE_QUEUE = { name: 'evaluate-candidates', concurrencyLimit: 1 } as const
 const EVALUATE_WORKERS = 1
@@ -59,10 +59,15 @@ const EVALUATE_MAX_MS = 50 * 60_000
 const EVALUATE_FOLLOWUPS = 8
 const EVALUATE_BATCH = 100
 
-/** Most companies evaluated in a rolling day. Each heavy evaluation runs Chromium and the model, so this is the spend dial. */
-function evaluateDailyCap(): number {
-  const n = Number(process.env.EVALUATE_DAILY_CAP)
-  return Number.isFinite(n) && n >= 0 ? n : 1500
+/**
+ * Most companies evaluated in a rolling hour. Each heavy evaluation runs Chromium and the model, so this is the spend dial.
+ * It is per hour, not per day, on purpose: a rolling-day count also counted one-off bursts (an engine improvement re-reads
+ * thousands of old verdicts at once), which then blocked every new company for the rest of the day. The default, 150 an
+ * hour (3,600 a day at most), is above the roughly 100 an hour that discovery adds, so the queue drains instead of growing.
+ */
+function evaluateHourlyCap(): number {
+  const n = Number(process.env.EVALUATE_HOURLY_CAP)
+  return Number.isFinite(n) && n >= 0 ? n : 150
 }
 
 /**
@@ -78,13 +83,13 @@ function escalation() {
 }
 
 async function runEvaluation(db: ReturnType<typeof createServiceClient>) {
-  const since = new Date(Date.now() - 24 * 3_600_000).toISOString()
+  const since = new Date(Date.now() - 3_600_000).toISOString()
   const { count, error } = await db.from('companies').select('id', { count: 'exact', head: true }).gte('evaluated_at', since)
   if (error) throw error
-  const room = evaluateDailyCap() - (count ?? 0)
+  const room = evaluateHourlyCap() - (count ?? 0)
   if (room <= 0) {
-    logger.info('Daily evaluation cap reached', { evaluatedToday: count, cap: evaluateDailyCap() })
-    return { skipped: 'daily cap reached' as const }
+    logger.info('Hourly evaluation cap reached', { evaluatedLastHour: count, cap: evaluateHourlyCap() })
+    return { skipped: 'hourly cap reached' as const }
   }
   const usage = trackUsage(fastModelId())
   const { activated, ...counts } = await evaluateQueue(db, { limit: Math.min(EVALUATE_BATCH, room), concurrency: 4, maxMs: EVALUATE_MAX_MS, escalate: escalation(), log })

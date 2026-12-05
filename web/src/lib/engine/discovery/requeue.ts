@@ -38,8 +38,11 @@ export function requeueCutoff(rule: RequeueRule, now = Date.now()): string {
   return new Date(Math.max(byAge, byEngine)).toISOString()
 }
 
-/** Most candidates put back in the queue by one call. The queue is read hourly, so a verdict change never floods it. */
-export const REQUEUE_PER_RUN = 100
+/**
+ * Most candidates put back in the queue by one call. The queue is read hourly and shares the hourly evaluation cap with
+ * brand-new companies, so re-reads stay a small slice of it (at most 600 a day) and never crowd out new arrivals.
+ */
+export const REQUEUE_PER_RUN = 25
 
 /**
  * Puts due candidates back in the evaluation queue and returns how many per rule. The reason is kept until the next
