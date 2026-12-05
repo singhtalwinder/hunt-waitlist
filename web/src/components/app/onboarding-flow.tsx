@@ -13,7 +13,6 @@ import {
   applyCareerChange,
   applyTrack,
   AVOID,
-  candidateCurrency,
   CAREER_CHANGE,
   COMPANY_TYPES,
   COUNTRIES,
@@ -737,8 +736,8 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         sponsorship: 'Skip',
         workCountries: 'Anywhere',
       } as Record<string, string>)[q.key] ?? 'Continue'
-  // Their market's currency unless they pick another. Job salaries in other currencies are converted to it.
-  const currency = candidateCurrency({ salaryCurrency: answers.salaryCurrency, homeCountry: answers.homeCountry, workCountries: answers.workCountries }) ?? 'USD'
+  // USD until they pick another. Job salaries in other currencies are converted to it.
+  const currency = answers.salaryCurrency ?? 'USD'
   const waitingOnResume = hasResume && parse.status === 'pending' && !resumeWaitSkip && (q.kind === 'languages' || q.kind === 'salary')
 
   if (waitingOnResume) {
@@ -790,6 +789,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             <TitlePicker
               autoFocus
               size="lg"
+              minChars={1}
               value={answers.targetRoles}
               onChange={(v) => setAnswers((a) => ({ ...a, targetRoles: v }))}
               placeholder={q.placeholder}
@@ -824,7 +824,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               size="lg"
               amount={answers.minSalary}
               currency={currency}
-              onAmount={(n) => setAnswers((a) => ({ ...a, minSalary: n, salaryCurrency: a.salaryCurrency ?? currency }))}
+              onAmount={(n) => setAnswers((a) => ({ ...a, minSalary: n, salaryCurrency: a.salaryCurrency ?? 'USD' }))}
               onCurrency={(code) => setAnswers((a) => ({ ...a, salaryCurrency: code }))}
               onEnter={next}
             />

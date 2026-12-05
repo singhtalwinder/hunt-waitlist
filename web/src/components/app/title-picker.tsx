@@ -61,7 +61,7 @@ export function TitlePicker({
   const listId = useId()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<string[]>(() => (minChars === 0 ? corpus.slice(0, DISPLAY) : []))
+  const [options, setOptions] = useState<string[]>(() => (minChars === 0 && size !== 'lg' ? corpus.slice(0, DISPLAY) : []))
   const [loading, setLoading] = useState(!corpus.length)
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
@@ -70,12 +70,14 @@ export function TitlePicker({
 
   const has = (t: string) => value.some((v) => v.toLowerCase() === t.toLowerCase())
   const typed = query.trim()
-  const ready = typed.length >= minChars
+  // The onboarding title page is a search field, not a catalogue: wait until they type.
+  const need = size === 'lg' ? Math.max(minChars, 1) : minChars
+  const ready = typed.length >= need
   const canAddTyped = ready && !!typed && !isNotATitle(typed) && !options.some((o) => o.toLowerCase() === typed.toLowerCase())
   const rows = ready
     ? [...options.map((title) => ({ title, custom: false })), ...(canAddTyped ? [{ title: typed, custom: true }] : [])]
     : []
-  const showList = ready && (size === 'lg' || open)
+  const showList = open && ready
 
   useEffect(() => {
     let cancelled = false
@@ -137,8 +139,8 @@ export function TitlePicker({
     if (!autoFocus) return
     input.current?.focus()
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (minChars === 0) setOpen(true)
-  }, [autoFocus, minChars])
+    if (minChars === 0 && size !== 'lg') setOpen(true)
+  }, [autoFocus, minChars, size])
 
   const toggle = (title: string) => {
     onChange(has(title) ? value.filter((v) => v.toLowerCase() !== title.toLowerCase()) : [...value, title.slice(0, 120)])
@@ -218,7 +220,7 @@ export function TitlePicker({
               : 'min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground'
           }
         />
-        {size !== 'lg' && <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${showList ? 'rotate-180' : ''}`} />}
+        <ChevronDown className={`mr-1 size-4 shrink-0 text-gray-400 transition-transform duration-200 ${showList ? 'rotate-180' : ''}`} />
       </div>
 
       {showList && (
@@ -226,11 +228,7 @@ export function TitlePicker({
           id={listId}
           role="listbox"
           aria-multiselectable="true"
-          className={
-            size === 'lg'
-              ? 'relative mt-3 max-h-72 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1'
-              : 'absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg'
-          }
+          className="absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
         >
           {!query && options.length > 0 && <li className="px-3 pb-1 pt-2 text-xs uppercase tracking-wide text-gray-400">Common titles right now</li>}
           {rows.map((r, i) => {

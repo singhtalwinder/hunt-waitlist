@@ -11,7 +11,6 @@ import {
   AVOID,
   CAREER_CHANGE,
   COMPANY_TYPES,
-  candidateCurrency,
   DIRECTIONS,
   EMPLOYMENT_TYPES,
   SPONSORSHIP,
@@ -292,9 +291,9 @@ export function ProfileForm({
         <Field label="Annual salary expectation" hint="Optional. Yearly, before tax. Used as a floor where the job lists a salary; pay in other currencies is converted to yours.">
           <SalaryField
             amount={prefs.minSalary}
-            currency={candidateCurrency(prefs) ?? 'USD'}
+            currency={prefs.salaryCurrency ?? 'USD'}
             onAmount={(n) =>
-              setPrefs((p) => ({ ...p, minSalary: n, salaryCurrency: n ? (p.salaryCurrency ?? candidateCurrency(p) ?? 'USD') : p.salaryCurrency }))
+              setPrefs((p) => ({ ...p, minSalary: n, salaryCurrency: n ? (p.salaryCurrency ?? 'USD') : p.salaryCurrency }))
             }
             onCurrency={(code) => setPref('salaryCurrency', code)}
           />
