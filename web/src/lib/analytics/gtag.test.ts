@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  ADS_CONVERSIONS,
+  adsConversion,
   CONSENT_DENIED_REGIONS,
   gtagEvent,
   gtmBootstrap,
@@ -27,6 +29,25 @@ describe('gtag commands', () => {
     expect(Array.isArray(pushed)).toBe(false)
     expect(Object.prototype.toString.call(pushed)).toBe('[object Arguments]')
     expect(Array.from(pushed)).toEqual(['event', 'sign_up', { method: 'email' }])
+  })
+
+  it('counts an Ads conversion action by its send_to label', () => {
+    adsConversion('AW-1/abc', { transaction_id: 'u1' })
+    expect(Array.from(dataLayer[0] as IArguments)).toEqual([
+      'event',
+      'conversion',
+      { send_to: 'AW-1/abc', transaction_id: 'u1' },
+    ])
+  })
+
+  it('does nothing for a conversion without a label', () => {
+    adsConversion('')
+    expect(dataLayer).toHaveLength(0)
+  })
+
+  it('has the sign-up label set and purchase off until its label exists', () => {
+    expect(ADS_CONVERSIONS.signUp).toMatch(/^AW-18613265102\/.+/)
+    expect(typeof ADS_CONVERSIONS.purchase).toBe('string')
   })
 
   it('sets a normalised email as user_data before a conversion', () => {

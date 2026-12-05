@@ -42,6 +42,21 @@ export function gtagEvent(name: string, params?: Record<string, unknown>): void 
   gtag('event', name, params ?? {})
 }
 
+/** Google Ads conversion actions, as `send_to` values (`AW-<tag id>/<label>`). Purchase stays off until its label is set. */
+export const ADS_CONVERSIONS = {
+  signUp: process.env.NEXT_PUBLIC_ADS_SIGN_UP || 'AW-18613265102/ZJFaCOKAwMUdEM7Fv6tF',
+  purchase: process.env.NEXT_PUBLIC_ADS_PURCHASE || '',
+} as const
+
+/**
+ * Counts a conversion action. Same call as Google's "event snippet", run at the moment the thing
+ * happens (account created, payment confirmed) rather than on page load. No-ops without a label.
+ */
+export function adsConversion(sendTo: string, params: Record<string, unknown> = {}): void {
+  if (!sendTo) return
+  gtag('event', 'conversion', { send_to: sendTo, ...params })
+}
+
 /**
  * Enhanced conversions: the Google tag hashes the email (SHA-256) before it leaves the browser.
  * Call before the conversion event so the hit carries it.

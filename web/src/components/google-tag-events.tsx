@@ -3,6 +3,8 @@
 import { useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
+  ADS_CONVERSIONS,
+  adsConversion,
   gtagEvent,
   gtmEnabled,
   isRecentSignup,
@@ -29,7 +31,9 @@ export function GoogleTagEvents() {
       if (!user || !isRecentSignup(user.created_at)) return
       if (!rememberOnce(`hunt.gtag.sign_up.${user.id}`)) return
       setUserData(user.email)
-      gtagEvent('sign_up', { method: signUpMethod(user.app_metadata?.provider) })
+      const method = signUpMethod(user.app_metadata?.provider)
+      gtagEvent('sign_up', { method })
+      adsConversion(ADS_CONVERSIONS.signUp, { transaction_id: user.id })
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -43,6 +47,7 @@ export function GoogleTagPurchase({ purchase }: { purchase: GtagPurchase }) {
     if (!rememberOnce(`hunt.gtag.purchase.${purchase.transactionId}`)) return
     setUserData(purchase.email)
     gtagEvent('purchase', purchaseEvent(purchase))
+    adsConversion(ADS_CONVERSIONS.purchase, purchaseEvent(purchase))
   }, [purchase])
   return null
 }
