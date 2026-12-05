@@ -1,5 +1,6 @@
 import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
+import { MIN_COMPANY_ROLES, companyPageSlug } from '@/lib/companies/eligibility'
 import { LOGO_DOMAINS, logoFor } from './brands'
 import {
   LATEST_MAX_PAGES,
@@ -26,6 +27,8 @@ export interface MapCompany {
   domain: string
   logo: string
   openRoles: number
+  /** Slug of the company's `/companies/{slug}` page. Only companies that have a page are on the map. */
+  slug: string
 }
 
 export interface LiveRole {
@@ -73,7 +76,7 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
         .gte('first_seen_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
       db
         .from('companies')
-        .select('id, name, domain, logo_url, active_job_count')
+        .select('id, name, domain, logo_url, active_job_count, status')
         .in('domain', [...LOGO_DOMAINS])
         .gt('active_job_count', 0),
     ])
@@ -118,11 +121,12 @@ interface MapRow {
   domain: string
   logo_url: string | null
   active_job_count: number
+  status: string
 }
 
 /**
  * Companies for the landing map: an even mix of recognisable employers and lesser-known ones. Niche picks need a real stored logo (the favicon fallback looks poor at tile size) and are shuffled
- * with a daily seed, so the map stays put through the day and changes tomorrow. Recruitment firms are always dropped.
+ * with a daily seed, so the map stays put through the day and changes tomorrow. Only companies with their own page (see `companyPageSlug`) can appear, since every tile links to it; that also drops recruitment firms.
  * Returned interleaved one for one (popular, niche, ...) so any prefix is still a good mix; small screens show a prefix.
  */
 async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[]> {
@@ -131,11 +135,11 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db
         .from('companies')
-        .select('id, name, domain, logo_url, active_job_count')
+        .select('id, name, domain, logo_url, active_job_count, status')
         .eq('status', 'active')
         .eq('is_tech', true)
         .not('logo_url', 'is', null)
-        .gte('active_job_count', 2)
+        .gte('active_job_count', MIN_COMPANY_ROLES)
         .order('id')
         .range(from, from + 999)
       if (error) throw error
@@ -145,9 +149,9 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
 
     const random = seededRandom(Math.floor(Date.now() / 864e5))
     const famous = new Set<string>(LOGO_DOMAINS)
-    const popular = shuffled(popularRows, random).slice(0, MAP_POPULAR)
+    const popular = shuffled(popularRows.filter((c) => companyPageSlug(c)), random).slice(0, MAP_POPULAR)
     const niche = shuffled(
-      pool.filter((c) => !famous.has(c.domain) && !isRecruitmentFirm(c) && /^https?:\/\//.test(c.logo_url ?? '')),
+      pool.filter((c) => !famous.has(c.domain) && !!companyPageSlug(c) && /^https?:\/\//.test(c.logo_url ?? '')),
       random,
     ).slice(0, MAP_NICHE)
 
@@ -157,12 +161,10 @@ async function getCompanyMap(db: Db, popularRows: MapRow[]): Promise<MapCompany[
       if (i < niche.length) chosen.push(niche[i])
     }
 
-    return chosen.map((c) => ({
-      name: c.name.trim(),
-      domain: c.domain,
-      logo: logoFor(c.domain, c.logo_url),
-      openRoles: c.active_job_count,
-    }))
+    return chosen.flatMap((c) => {
+      const slug = companyPageSlug(c)
+      return slug ? [{ name: c.name.trim(), domain: c.domain, logo: logoFor(c.domain, c.logo_url), openRoles: c.active_job_count, slug }] : []
+    })
   } catch {
     return []
   }

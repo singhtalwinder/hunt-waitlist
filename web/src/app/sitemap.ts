@@ -1,9 +1,12 @@
 import type { MetadataRoute } from 'next'
 import { authorPath } from '@/lib/blog/author'
 import { getAllPosts } from '@/lib/blog/posts'
+import { MIN_COMPANY_ROLES, companyPageSlug } from '@/lib/companies/eligibility'
+import { selectAll } from '@/lib/db/paginate'
 import { siteUrl } from '@/lib/env'
 import { getLocationCounts, indexableLocations, indexableRoleLocations } from '@/lib/locations/counts'
 import { ROLE_GUIDES } from '@/lib/roles/content'
+import { createServiceClient } from '@/lib/supabase/service'
 
 // Location pages come and go with the number of open roles, so the sitemap follows the same live counts.
 export const revalidate = 21600
@@ -16,6 +19,28 @@ async function locationEntries(base: string): Promise<MetadataRoute.Sitemap> {
       ...indexableLocations(counts).map((l) => ({ url: `${base}/jobs/in/${l.location.slug}`, changeFrequency: 'daily' as const, priority: 0.6 })),
       ...indexableRoleLocations(counts).map((r) => ({ url: `${base}/jobs/${r.role}/${r.location}`, changeFrequency: 'daily' as const, priority: 0.5 })),
     ]
+  } catch {
+    return []
+  }
+}
+
+/** One entry per company that has a page, by the same rule that decides whether the page exists. Empty if the database is unreachable. */
+async function companyEntries(base: string): Promise<MetadataRoute.Sitemap> {
+  try {
+    const db = createServiceClient()
+    const rows = await selectAll<{ name: string; domain: string; status: string; active_job_count: number }>(
+      (from, to) =>
+        db
+          .from('companies')
+          .select('name, domain, status, active_job_count')
+          .eq('status', 'active')
+          .gte('active_job_count', MIN_COMPANY_ROLES)
+          .order('id')
+          .range(from, to),
+      50_000,
+    )
+    const slugs = new Set(rows.flatMap((c) => companyPageSlug(c) ?? []))
+    return [...slugs].sort().map((slug) => ({ url: `${base}/companies/${slug}`, changeFrequency: 'daily' as const, priority: 0.5 }))
   } catch {
     return []
   }
@@ -43,6 +68,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     })),
     ...(await locationEntries(base)),
+    ...(await companyEntries(base)),
     { url: `${base}/privacy`, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${base}/terms`, changeFrequency: 'yearly', priority: 0.2 },
   ]

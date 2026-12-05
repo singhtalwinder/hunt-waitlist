@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MapCompany } from '@/lib/live/overview'
 import { tileWeight, treemap } from '@/lib/live/treemap'
@@ -91,11 +92,11 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
             className="absolute p-[3px]"
             style={{ left: `${left}%`, top: `${top}%`, width: `${wPct}%`, height: `${hPct}%` }}
           >
-            <div
-              role="group"
+            <Link
+              href={`/companies/${c.slug}`}
               aria-label={`${c.name}, ${fmt(c.openRoles)} open ${c.openRoles === 1 ? 'role' : 'roles'}`}
               className={cn(
-                'group relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white p-1 transition-colors duration-200 hover:border-primary/50 hover:bg-orange-50/50',
+                'group relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white p-1 transition-colors duration-200 hover:border-primary/50 hover:bg-orange-50/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                 showName && 'gap-1',
               )}
             >
@@ -108,7 +109,7 @@ export function CompanyMap({ companies }: { companies: MapCompany[] }) {
                   </p>
                 </div>
               )}
-            </div>
+            </Link>
           </div>
         )
       })}

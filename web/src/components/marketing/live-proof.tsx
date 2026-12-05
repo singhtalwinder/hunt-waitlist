@@ -39,7 +39,7 @@ export function LiveProof({ overview }: { overview: LiveOverview }) {
         <div className="mx-auto my-10 max-w-[1600px] px-3 md:my-12 md:px-6">
           <div className="mb-5 px-3 text-center md:px-0">
             <h3 className="font-hunt text-xl font-bold text-black md:text-2xl">Jobs pulled straight from company career pages</h3>
-            <p className="mt-1 text-sm text-gray-500">From household names to small teams you have not heard of. Bigger tiles have more open roles.</p>
+            <p className="mt-1 text-sm text-gray-500">From household names to small teams you have not heard of. Bigger tiles have more open roles. Click one to see what they are hiring for.</p>
           </div>
           <CompanyMap companies={overview.companyMap} />
         </div>
