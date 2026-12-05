@@ -19,6 +19,7 @@ import {
   type MatchFeedback,
   type RankJob,
 } from './rank'
+import { progressRecorder } from './progress-record'
 import { avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
 
 /** How many nearest jobs the database returns. The rules then trim these, so it is several times what is kept. */
@@ -65,10 +66,14 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (error || !c) throw new Error(`Candidate ${candidateId} not found: ${error?.message}`)
   const result: MatchResult = { candidateId, shortlisted: 0, ranked: 0, explained: 0, inserted: 0, strong: 0, stretch: 0, llmFailures: 0, mode: c.embedding ? 'vector' : 'filter' }
   if (!c.onboarding_completed_at) return result
+  // What the matches page narrates while someone waits for their first list. Nightly runs have nobody watching.
+  const record = progressRecorder(db, candidateId, options.reason !== 'nightly')
+  record({ stage: 'profile' })
   // Target and past titles the rules cannot place (another language, an unusual title) are read by the model once.
   const ctx = await prepareCandidate(db, c, { label: true })
   if (!ctx) return result
   const { profile, prefs, matchPrefs, families, seniorities, who } = ctx
+  record({ stage: 'search' })
   const rates = await getRates()
   const currency = candidateCurrency(prefs)
 
@@ -164,6 +169,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     .filter((j) => !j.job_facts && passes(j))
     .sort((a, b) => (similarity.get(b.id) ?? 0) - (similarity.get(a.id) ?? 0))
     .slice(0, READ_ON_DEMAND)
+  record({ stage: unread.length && aiConfigured() ? 'read' : 'rules' })
   if (unread.length && aiConfigured()) {
     try {
       await extractFactsForJobs(
@@ -178,6 +184,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     }
   }
 
+  record({ stage: 'rules' })
   // The same posting listed once per city or code is one job, and so is one they already have a match for.
   const have = await selectAll<{ jobs: unknown }>((from, to) => db.from('matches').select('jobs(company_id, title)').eq('candidate_id', candidateId).range(from, to), 20_000)
   const haveKeys = new Set(
@@ -194,8 +201,11 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   result.shortlisted = candidates.length
   if (!candidates.length) {
     await db.from('candidates').update({ last_matched_at: new Date().toISOString() }).eq('id', candidateId)
+    record({ stage: 'done' })
+    await record.flush()
     return result
   }
+  record({ stage: 'rank' })
 
   // Heuristic order only decides who is worth a model call. Scores for the whole set land before anyone sees a
   // list, so the first cards are the strongest matches, not the first chunk the model happened to finish.
@@ -225,6 +235,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       if (isRetryableLlmError(part.reason) && result.llmFailures >= 2) throw part.reason
     }
     const toExplain = pickJobsToExplain(input, ranked)
+    record({ stage: 'write' })
     if (toExplain.length) {
       try {
         for (const [id, e] of await explainJobs(profile, matchPrefs, toExplain, feedback)) explanations.set(id, e)
@@ -266,6 +277,8 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (insError) throw insError
   result.inserted = count ?? rows.length
   await db.from('candidates').update({ last_matched_at: new Date().toISOString() }).eq('id', candidateId)
+  record({ stage: 'done' })
+  await record.flush()
   if (result.inserted > 0) {
     await track(db, {
       name: 'jobs_matched',

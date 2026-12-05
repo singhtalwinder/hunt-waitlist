@@ -7,16 +7,17 @@ import type { MatchCardData } from '@/components/app/match-card'
 import { AddEmployer } from '@/components/app/add-employer'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
-import { MatchesSkeleton } from '@/components/app/matches-skeleton'
-import { RefreshPoller } from '@/components/app/refresh-poller'
+import { MatchProgressView } from '@/components/app/match-progress'
 import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
 import { loadSubmissions } from '@/lib/candidate/submissions-server'
+import { onActualMatchesShown } from '@/lib/digest/match-feedback-send'
 import { formatSalary, getRates } from '@/lib/currency'
 import { emptyReasons } from '@/lib/match/empty-reasons'
+import { currentProgress, matchCriteria } from '@/lib/match/progress'
 import { htmlToText } from '@/lib/engine/text'
 import { logoFor } from '@/lib/live/brands'
 import { NEW_MATCHES_COOKIE, parseMatchQuery, parseNewMatchIds, parseSelectedMatch, postedMs, salarySortValue } from '@/lib/match/list'
@@ -172,8 +173,10 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           : 'Strong fits first, then a few worth stretching for.'
       : TABS.find((t) => t.id === tab)?.label
 
-  // Same skeleton as loading.tsx, so the wait after onboarding does not swap to a plain "finding matches" card.
+  // First run: narrate what the matcher is doing for this person instead of a skeleton of cards that are not there yet.
   if (stillMatching && !matchStalled) {
+    // Best effort: without the table or a row the screen simply starts at its first step.
+    const { data: run } = await db.from('match_progress').select('progress, updated_at').eq('candidate_id', candidate.id).maybeSingle()
     return (
       <PageExit>
         <div>
@@ -182,10 +185,18 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
             onceKey="hunt.matches_checked"
             properties={{ returning: !welcome, unseen: unseenCount }}
           />
-          <RefreshPoller everyMs={4000} maxTimes={90} />
-          <MatchesSkeleton />
+          <MatchProgressView progress={currentProgress(run)} criteria={matchCriteria(prefs, readProfile(candidate.parsed_profile))} />
         </div>
       </PageExit>
+    )
+  }
+
+  // Real job cards, not the matching skeleton: start the five-minute founder check-in from this moment.
+  if (matches.length > 0) {
+    after(() =>
+      onActualMatchesShown(db, candidate.id).catch((err) =>
+        console.error('match feedback schedule failed', { candidateId: candidate.id, err }),
+      ),
     )
   }
 

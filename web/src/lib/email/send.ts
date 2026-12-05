@@ -17,6 +17,10 @@ export interface EmailMessage {
   /** Same key → Resend sends at most once, so task retries can't double-send. */
   idempotencyKey?: string
   headers?: Record<string, string>
+  /** Overrides `EMAIL_FROM` for this send (e.g. a founder letter). */
+  from?: string
+  /** Overrides `EMAIL_REPLY_TO` for this send. */
+  replyTo?: string
   /** Signed unsubscribe URL. Sets List-Unsubscribe so Gmail's native unsubscribe works. */
   unsubscribeUrl?: string
   /** When set, HTML gets an open pixel and links are rewritten through the click endpoint. */
@@ -41,8 +45,8 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   }
   const { data, error } = await client.emails.send(
     {
-      from: process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
-      replyTo: process.env.EMAIL_REPLY_TO ?? 'support@hunt.careers',
+      from: message.from ?? process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
+      replyTo: message.replyTo ?? process.env.EMAIL_REPLY_TO ?? 'support@hunt.careers',
       to: message.to,
       subject: message.subject,
       html,

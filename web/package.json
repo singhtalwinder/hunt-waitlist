@@ -18,6 +18,7 @@
     "db:types": "supabase gen types typescript --linked --schema public > /tmp/hunt-db-types.ts && test -s /tmp/hunt-db-types.ts && mv /tmp/hunt-db-types.ts src/lib/db/database.types.ts",
     "email:designs": "tsx --env-file=.env.local scripts/email-designs.mts",
     "email:onboarding": "tsx --env-file=.env.local scripts/onboarding-nudge-preview.mts",
+    "email:feedback": "tsx --env-file=.env.local scripts/match-feedback-preview.mts",
     "alert:preview": "tsx --env-file=.env.local scripts/alert-preview.mts",
     "ops": "tsx --env-file=.env.local scripts/ops.mts",
     "discover": "tsx --env-file=.env.local scripts/discover.mts",

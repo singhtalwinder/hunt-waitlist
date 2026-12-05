@@ -37,12 +37,14 @@ export type Database = {
           created_at: string
           email_frequency: string
           embedding: string | null
+          feedback_asked_at: string | null
           full_name: string | null
           id: string
           last_digest_at: string | null
           last_matched_at: string | null
           last_nudge_at: string | null
           last_nudge_stage: string | null
+          matches_seen_at: string | null
           notify_when_matches: boolean
           onboarding_completed_at: string | null
           parse_error: string | null
@@ -58,12 +60,14 @@ export type Database = {
           created_at?: string
           email_frequency?: string
           embedding?: string | null
+          feedback_asked_at?: string | null
           full_name?: string | null
           id?: string
           last_digest_at?: string | null
           last_matched_at?: string | null
           last_nudge_at?: string | null
           last_nudge_stage?: string | null
+          matches_seen_at?: string | null
           notify_when_matches?: boolean
           onboarding_completed_at?: string | null
           parse_error?: string | null
@@ -79,12 +83,14 @@ export type Database = {
           created_at?: string
           email_frequency?: string
           embedding?: string | null
+          feedback_asked_at?: string | null
           full_name?: string | null
           id?: string
           last_digest_at?: string | null
           last_matched_at?: string | null
           last_nudge_at?: string | null
           last_nudge_stage?: string | null
+          matches_seen_at?: string | null
           notify_when_matches?: boolean
           onboarding_completed_at?: string | null
           parse_error?: string | null
@@ -687,6 +693,35 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_progress: {
+        Row: {
+          candidate_id: string
+          progress: Json
+          run_started_at: string
+          updated_at: string
+        }
+        Insert: {
+          candidate_id: string
+          progress?: Json
+          run_started_at?: string
+          updated_at?: string
+        }
+        Update: {
+          candidate_id?: string
+          progress?: Json
+          run_started_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_progress_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: true
+            referencedRelation: "candidates"
             referencedColumns: ["id"]
           },
         ]

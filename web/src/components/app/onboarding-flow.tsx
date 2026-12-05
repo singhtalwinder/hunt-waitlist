@@ -35,6 +35,7 @@ import {
   type Preferences,
   type ResumeProfile,
 } from '@/lib/candidate/profile'
+import { matchCriteria, type MatchCriteria } from '@/lib/match/progress'
 import { countryFromName } from '@/lib/candidate/countries'
 import {
   emptyExperienceRow,
@@ -54,7 +55,7 @@ import { LanguagePicker } from './language-picker'
 import { SalaryField } from './salary-field'
 import { prefetchTitles, TitlePicker } from './title-picker'
 import { EducationEditor, ExperienceEditor } from './history-editor'
-import { MatchesSkeleton } from './matches-skeleton'
+import { MatchProgressView } from './match-progress'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
 
@@ -615,7 +616,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     )
   }
 
-  if (finishing) return <FindingMatchesOverlay />
+  if (finishing) return <FindingMatchesOverlay criteria={matchCriteria(reviewPreferences, reviewProfile)} />
 
   if (questionsDone) {
     if (parse.status === 'pending') {
@@ -880,10 +881,10 @@ function useHeaderHeight() {
 }
 
 /**
- * Shown the moment onboarding can be saved, in the matches layout (nav, list column, job pane).
- * The save then redirects onto the same skeleton, so there is no plain "finding matches" screen in between.
+ * Shown the moment onboarding can be saved, in the matches layout (nav, then the matching steps).
+ * The save then redirects onto the same screen, so there is no blank "finding matches" card in between.
  */
-function FindingMatchesOverlay() {
+function FindingMatchesOverlay({ criteria }: { criteria: MatchCriteria }) {
   const top = useHeaderHeight()
   useLayoutEffect(() => {
     setAppNavForced(true)
@@ -893,7 +894,7 @@ function FindingMatchesOverlay() {
   return createPortal(
     <div className="fixed inset-x-0 bottom-0 z-10 overflow-y-auto bg-[#faf9f7]" style={{ top }}>
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8">
-        <MatchesSkeleton />
+        <MatchProgressView progress={null} criteria={criteria} poll={false} />
       </div>
     </div>,
     document.body,

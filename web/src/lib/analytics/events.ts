@@ -108,7 +108,16 @@ export function eventDetail(name: ProductEventName | string, props: Record<strin
     return `${inserted} new${strong ? ` · ${strong} strong` : ''}${typeof props.reason === 'string' ? ` · ${props.reason}` : ''}`
   }
   if (name === 'email_sent' || name === 'email_opened' || name === 'email_clicked') {
-    const kind = props.kind === 'alert' ? 'Match alert' : props.kind === 'onboarding_nudge' ? 'Onboarding' : props.kind === 'digest' ? 'Weekly digest' : ''
+    const kind =
+      props.kind === 'alert'
+        ? 'Match alert'
+        : props.kind === 'onboarding_nudge'
+          ? 'Onboarding'
+          : props.kind === 'digest'
+            ? 'Weekly digest'
+            : props.kind === 'match_feedback'
+              ? 'Match feedback'
+              : ''
     const items = Number(props.items ?? 0)
     const extra = name === 'email_sent' && items ? ` · ${items} roles` : name === 'email_clicked' && typeof props.url === 'string' ? ` · ${props.url.replace(/^https?:\/\/[^/]+/, '') || '/'}` : ''
     return `${kind}${extra}`.trim()
