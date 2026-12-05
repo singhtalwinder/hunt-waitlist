@@ -12,6 +12,8 @@ export interface GtagPurchase {
   transactionId: string
   value: number
   currency: string
+  /** For enhanced conversions only; never sent as an event parameter. */
+  email?: string | null
 }
 
 type DataLayer = unknown[]
@@ -23,20 +25,62 @@ function layer(): DataLayer | null {
   return w.dataLayer
 }
 
-/** Same helper Google's snippet installs: `gtag('event', name, params)` lands on dataLayer. */
-export function gtag(...args: unknown[]): void {
-  layer()?.push(args)
+/**
+ * Google's gtag helper. The tag only recognises commands pushed as an `arguments` object, never a
+ * plain array, so a rest-args push would silently never reach Google Ads.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function gtag(..._args: unknown[]): void {
+  const dl = layer()
+  if (!dl) return
+  // eslint-disable-next-line prefer-rest-params
+  dl.push(arguments)
+}
+
+/** `gtag('event', ...)` is what Google Ads conversion actions listen for (event name must match the action). */
+export function gtagEvent(name: string, params?: Record<string, unknown>): void {
+  gtag('event', name, params ?? {})
 }
 
 /**
- * Custom event for GTM triggers (`event: 'sign_up'`) plus the gtag form, so either a GTM tag or a
- * later gtag conversion ID can pick it up.
+ * Enhanced conversions: the Google tag hashes the email (SHA-256) before it leaves the browser.
+ * Call before the conversion event so the hit carries it.
  */
-export function gtagEvent(name: string, params?: Record<string, unknown>): void {
-  const dl = layer()
-  if (!dl) return
-  dl.push({ event: name, ...params })
-  gtag('event', name, params)
+export function setUserData(email: string | null | undefined): void {
+  const clean = email?.trim().toLowerCase()
+  if (!clean) return
+  gtag('set', 'user_data', { email: clean })
+}
+
+/** Regions where Google needs consent first. Hunt has no cookie banner, so these stay denied. */
+export const CONSENT_DENIED_REGIONS = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU',
+  'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH',
+] as const
+
+/** Inline bootstrap: Consent Mode v2 defaults, then the standard GTM loader. Order matters. */
+export function gtmBootstrap(id: string): string {
+  return `
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('consent', 'default', {
+  ad_storage: 'denied',
+  ad_user_data: 'denied',
+  ad_personalization: 'denied',
+  analytics_storage: 'denied',
+  region: ${JSON.stringify(CONSENT_DENIED_REGIONS)}
+});
+gtag('consent', 'default', {
+  ad_storage: 'granted',
+  ad_user_data: 'granted',
+  ad_personalization: 'granted',
+  analytics_storage: 'granted'
+});
+(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});
+var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;
+j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer',${JSON.stringify(id)});
+`
 }
 
 export function isRecentSignup(createdAt: string, now = Date.now()): boolean {

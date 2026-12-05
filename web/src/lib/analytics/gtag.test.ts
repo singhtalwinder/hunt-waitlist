@@ -1,11 +1,60 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CONSENT_DENIED_REGIONS,
+  gtagEvent,
+  gtmBootstrap,
   isRecentSignup,
   purchaseEvent,
   rememberOnce,
+  setUserData,
   SIGN_UP_WINDOW_MS,
   signUpMethod,
 } from './gtag'
+
+describe('gtag commands', () => {
+  let dataLayer: unknown[]
+
+  beforeEach(() => {
+    dataLayer = []
+    vi.stubGlobal('window', { dataLayer })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('pushes an arguments object, which is the only form the Google tag runs', () => {
+    gtagEvent('sign_up', { method: 'email' })
+    expect(dataLayer).toHaveLength(1)
+    const pushed = dataLayer[0] as IArguments
+    expect(Array.isArray(pushed)).toBe(false)
+    expect(Object.prototype.toString.call(pushed)).toBe('[object Arguments]')
+    expect(Array.from(pushed)).toEqual(['event', 'sign_up', { method: 'email' }])
+  })
+
+  it('sets a normalised email as user_data before a conversion', () => {
+    setUserData('  Ada@Example.COM ')
+    expect(Array.from(dataLayer[0] as IArguments)).toEqual(['set', 'user_data', { email: 'ada@example.com' }])
+  })
+
+  it('skips user_data when there is no email', () => {
+    setUserData(undefined)
+    setUserData('   ')
+    expect(dataLayer).toHaveLength(0)
+  })
+})
+
+describe('gtmBootstrap', () => {
+  it('sets consent defaults before loading the container', () => {
+    const code = gtmBootstrap('GTM-TEST123')
+    expect(code.indexOf("'consent', 'default'")).toBeGreaterThan(-1)
+    expect(code.indexOf("'consent', 'default'")).toBeLessThan(code.indexOf('gtm.js?id='))
+    expect(code).toContain('"GTM-TEST123"')
+    expect(code).toContain("event:'gtm.js'")
+  })
+
+  it('denies EEA, UK and Switzerland until consent exists', () => {
+    for (const region of ['DE', 'FR', 'GB', 'CH']) expect(CONSENT_DENIED_REGIONS).toContain(region)
+    expect(CONSENT_DENIED_REGIONS).not.toContain('US')
+  })
+})
 
 describe('isRecentSignup', () => {
   const now = Date.parse('2026-12-04T12:00:00Z')

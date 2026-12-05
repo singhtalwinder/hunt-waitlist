@@ -46,7 +46,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="fade-up font-hunt text-2xl font-bold text-black sm:text-3xl">Settings</h1>
       {notice && <p className="fade-up rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
-      {purchase && <GoogleTagPurchase purchase={purchase} />}
+      {purchase && <GoogleTagPurchase purchase={{ ...purchase, email: user.email }} />}
 
       <Card title="Email" i={1}>
         <div className="flex items-start justify-between gap-4 sm:gap-6">

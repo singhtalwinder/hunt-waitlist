@@ -8,6 +8,7 @@ import {
   isRecentSignup,
   purchaseEvent,
   rememberOnce,
+  setUserData,
   signUpMethod,
   type GtagPurchase,
 } from '@/lib/analytics/gtag'
@@ -27,6 +28,7 @@ export function GoogleTagEvents() {
       const user = session?.user
       if (!user || !isRecentSignup(user.created_at)) return
       if (!rememberOnce(`hunt.gtag.sign_up.${user.id}`)) return
+      setUserData(user.email)
       gtagEvent('sign_up', { method: signUpMethod(user.app_metadata?.provider) })
     })
     return () => subscription.unsubscribe()
@@ -39,6 +41,7 @@ export function GoogleTagPurchase({ purchase }: { purchase: GtagPurchase }) {
   useEffect(() => {
     if (!gtmEnabled()) return
     if (!rememberOnce(`hunt.gtag.purchase.${purchase.transactionId}`)) return
+    setUserData(purchase.email)
     gtagEvent('purchase', purchaseEvent(purchase))
   }, [purchase])
   return null

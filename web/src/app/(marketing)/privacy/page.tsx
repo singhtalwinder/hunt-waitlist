@@ -122,7 +122,7 @@ export default function PrivacyPage() {
           <section className="mb-12">
             <h2 className="font-hunt text-2xl font-bold text-black mb-4">8. Cookies and Tracking</h2>
             <p className="text-gray-600 leading-relaxed">
-              We use cookies and similar tracking technologies to collect information about your browsing activities, including Google Tag Manager to measure advertising (for example when you create an account or make a purchase). You can control cookies through your browser settings, though disabling cookies may affect your ability to use certain features of our services.
+              We use cookies and similar tracking technologies to collect information about your browsing activities, including Google Tag Manager to measure advertising (for example when you create an account or make a purchase). When you do, we may share your email address with Google in hashed form so it can match the conversion to an ad click. In the EEA, UK and Switzerland these advertising cookies stay off. You can control cookies through your browser settings, though disabling cookies may affect your ability to use certain features of our services.
             </p>
           </section>
 
