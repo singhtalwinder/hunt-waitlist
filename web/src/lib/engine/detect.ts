@@ -14,6 +14,7 @@ import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
 import type { MarketRegion } from './location'
 import { rootDomain } from './text'
+import { checkBoardBelongs } from './discovery/board-check'
 import { confirmBoardOwner } from './discovery/board-evidence'
 import { isAtsMethod, type AtsMethod, type ExtractedJob, type Recipe } from './types'
 import { validateJobs } from './validate'
@@ -282,6 +283,15 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
       if (owner) {
         attempts.push(`probe ${recipe.method}:${recipe.atsSlug} → ${jobs} (confirmed: ${owner})`)
         return finish({ recipe, confidence: 0.9, jobsFound: jobs, careersUrl, evidence: `Guessed slug "${recipe.atsSlug}", confirmed: ${owner}` })
+      }
+      // Links and text didn't settle it. Read the company's own homepage next to a few postings and let a model say
+      // whether they are the same organisation; "unsure" or any failure leaves the guess for a person.
+      if (options.allowLlm && aiConfigured() && found?.length) {
+        const check = await checkBoardBelongs({ name: input.name, domain: input.domain }, surface.home?.body, found)
+        attempts.push(`probe ${recipe.method}:${recipe.atsSlug} → ${jobs} (read the postings: ${check.verdict})`)
+        if (check.verdict === 'same') {
+          return finish({ recipe, confidence: 0.9, jobsFound: jobs, careersUrl, evidence: `Guessed slug "${recipe.atsSlug}", confirmed by reading its postings: ${check.reason}` })
+        }
       }
       const verified = recipe.method === 'greenhouse' && nameMatches(await greenhouseBoardName(recipe.atsSlug!), input.name)
       attempts.push(`probe ${recipe.method}:${recipe.atsSlug} → ${jobs}${verified ? ' (name match)' : ''}`)
