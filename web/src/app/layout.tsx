@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
 import { GoogleTag, GoogleTagHead } from '@/components/google-tag'
 import { PostHogIdentify } from '@/components/posthog-identify'
+import { AUTH_HINT_SCRIPT } from '@/lib/auth-hint'
 import './globals.css'
 
 const inter = Inter({
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <head>
+        <script id="auth-hint" dangerouslySetInnerHTML={{ __html: AUTH_HINT_SCRIPT }} />
         <GoogleTagHead />
       </head>
       <body className={`${inter.variable} ${plusJakartaSans.variable} antialiased`}>

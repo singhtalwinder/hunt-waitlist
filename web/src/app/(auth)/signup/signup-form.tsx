@@ -11,6 +11,9 @@ import { Label } from '@/components/ui/label'
 
 type Step = 'form' | 'verify'
 
+/** New accounts have no profile yet, so land on onboarding directly. Going via /app/matches flashed its loading screen before bouncing here. */
+const AFTER_SIGNUP = '/app/onboarding'
+
 export function SignupForm() {
   const [step, setStep] = useState<Step>('form')
   const [email, setEmail] = useState('')
@@ -43,7 +46,7 @@ export function SignupForm() {
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/app`,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${AFTER_SIGNUP}`,
       },
     })
 
@@ -68,7 +71,7 @@ export function SignupForm() {
       setIsLoading(false)
       return
     }
-    window.location.href = '/app'
+    window.location.href = AFTER_SIGNUP
   }
 
   const handleResend = async () => {
@@ -78,7 +81,7 @@ export function SignupForm() {
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/app` },
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${AFTER_SIGNUP}` },
     })
     if (error) setError(error.message)
     setIsLoading(false)
@@ -90,7 +93,7 @@ export function SignupForm() {
 
   return (
     <div>
-      <GoogleButton disabled={isLoading} onError={setError} onStart={() => posthog.capture('signed_up', { method: 'google' })} />
+      <GoogleButton defaultNext={AFTER_SIGNUP} disabled={isLoading} onError={setError} onStart={() => posthog.capture('signed_up', { method: 'google' })} />
       <AuthDivider label="or email" />
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">

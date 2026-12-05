@@ -405,3 +405,9 @@ html {
     @apply bg-background text-foreground;
   }
 }
+
+/* Signed-in/out variants of cached pages. <html data-auth="in"> is set before first paint by lib/auth-hint.ts. */
+html[data-auth='in'] .signed-out-only,
+html:not([data-auth='in']) .signed-in-only {
+  display: none !important;
+}

@@ -27,15 +27,18 @@ function GoogleMark() {
   )
 }
 
-function safeNext(value: string | null | undefined): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/app'
+function safeNext(value: string | null | undefined, fallback: string): string {
+  return value && value.startsWith('/') && !value.startsWith('//') ? value : fallback
 }
 
 export function GoogleButton({
+  defaultNext = '/app',
   disabled,
   onError,
   onStart,
 }: {
+  /** Where to land when the page has no ?next. Signup passes onboarding. */
+  defaultNext?: string
   disabled?: boolean
   onError?: (message: string) => void
   /** Fired as the OAuth redirect starts, so signup can record the method before the page unloads. */
@@ -47,7 +50,7 @@ export function GoogleButton({
     onStart?.()
     setIsLoading(true)
     const supabase = createClient()
-    const next = safeNext(new URLSearchParams(window.location.search).get('next'))
+    const next = safeNext(new URLSearchParams(window.location.search).get('next'), defaultNext)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

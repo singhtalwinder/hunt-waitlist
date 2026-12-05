@@ -5,6 +5,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { Check, X, ArrowRight, ChevronDown, EyeOff, Loader2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { confirmAuthHint } from '@/lib/auth-hint'
 import { BrandMark, Wordmark } from '@/components/wordmark'
 import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
 import { RelativeTime } from '@/components/marketing/relative-time'
@@ -13,6 +14,29 @@ import { RelativeTime } from '@/components/marketing/relative-time'
 function LinkArrow() {
   const { pending } = useLinkStatus()
   return pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />
+}
+
+const START_PRIMARY = 'px-8 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 items-center justify-center gap-2'
+
+/**
+ * Main call to action. Both variants are in the page and CSS shows one, so a signed-in visitor never sees
+ * "Get started free" flash first. Straight to matches when signed in: that page sends people who have not
+ * finished onboarding to onboarding itself, so no extra hop via /app.
+ */
+function StartLink({ className }: { className: string }) {
+  const classes = `${START_PRIMARY} ${className}`
+  return (
+    <>
+      <Link href="/signup" className={`${classes} signed-out-only`}>
+        Get started free
+        <LinkArrow />
+      </Link>
+      <Link href="/app/matches" className={`${classes} signed-in-only`}>
+        Open your matches
+        <LinkArrow />
+      </Link>
+    </>
+  )
 }
 
 function NavPending() {
@@ -39,18 +63,14 @@ export function HomeClient({
   heroLogos?: FloatingLogo[]
   liveStats?: HeroLiveStats
 }) {
-  // The page is cached, so signed-in state is read on the client to swap the sign-in links for "Open app".
-  const [signedIn, setSignedIn] = useState(false)
+  // The page is cached, so who is signed in is decided in the browser. A script in <head> makes a first guess from
+  // the session cookie before paint (see lib/auth-hint.ts); this confirms it with Supabase and fixes a stale cookie.
   useEffect(() => {
     createClient()
       .auth.getUser()
-      .then(({ data }) => setSignedIn(!!data.user))
+      .then(({ data }) => confirmAuthHint(!!data.user))
       .catch(() => {})
   }, [])
-
-  // Straight to the matches page: it sends people who have not finished onboarding there itself, so no extra hop via /app.
-  const startHref = signedIn ? '/app/matches' : '/signup'
-  const startLabel = signedIn ? 'Open your matches' : 'Get started free'
 
   return (
     <div className="min-h-screen bg-white">
@@ -80,22 +100,19 @@ export function HomeClient({
 
           {/* Account links */}
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-            {signedIn ? (
-              <Link
-                href={startHref}
-                className="px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
-              >
-                Open app
-                <NavPending />
-              </Link>
-            ) : (
-              <Link
-                href="/login"
-                className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors"
-              >
-                Log in
-              </Link>
-            )}
+            <Link
+              href="/app/matches"
+              className="signed-in-only px-5 py-2.5 bg-black text-white text-sm font-medium rounded-full hover:bg-gray-800 transition-colors shadow-lg shadow-black/10"
+            >
+              Open app
+              <NavPending />
+            </Link>
+            <Link
+              href="/login"
+              className="signed-out-only px-3 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors"
+            >
+              Log in
+            </Link>
           </div>
         </nav>
       </header>
@@ -158,22 +175,14 @@ export function HomeClient({
 
           {/* Primary call to action */}
           <div style={{ '--i': 4 } as React.CSSProperties} className="fade-up flex justify-center">
-            <Link
-              href={startHref}
-              className="w-full sm:w-auto px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25 inline-flex items-center justify-center gap-2"
-            >
-              {startLabel}
-              <LinkArrow />
-            </Link>
+            <StartLink className="w-full sm:w-auto py-3.5 inline-flex" />
           </div>
-          {!signedIn && (
-            <p className="mt-4 text-center text-xs text-gray-500">
-              Free to use. By signing up, you agree to our{' '}
-              <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
-              {' '}and{' '}
-              <Link href="/terms" className="text-primary hover:underline">Terms of Use</Link>
-            </p>
-          )}
+          <p className="signed-out-only mt-4 text-center text-xs text-gray-500">
+            Free to use. By signing up, you agree to our{' '}
+            <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+            {' '}and{' '}
+            <Link href="/terms" className="text-primary hover:underline">Terms of Use</Link>
+          </p>
         </div>
       </section>
 
@@ -716,13 +725,7 @@ export function HomeClient({
           <p className="text-gray-600 mb-8">
             Early users help shape what comes next.
           </p>
-          <Link
-            href={startHref}
-            className="inline-flex items-center gap-2 px-8 py-3.5 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
-          >
-            {startLabel}
-            <LinkArrow />
-          </Link>
+          <StartLink className="py-3.5 inline-flex" />
         </div>
       </section>
 
@@ -740,13 +743,7 @@ export function HomeClient({
           <p className="text-lg text-gray-400 mb-8">
             Join Hunt and only apply where you actually stand a chance.
           </p>
-          <Link
-            href={startHref}
-            className="inline-flex items-center gap-2 px-8 py-4 bg-primary text-white rounded-full font-semibold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/25"
-          >
-            {startLabel}
-            <LinkArrow />
-          </Link>
+          <StartLink className="py-4 inline-flex" />
         </div>
       </section>
 
