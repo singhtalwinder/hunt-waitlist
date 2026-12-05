@@ -6,20 +6,13 @@ const UNSUPPORTED_ATS: { name: string; re: RegExp }[] = [
   { name: 'Personio', re: /(?:^|[^a-z0-9-])jobs\.personio\.(de|com)/i },
   { name: 'Teamtailor', re: /(?:^|[^a-z0-9-])teamtailor\.com/i },
   { name: 'Breezy', re: /(?:^|[^a-z0-9-])breezy\.hr/i },
-  { name: 'JazzHR', re: /(?:^|[^a-z0-9-])applytojob\.com/i },
-  { name: 'Rippling', re: /ats\.rippling\.com\//i },
-  { name: 'Jobvite', re: /jobs\.jobvite\.com\//i },
   { name: 'iCIMS', re: /(?:^|[^a-z0-9-])icims\.com/i },
-  { name: 'Zoho Recruit', re: /(?:^|[^a-z0-9-])zohorecruit\.(com|eu)/i },
   { name: 'Pinpoint', re: /(?:^|[^a-z0-9-])pinpointhq\.com/i },
   { name: 'Comeet', re: /comeet\.com\/jobs\//i },
-  { name: 'Gem', re: /jobs\.gem\.com\//i },
-  { name: 'HiBob', re: /(?:^|[^a-z0-9-])careers\.hibob\.com/i },
   { name: 'Freshteam', re: /(?:^|[^a-z0-9-])freshteam\.com/i },
   { name: 'Homerun', re: /(?:^|[^a-z0-9-])homerun\.co/i },
   { name: 'JOIN', re: /join\.com\/companies\//i },
   { name: 'Dayforce', re: /dayforcehcm\.com/i },
-  { name: 'Paylocity', re: /recruiting\.paylocity\.com/i },
 ]
 
 const NO_OPENINGS =

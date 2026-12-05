@@ -4,6 +4,7 @@ import { closeBrowser } from '@/lib/engine/browser'
 import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
 import { CORE_BOARD_METHODS, EUROPE_BOARD_METHODS, runBoardDiscovery } from '@/lib/engine/discovery/boards'
+import { requeueCandidates } from '@/lib/engine/discovery/requeue'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '@/lib/engine/discovery/run'
 import { fetchA16z, ycRegion } from '@/lib/engine/discovery/sources'
 import { rootDomain } from '@/lib/engine/text'
@@ -59,11 +60,12 @@ const EVALUATE_FOLLOWUPS = 8
  * US and UK companies are read with plain HTTP, which is what their career sites (Greenhouse, Lever, Ashby) need. Everywhere
  * else, careers sites are often rendered in the browser, run on a regional vendor, or list jobs with no location, and the
  * plain pass rejects them as "no job source found". Those regions get the browser, a model and the AI-guided agent instead.
- * The agent's cost is a fraction of a cent per company, and only companies in these regions pay it.
+ * The agent's cost is a fraction of a cent per company, and only companies in these regions pay it. Companies whose
+ * region isn't known yet (most Wikidata imports) are in the same position as the rest of the world, so they are included.
  */
 function escalation() {
   const ai = aiConfigured()
-  return { regions: ['eu', 'other'], allowBrowser: true, allowLlm: ai, allowAgent: ai } as const
+  return { regions: ['eu', 'other', 'unknown'], allowBrowser: true, allowLlm: ai, allowAgent: ai } as const
 }
 
 async function runEvaluation(db: ReturnType<typeof createServiceClient>) {
@@ -79,13 +81,23 @@ function evaluateSlot(): string {
   return String(Math.floor(Date.now() / 3_600_000))
 }
 
-/** Hourly dispatcher: starts three evaluation workers. The workers share a concurrency-3 queue. */
+/**
+ * Hourly dispatcher: puts candidates whose "not now" verdict is due for another look back in the queue, then starts
+ * three evaluation workers. The workers share a concurrency-3 queue.
+ */
 export const evaluateCandidates = schedules.task({
   id: 'evaluate-candidates',
   cron: '15 * * * *',
   machine: 'small-1x',
   maxDuration: 60,
   run: async () => {
+    // Without this a candidate judged "no readable source" or hit by an error was never looked at again. A database
+    // hiccup here only delays the re-queue to the next hour; it must not stop evaluation.
+    const requeued = await requeueCandidates(createServiceClient()).catch((err) => {
+      logger.warn('Could not re-queue candidates', { error: String(err?.message ?? err) })
+      return {}
+    })
+    logger.info('Re-queued candidates for evaluation', requeued)
     const slot = evaluateSlot()
     await evaluateCandidatesNow.batchTrigger(
       Array.from({ length: EVALUATE_WORKERS }, (_, i) => ({
@@ -93,7 +105,7 @@ export const evaluateCandidates = schedules.task({
         options: { idempotencyKey: `evaluate:${slot}:${i}`, idempotencyKeyTTL: '2h' },
       })),
     )
-    return { queued: EVALUATE_WORKERS }
+    return { queued: EVALUATE_WORKERS, requeued }
   },
 })
 

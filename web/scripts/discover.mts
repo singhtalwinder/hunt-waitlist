@@ -15,6 +15,7 @@
  * evaluate flags: --no-browser (plain HTTP only)  --llm (let a model read careers pages as a last resort)
  *                 --recheck-browser (re-evaluate candidates parked as "may need a browser", now with one)
  *                 --from a16z (only unevaluated candidates from that discovery source)
+ *                 --requeue (put candidates whose "not now" verdict is due for another look back in the queue first; the hourly task does this too)
  * pipeline flags: --boards N (default 1000)  --skip-boards  --links N (default 120)  --evaluate N (default 150)  --skip-sources  --skip-links
  *                 --skip-enrich  --enrich-max-ms N (stop enriching/embedding after this long)
  *                 plus the evaluate flags
@@ -25,6 +26,7 @@
 import { closeBrowser } from '../src/lib/engine/browser'
 import { embedPending, enrichPending } from '../src/lib/engine/enrich'
 import { runBoardDiscovery } from '../src/lib/engine/discovery/boards'
+import { requeueCandidates } from '../src/lib/engine/discovery/requeue'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '../src/lib/engine/discovery/run'
 import type { CandidateSource } from '../src/lib/engine/discovery/sources'
 import { mapLimit } from '../src/lib/engine/http'
@@ -46,6 +48,7 @@ const started = Date.now()
 const log = (message: string) => console.log(`[${String(Math.round((Date.now() - started) / 1000)).padStart(5)}s] ${message}`)
 
 async function evaluate(limit: number) {
+  if (flag('requeue')) log(`re-queued ${JSON.stringify(await requeueCandidates(db))}`)
   if (flag('recheck-browser') && !flag('no-browser')) {
     const { data, error } = await db
       .from('companies')

@@ -4,6 +4,13 @@ import { describeSmartRecruiters, fetchSmartRecruiters } from '../ats/smartrecru
 import { fetchAshby } from '../ats/ashby'
 import { describeBamboo, fetchBamboo } from '../ats/bamboohr'
 import { fetchBreezy } from '../ats/breezy'
+import { fetchGem } from '../ats/gem'
+import { fetchHibob } from '../ats/hibob'
+import { fetchJazzhr } from '../ats/jazzhr'
+import { fetchJobvite } from '../ats/jobvite'
+import { describePaylocity, fetchPaylocity } from '../ats/paylocity'
+import { describeRippling, fetchRippling } from '../ats/rippling'
+import { fetchZohoRecruit } from '../ats/zohorecruit'
 import { fetchGreenhouse } from '../ats/greenhouse'
 import { describeGreen, fetchGreen } from '../ats/green'
 import { fetchIcims } from '../ats/icims'
@@ -161,6 +168,20 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
       return fetchPinpoint(requireSlug(recipe))
     case 'bamboohr':
       return fetchBamboo(requireSlug(recipe))
+    case 'gem':
+      return fetchGem(requireSlug(recipe))
+    case 'rippling':
+      return fetchRippling(requireSlug(recipe))
+    case 'hibob':
+      return fetchHibob(requireSlug(recipe))
+    case 'jazzhr':
+      return fetchJazzhr(requireSlug(recipe))
+    case 'jobvite':
+      return fetchJobvite(requireSlug(recipe))
+    case 'zohorecruit':
+      return fetchZohoRecruit(requireSlug(recipe), typeof config.tld === 'string' ? config.tld : 'com')
+    case 'paylocity':
+      return fetchPaylocity(requireSlug(recipe))
     case 'wantedly':
       return fetchWantedly(requireSlug(recipe))
     case 'green':
@@ -233,6 +254,10 @@ export const DETAIL_DESCRIPTION_METHODS = [
   'workday',
   'oracle',
   'bamboohr',
+  'rippling',
+  'paylocity',
+  'jazzhr',
+  'jobvite',
   'wantedly',
   'green',
   'icims',
@@ -258,6 +283,10 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       return describeOracle(oracleConfigFrom(recipe.config ?? {}, recipe.url), job.url)
     case 'bamboohr':
       return job.external_id ? describeBamboo(requireSlug(recipe), job.external_id) : null
+    case 'rippling':
+      return job.external_id ? describeRippling(requireSlug(recipe), job.external_id) : null
+    case 'paylocity':
+      return describePaylocity(job.url)
     case 'wantedly':
       return describeWantedly(job.url)
     case 'green':
@@ -265,6 +294,8 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
     // These list jobs without descriptions, but every job page carries a JobPosting block.
     case 'icims':
     case 'breezy':
+    case 'jazzhr':
+    case 'jobvite':
     case 'html':
     case 'sitemap':
     case 'browser':
