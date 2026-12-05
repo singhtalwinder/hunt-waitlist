@@ -8,6 +8,9 @@ import { CompanyLogo } from './company-logo'
 import { useCrispLogos } from './crisp-logos'
 import { RelativeTime } from './relative-time'
 
+/** Every row goes to account creation for now, tagged so signups from here can be told apart. */
+const SIGNUP_HREF = '/signup?utm_source=home&utm_medium=latest-roles&utm_campaign=latest-roles'
+
 /** Latest roles with a sharp logo. Blurry favicons drop the whole row, not just the mark. */
 export function LatestRolesList({ roles }: { roles: LiveRole[] }) {
   const { crisp, ready } = useCrispLogos(
@@ -43,16 +46,14 @@ export function LatestRolesList({ roles }: { roles: LiveRole[] }) {
                     </span>
                   </>
                 )
-                const card = 'flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm'
                 return (
                   <li key={`${r.domain}-${r.title}`}>
-                    {r.href ? (
-                      <Link href={r.href} className={cn(card, 'transition-colors hover:border-primary/50 hover:bg-orange-50/40')}>
-                        {body}
-                      </Link>
-                    ) : (
-                      <div className={card}>{body}</div>
-                    )}
+                    <Link
+                      href={SIGNUP_HREF}
+                      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm transition-colors hover:border-primary/50 hover:bg-orange-50/40"
+                    >
+                      {body}
+                    </Link>
                   </li>
                 )
               })}
