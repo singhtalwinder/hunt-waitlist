@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { ROLE_FAMILY_LABELS } from '@/lib/candidate/profile'
 import { ROLE_FAMILIES, type RoleFamily } from '@/lib/engine/classify'
 import { rolePageHref } from '@/lib/roles/content'
-import { ROLE_FAMILY_ICONS } from './role-family-icons'
+import { ROLE_FAMILY_ICONS, RoleFamilyIcon } from './role-family-icons'
 
 export { ROLE_FAMILY_ICONS }
 
@@ -27,7 +27,6 @@ export function RoleFamilies() {
 
         <ul className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
           {FAMILIES.map((id) => {
-            const Icon = ROLE_FAMILY_ICONS[id]
             const href = rolePageHref(id)
             if (!href) return null
             return (
@@ -36,9 +35,7 @@ export function RoleFamilies() {
                   href={href}
                   className="flex min-h-24 items-center gap-3 rounded-2xl border border-orange-100 bg-white px-3.5 py-3 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-orange-100"
                 >
-                  <span className="shrink-0">
-                    <Icon />
-                  </span>
+                  <RoleFamilyIcon family={id} />
                   <span className="text-sm font-medium leading-snug text-gray-900">{ROLE_FAMILY_LABELS[id]}</span>
                 </Link>
               </li>
