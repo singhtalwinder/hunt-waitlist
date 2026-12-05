@@ -34,7 +34,7 @@ async function guarded<T>(name: string, run: (db: ReturnType<typeof createServic
  */
 export const discoverCompanies = schedules.task({
   id: 'discover-companies',
-  cron: '30 */6 * * *',
+  cron: '30 */2 * * *',
   machine: 'small-1x',
   maxDuration: 1800,
   queue: { concurrencyLimit: 1 },
