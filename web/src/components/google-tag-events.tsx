@@ -47,7 +47,8 @@ export function GoogleTagPurchase({ purchase }: { purchase: GtagPurchase }) {
     if (!rememberOnce(`hunt.gtag.purchase.${purchase.transactionId}`)) return
     setUserData(purchase.email)
     gtagEvent('purchase', purchaseEvent(purchase))
-    adsConversion(ADS_CONVERSIONS.purchase, purchaseEvent(purchase))
+    // A fully discounted checkout is not revenue, so it must not train bidding as a purchase.
+    if (purchase.value > 0) adsConversion(ADS_CONVERSIONS.purchase, purchaseEvent(purchase))
   }, [purchase])
   return null
 }

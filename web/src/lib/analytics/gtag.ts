@@ -42,10 +42,10 @@ export function gtagEvent(name: string, params?: Record<string, unknown>): void 
   gtag('event', name, params ?? {})
 }
 
-/** Google Ads conversion actions, as `send_to` values (`AW-<tag id>/<label>`). Purchase stays off until its label is set. */
+/** Google Ads conversion actions, as `send_to` values (`AW-<tag id>/<label>`). */
 export const ADS_CONVERSIONS = {
   signUp: process.env.NEXT_PUBLIC_ADS_SIGN_UP || 'AW-18613265102/ZJFaCOKAwMUdEM7Fv6tF',
-  purchase: process.env.NEXT_PUBLIC_ADS_PURCHASE || '',
+  purchase: process.env.NEXT_PUBLIC_ADS_PURCHASE || 'AW-18613265102/80SSCJ7dxMUdEM7Fv6tF',
 } as const
 
 /**

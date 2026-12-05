@@ -45,9 +45,10 @@ describe('gtag commands', () => {
     expect(dataLayer).toHaveLength(0)
   })
 
-  it('has the sign-up label set and purchase off until its label exists', () => {
+  it('has both conversion labels set on the Hunt Ads account', () => {
     expect(ADS_CONVERSIONS.signUp).toMatch(/^AW-18613265102\/.+/)
-    expect(typeof ADS_CONVERSIONS.purchase).toBe('string')
+    expect(ADS_CONVERSIONS.purchase).toMatch(/^AW-18613265102\/.+/)
+    expect(ADS_CONVERSIONS.purchase).not.toBe(ADS_CONVERSIONS.signUp)
   })
 
   it('sets a normalised email as user_data before a conversion', () => {
