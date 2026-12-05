@@ -3,7 +3,7 @@ import * as cheerio from 'cheerio'
 import { isRecruitmentFirm } from '@/lib/live/recruiters'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { chunk, selectAll } from '@/lib/db/paginate'
-import { detectSource, saveDetection, saveDiscoveredPages } from './detect'
+import { detectSource, saveDetection, saveDiscoveredPages, UNREADABLE_BOARD_EVIDENCE, UNREADABLE_BOARD_REASON } from './detect'
 import { sampleJobRegion } from './discovery/agent'
 import { companyMarketRegion, parseLocation, type MarketRegion } from './location'
 import { countryFromDomain } from './discovery/country'
@@ -166,7 +166,14 @@ export async function evaluateCandidate(
 
     const placedHow =
       place.how === 'samples' ? `region ${place.region} from sampled job pages` : place.how === 'company' ? `region ${place.region} from the company` : `${q.inRegionJobs} roles with a known location`
-    if (q.jobs === 0) evaluation = { status: 'candidate', reason: 'Job source found but no open roles right now' }
+    // The agent reports a board linked from the company's site that returned nothing as "blocked or empty". For a Workday
+    // board of a large employer that is a block or a failure, never an empty board, so it must not be filed as "no open roles".
+    const linkedButUnreadable = report.detection.jobsFound === 0 && report.detection.evidence.startsWith(UNREADABLE_BOARD_EVIDENCE)
+    if (q.jobs === 0) {
+      evaluation = linkedButUnreadable
+        ? { status: 'candidate', reason: UNREADABLE_BOARD_REASON }
+        : { status: 'candidate', reason: 'Job source found but no open roles right now' }
+    }
     else if (!place.placed) evaluation = { status: 'rejected', reason: `None of the ${q.jobs} roles has a usable location` }
     else if (report.detection.confidence < AUTO_APPROVE_CONFIDENCE) {
       evaluation = { status: 'candidate', reason: `Source is a guess (${report.detection.evidence}); confirm it belongs to ${name}` }

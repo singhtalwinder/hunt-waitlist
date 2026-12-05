@@ -14,7 +14,8 @@ import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
 import type { MarketRegion } from './location'
 import { rootDomain } from './text'
-import { isAtsMethod, type AtsMethod, type Recipe } from './types'
+import { confirmBoardOwner } from './discovery/board-evidence'
+import { isAtsMethod, type AtsMethod, type ExtractedJob, type Recipe } from './types'
 import { validateJobs } from './validate'
 
 export interface DetectInput {
@@ -28,6 +29,11 @@ export interface DetectInput {
    */
   hint?: Recipe | null
 }
+
+/** What `detectSource` writes as evidence for a board linked from the company's site that could not be read. */
+export const UNREADABLE_BOARD_EVIDENCE = 'ATS linked from the company site'
+/** The verdict for it. Starts like the generic one so the admin queue lists it with the unreadable boards. */
+export const UNREADABLE_BOARD_REASON = 'No readable job source: the board is linked from the site but could not be read (blocked or failing)'
 
 export interface DetectOptions {
   /** Headless Chromium is only available on the browser machine. */
@@ -73,14 +79,23 @@ const SAMPLE_JOB_PAGES = 3
  */
 export const SLUG_PROBE_METHODS: AtsMethod[] = ['greenhouse', 'lever', 'ashby', 'recruitee', 'smartrecruiters', 'personio', 'teamtailor', 'breezy', 'pinpoint', 'bamboohr']
 
-/** Runs a candidate recipe for real; detection only ever returns recipes that just worked. */
-async function prove(recipe: Recipe): Promise<number | null> {
+/** Runs a candidate recipe for real: the valid jobs it found, or null and why it failed. */
+async function proveDetailed(recipe: Recipe): Promise<{ jobs: ExtractedJob[] | null; error: string | null }> {
   try {
     const result = await runExtractor(recipe)
-    return validateJobs(result.jobs).valid.length
-  } catch {
-    return null
+    return { jobs: validateJobs(result.jobs).valid, error: null }
+  } catch (err) {
+    return { jobs: null, error: String((err as Error)?.message ?? err).slice(0, 120) }
   }
+}
+
+async function proveJobs(recipe: Recipe): Promise<ExtractedJob[] | null> {
+  return (await proveDetailed(recipe)).jobs
+}
+
+/** Runs a candidate recipe for real; detection only ever returns recipes that just worked. */
+async function prove(recipe: Recipe): Promise<number | null> {
+  return (await proveJobs(recipe))?.length ?? null
 }
 
 export function slugCandidates(name: string, domain: string): string[] {
@@ -105,8 +120,9 @@ async function bestFingerprint(fingerprints: AtsFingerprint[], attempts: string[
   let fallback: Detection | null = null
   for (const fp of fingerprints.slice(0, 6)) {
     const recipe = recipeFromFingerprint(fp)
-    const jobs = await prove(recipe)
-    attempts.push(`fingerprint ${fp.method}:${fp.slug} → ${jobs === null ? 'failed' : `${jobs} jobs`}`)
+    const { jobs: found, error } = await proveDetailed(recipe)
+    const jobs = found?.length ?? null
+    attempts.push(`fingerprint ${fp.method}:${fp.slug} → ${jobs === null ? `failed (${error})` : `${jobs} jobs`}`)
     if (jobs === null) continue
     const detection: Detection = {
       recipe,
@@ -254,14 +270,22 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
     for (const method of SLUG_PROBE_METHODS) {
       const results = await mapLimit(slugs, 3, async (slug) => {
         const recipe: Recipe = { method, atsSlug: slug }
-        return { recipe, jobs: await prove(recipe) }
+        return { recipe, found: await proveJobs(recipe) }
       })
-      const hit = results.find((r) => r.status === 'fulfilled' && r.value.jobs)
+      const hit = results.find((r) => r.status === 'fulfilled' && r.value.found?.length)
       if (!hit || hit.status !== 'fulfilled') continue
-      const { recipe, jobs } = hit.value
+      const { recipe, found } = hit.value
+      const jobs = found?.length ?? 0
+      // A board that links to this company's own site, or whose postings name it, is this company's board. That is
+      // as good as finding it linked from the site, so it can be approved without a person.
+      const owner = await confirmBoardOwner(recipe, input, found ?? [])
+      if (owner) {
+        attempts.push(`probe ${recipe.method}:${recipe.atsSlug} → ${jobs} (confirmed: ${owner})`)
+        return finish({ recipe, confidence: 0.9, jobsFound: jobs, careersUrl, evidence: `Guessed slug "${recipe.atsSlug}", confirmed: ${owner}` })
+      }
       const verified = recipe.method === 'greenhouse' && nameMatches(await greenhouseBoardName(recipe.atsSlug!), input.name)
       attempts.push(`probe ${recipe.method}:${recipe.atsSlug} → ${jobs}${verified ? ' (name match)' : ''}`)
-      return finish({ recipe, confidence: verified ? 0.7 : 0.5, jobsFound: jobs ?? 0, careersUrl, evidence: `Guessed slug "${recipe.atsSlug}"` })
+      return finish({ recipe, confidence: verified ? 0.7 : 0.5, jobsFound: jobs, careersUrl, evidence: `Guessed slug "${recipe.atsSlug}"` })
     }
   }
 
@@ -346,7 +370,7 @@ export async function detectSource(input: DetectInput, options: DetectOptions = 
       // Linked from the company's own site but unreadable from here. It still beats a weak guess (a partial sitemap list), which
       // would never reach every job; but a trusted recipe or one that already reads jobs stays.
       if (current && (current.confidence >= AGENT_UNVERIFIED_CONFIDENCE && current.jobsFound > 0 && isAtsMethod(current.recipe.method))) return report
-      return { ...report, detection: { recipe: out.recipe, confidence: 0.75, jobsFound: 0, careersUrl: out.listingUrl ?? startUrl, evidence: `ATS linked from the company site: ${out.ats?.url ?? ''}` } }
+      return { ...report, detection: { recipe: out.recipe, confidence: 0.75, jobsFound: 0, careersUrl: out.listingUrl ?? startUrl, evidence: `${UNREADABLE_BOARD_EVIDENCE}: ${out.ats?.url ?? ''}` } }
     }
     if (out.status === 'ats') {
       return { ...report, detection: { recipe: out.recipe, confidence: 0.9, jobsFound: out.atsJobs ?? 0, careersUrl: out.listingUrl ?? startUrl, evidence: `ATS board found by AI-guided browsing: ${out.ats?.url ?? ''}` } }

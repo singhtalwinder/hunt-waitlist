@@ -29,6 +29,8 @@ export const REQUEUE_RULES: readonly RequeueRule[] = [
   // Sites change, and so does what the engine can read.
   { like: 'Careers page uses %, which has no adapter yet%', afterDays: 30, engineChangedAt: NEW_ATS_BOARDS_AT },
   { like: 'No readable job source%', afterDays: 30, engineChangedAt: NEW_ATS_BOARDS_AT },
+  // A board that is there but refused us. Often temporary (a rate limit), so look again soon.
+  { like: 'No readable job source: the board is linked%', afterDays: 2 },
 ]
 
 /** Verdicts made before this instant are due for another look under `rule`. */
