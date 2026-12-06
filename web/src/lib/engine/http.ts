@@ -13,6 +13,8 @@ export interface FetchOptions {
   timeoutMs?: number
   /** In-process retries for network / 5xx errors. */
   retries?: number
+  /** Rate-limit (429) waits before giving up. Defaults to the host's own setting. 0 fails at the first 429. */
+  maxRateLimitRetries?: number
   /** Return non-2xx responses instead of throwing (used by verify-delist and probing). */
   allowHttpErrors?: boolean
 }
@@ -184,7 +186,7 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
   const pace = paceFor(host)
   const spec = pace?.spec
   const maxInlineWait = spec ? spec.on429Ms : MAX_INLINE_RETRY_AFTER_MS
-  const max429 = spec?.max429Retries ?? 1
+  const max429 = options.maxRateLimitRetries ?? spec?.max429Retries ?? 1
   const proxy = proxyUrlFor(url)
   const doFetch = (u: string, init: RequestInit) => (proxy ? proxiedFetch(proxy, u, init) : fetch(u, init))
 

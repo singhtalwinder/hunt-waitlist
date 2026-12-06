@@ -116,6 +116,8 @@ export async function fetchWorkday(cfg: WorkdayConfig, options: { maxRequests?: 
     requests += 1
     const { data, raw } = await fetchJson(endpoint, {
       body: { appliedFacets: applied, limit: PAGE, offset, searchText: '' },
+      // A sampling caller (evaluation) would rather record "could not read it now" than hold a queue for minutes.
+      ...(options.maxRequests !== undefined ? { maxRateLimitRetries: 0 } : {}),
     })
     raws.push(raw)
     return data
