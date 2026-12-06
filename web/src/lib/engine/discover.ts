@@ -16,6 +16,7 @@ import { fetchHtml, mapLimit } from './http'
 import { classifyIndustry, isIndustry, type Industry } from './industry'
 import { saveCompanyLogo } from './logo'
 import { evaluationPlacement, qualifyJobs } from './qualify'
+import { siteName } from './site-name'
 import { cleanText } from './text'
 import type { Recipe } from './types'
 import { validateJobs } from './validate'
@@ -28,20 +29,6 @@ import { validateJobs } from './validate'
 export const AUTO_APPROVE_CONFIDENCE = 0.9
 /** Share of titles that look technical for the `is_tech` label. A label only; it never blocks approval. */
 export const TECH_LABEL_SHARE = 0.3
-
-export function siteName(html: string, fallback: string): string {
-  const $ = cheerio.load(html)
-  const candidates = [
-    $('meta[property="og:site_name"]').attr('content'),
-    $('meta[name="application-name"]').attr('content'),
-    $('title').first().text().split(/\s[|–—·-]\s/)[0],
-  ]
-  for (const c of candidates) {
-    const name = cleanText(c, 80)
-    if (name && name.length >= 2) return name
-  }
-  return fallback
-}
 
 /** The page's own one-line description of the company. */
 export function siteDescription(html: string): string | null {
@@ -117,7 +104,7 @@ export async function evaluateCandidate(
   // "no readable job source". That is not a verdict about the company: leave it unevaluated for when the model is back.
   if (aiOutageSince(startedAt)) throw new AiUnavailableError()
   const home = report.pages[0]
-  const name = home && company.name === nameFromDomain(company.domain) ? siteName(home.html, company.name) : company.name
+  const name = home && company.name === nameFromDomain(company.domain) ? siteName(home.html, company.domain, company.name) : company.name
   const now = new Date().toISOString()
 
   let evaluation: Evaluation
