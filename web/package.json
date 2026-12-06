@@ -28,6 +28,7 @@
     "facts": "tsx --env-file=.env.local scripts/facts.mts",
     "domains": "tsx --env-file=.env.local scripts/domains.mts",
     "facts:review": "tsx --env-file=.env.local scripts/facts-review.mts",
+    "search:careers": "tsx --env-file=.env.local scripts/search-careers.mts",
     "guesses:confirm": "tsx --env-file=.env.local scripts/confirm-guesses.mts",
     "facts:batch": "tsx --env-file=.env.local scripts/facts-batch.mts",
     "models:compare": "tsx --env-file=.env.local scripts/model-compare.mts",

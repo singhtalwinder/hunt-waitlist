@@ -4,6 +4,8 @@ import { isRecruitmentFirm } from '@/lib/live/recruiters'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import { detectSource, saveDetection, saveDiscoveredPages, UNREADABLE_BOARD_EVIDENCE, UNREADABLE_BOARD_REASON } from './detect'
+import { checkBoardBelongs } from './discovery/board-check'
+import { findCareersByWebSearch, type SearchBudget } from './discovery/search'
 import { sampleJobRegion } from './discovery/agent'
 import { companyMarketRegion, parseLocation, type MarketRegion } from './location'
 import { countryFromDomain } from './discovery/country'
@@ -97,22 +99,69 @@ export interface Evaluation {
 }
 
 /**
+ * Searches the web for the company's careers page or job board, reads what is found with the normal detection, and keeps
+ * the result only when a model reading the homepage next to the postings says they are the same organisation. A search
+ * for a common name often lands on a different company's careers page.
+ */
+async function detectViaSearch(
+  company: { name: string; domain: string; website: string | null; country: string | null; industry: string | null },
+  homeHtml: string,
+  detectOptions: { allowBrowser: boolean; allowLlm: boolean; allowAgent: boolean; allowSlugProbe: boolean },
+): Promise<Awaited<ReturnType<typeof detectSource>> | null> {
+  const found = await findCareersByWebSearch({ name: company.name, domain: company.domain, country: company.country })
+  const url = found?.atsUrl ?? found?.careersUrl
+  if (!url) return null
+  const report = await detectSource({ name: company.name, domain: company.domain, website: company.website, careersUrl: url }, { ...detectOptions, allowSlugProbe: false })
+  const detection = report.detection
+  if (!detection) return null
+  const jobs = await runExtractor(detection.recipe)
+    .then((r) => validateJobs(r.jobs).valid)
+    .catch(() => [])
+  if (!jobs.length) return null
+  const check = await checkBoardBelongs(
+    { name: company.name, domain: company.domain, country: company.country, industry: company.industry },
+    homeHtml,
+    jobs.map((j) => ({ title: j.title, url: j.url, location: j.location, description: j.description })),
+  )
+  if (check.verdict !== 'same') return null
+  return { ...report, detection: { ...detection, confidence: Math.max(detection.confidence, AUTO_APPROVE_CONFIDENCE), evidence: `Found by web search (${url}), confirmed by reading its postings: ${check.reason}` } }
+}
+
+/**
  * Decides what to do with a candidate company. Clear wins are activated, clear misses rejected,
  * and anything uncertain left as a candidate with a reason for a human to review.
  */
 export async function evaluateCandidate(
   db: ServiceClient,
   companyId: string,
-  options: { allowBrowser?: boolean; allowLlm?: boolean; /** Let the AI-guided agent find job pages the rules can't (see `detectSource`). */ allowAgent?: boolean; /** Let a model settle the industry when the rules are unsure. Default on when a key is configured. */ allowIndustryLlm?: boolean } = {},
+  options: { allowBrowser?: boolean; allowLlm?: boolean; /** Let the AI-guided agent find job pages the rules can't (see `detectSource`). */ allowAgent?: boolean; /** Let a model settle the industry when the rules are unsure. Default on when a key is configured. */ allowIndustryLlm?: boolean; /** Look the company up on the web when its own site gave nothing to follow. Each lookup takes one from the shared budget. */ search?: SearchBudget } = {},
 ): Promise<Evaluation> {
-  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, hq_country, country, discovery_hint, industry, logo_url').eq('id', companyId).single()
+  const { data: company, error } = await db.from('companies').select('id, name, domain, website, careers_url, region, hq_country, country, discovery_hint, industry, logo_url, search_attempted_at').eq('id', companyId).single()
   if (error) throw error
 
   const startedAt = Date.now()
-  const report = await detectSource(
+  const detectOptions = { allowBrowser: !!options.allowBrowser, allowLlm: !!options.allowLlm, allowAgent: !!options.allowAgent, allowSlugProbe: true }
+  let report = await detectSource(
     { name: company.name, domain: company.domain, website: company.website, careersUrl: company.careers_url, hint: company.discovery_hint as Recipe | null },
-    { allowBrowser: !!options.allowBrowser, allowLlm: !!options.allowLlm, allowAgent: !!options.allowAgent, allowSlugProbe: true },
+    detectOptions,
   )
+  // The site loaded but showed nothing to follow toward a careers page. A web search may know where the jobs are (an ATS
+  // board, a group-wide jobs site). Once per company, within the run's budget, and only believed when the postings that
+  // turn up read as this company's.
+  const ownHome = report.pages[0]
+  if (
+    options.search &&
+    options.search.left > 0 &&
+    !report.detection &&
+    ownHome &&
+    !company.search_attempted_at &&
+    !report.discoveredPages.some((p) => p.kind === 'careers_home' || p.kind === 'job_listing')
+  ) {
+    options.search.left -= 1
+    await db.from('companies').update({ search_attempted_at: new Date().toISOString() }).eq('id', companyId)
+    const viaSearch = await detectViaSearch(company, ownHome.html, detectOptions)
+    if (viaSearch) report = { ...viaSearch, pages: report.pages }
+  }
   // An out-of-credit model makes the agent and the model read fail quietly, and the rest of detection then reports
   // "no readable job source". That is not a verdict about the company: leave it unevaluated for when the model is back.
   if (aiOutageSince(startedAt)) throw new AiUnavailableError()
