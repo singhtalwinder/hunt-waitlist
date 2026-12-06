@@ -21,7 +21,7 @@ import {
   type RankJob,
 } from './rank'
 import { progressRecorder } from './progress-record'
-import { avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
+import { applyTimezoneScore, avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, passesHardFilters, scopeRegionsFor, withFacts, YEARS_SLACK, type MatchableJob } from './score'
 
 /** How many nearest jobs the database returns. The rules then trim these, so it is several times what is kept. */
 const POOL = 300
@@ -196,7 +196,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   )
   const survivors = pool.map((j) => withFacts(j)).filter(passes).filter((j) => !haveKeys.has(dedupeKey(j)))
   const candidates = dedupeJobs(survivors, (a, b) => (similarity.get(a.id) ?? 0) - (similarity.get(b.id) ?? 0))
-    .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, matchPrefs, similarity.get(j.id) ?? null) }))
+    .map((j) => ({ job: j, heuristic: heuristicExplanation(j, profile, matchPrefs, similarity.get(j.id) ?? null, who) }))
     .sort((a, b) => b.heuristic.score - a.heuristic.score)
     .slice(0, SHORTLIST)
   result.shortlisted = candidates.length
@@ -234,6 +234,10 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
       result.llmFailures += 1
       // Provider outages should retry the whole task; anything else degrades to heuristic scores.
       if (isRetryableLlmError(part.reason) && result.llmFailures >= 2) throw part.reason
+    }
+    for (const { job } of candidates) {
+      const s = ranked.get(job.id)
+      if (s) ranked.set(job.id, applyTimezoneScore(s, job, who))
     }
     const toExplain = pickJobsToExplain(input, ranked)
     record({ stage: 'write' })

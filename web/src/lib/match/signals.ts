@@ -1,7 +1,8 @@
 /**
  * Candidate-versus-posting checks that come from what a job says in its text (`job_facts`): the languages it
- * requires, the time zone a remote role is tied to, and whether it sponsors visas. They apply the same way in every
- * country, and a posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
+ * requires, the time zone a remote role is tied to, and whether it sponsors visas. Remote hours also come from the
+ * countries the listing names, so a San Francisco role is not shown to someone in Hong Kong even when the posting
+ * never wrote "Pacific time". A posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
  */
 import type { TitleProfile } from '@/lib/engine/title-profile'
 import { canonicalLanguage, canonicalLanguages, languagesIn } from '@/lib/languages'
@@ -159,15 +160,85 @@ export function parseTimezoneLimit(text: string | null | undefined): [number, nu
   return Number.isFinite(lo) ? [lo, hi] : null
 }
 
-/** Hours between two offset ranges (0 when they overlap). */
+/** Hours between two offset ranges on a line (0 when they overlap). Does not wrap the date line. */
 export function zoneGap(a: [number, number], b: [number, number]): number {
   if (a[1] < b[0]) return b[0] - a[1]
   if (b[1] < a[0]) return a[0] - b[1]
   return 0
 }
 
-/** A remote role tied to hours more than this far from where the candidate lives has too little overlap to work. */
+/**
+ * Shortest hours between two offset ranges on a 24-hour clock. Pacific and East Asia are ~8 hours apart the short
+ * way, not 16 the long way; an 8-hour workday has no overlap at that distance.
+ */
+export function clockGap(a: [number, number], b: [number, number]): number {
+  const linear = zoneGap(a, b)
+  if (linear === 0) return 0
+  return Math.min(linear, zoneGap(a, [b[0] + 24, b[1] + 24]), zoneGap([a[0] + 24, a[1] + 24], b))
+}
+
+/** A posting that names required hours (US Eastern, CET) is hidden beyond this; there is too little overlap to work. */
 export const MAX_ZONE_GAP_HOURS = 4
+
+/**
+ * A remote role whose *location* implies hours this far from the candidate is not worth showing: San Francisco or
+ * New York vs Hong Kong, for example. Closer gaps still show, with the score reduced in `timezoneScoreDelta`.
+ */
+export const MAX_LOCATION_ZONE_GAP_HOURS = 8
+
+/** Points taken off the match score for each hour of clock gap. Same zone is unchanged. */
+export const ZONE_SCORE_PER_HOUR = 5
+
+const SCOPE_RANGE: Record<string, [number, number]> = {
+  us: [-8, -4],
+  uk: [0, 1],
+  eu: [0, 3],
+}
+
+/** Combined UTC offset span of these countries, or null when none of them can be placed. */
+export function utcRangeForCountries(codes: readonly string[], now = new Date()): [number, number] | null {
+  let lo = Infinity
+  let hi = -Infinity
+  for (const code of codes) {
+    const range = candidateUtcRange(code, now)
+    if (!range) continue
+    lo = Math.min(lo, range[0])
+    hi = Math.max(hi, range[1])
+  }
+  return Number.isFinite(lo) ? [lo, hi] : null
+}
+
+type ZoneJob = {
+  workplace: string | null
+  countries?: string[] | null
+  remote_scope?: string | null
+  job_facts?: Pick<JobSignals, 'timezone_limit'> | null
+}
+
+/**
+ * Hours the team is likely in, from the most specific signal down: the posting's own timezone wording, the countries
+ * it names, then a region-wide remote scope ("Remote - US"). Unknown (worldwide remote, empty location) returns null
+ * so we never guess.
+ */
+export function jobUtcRange(job: ZoneJob, now = new Date()): [number, number] | null {
+  const named = parseTimezoneLimit(job.job_facts?.timezone_limit)
+  if (named) return named
+  const fromCountries = utcRangeForCountries(job.countries ?? [], now)
+  if (fromCountries) return fromCountries
+  const scope = job.remote_scope
+  return scope && SCOPE_RANGE[scope] ? SCOPE_RANGE[scope] : null
+}
+
+/**
+ * Hours between a candidate and a remote job's team. null when either side is unknown, or the job is on-site / hybrid
+ * (those hours are wherever they would move, not a video-call overlap).
+ */
+export function locationZoneGap(job: ZoneJob, who: CandidateSignals | undefined, now = new Date()): number | null {
+  if (!who?.utcRange) return null
+  if (job.workplace === 'onsite' || job.workplace === 'hybrid') return null
+  const zone = jobUtcRange(job, now)
+  return zone ? clockGap(zone, who.utcRange) : null
+}
 
 // ---- the checks -------------------------------------------------------------------------------------------------
 
@@ -216,29 +287,24 @@ export function missingLanguages(required: readonly string[] | null | undefined,
   return missing
 }
 
-type SignalJob = {
-  workplace: string | null
-  countries?: string[] | null
-  job_facts?: JobSignals | null
-}
+type SignalJob = ZoneJob & { job_facts?: JobSignals | null }
 
 /** Whether what the posting says about languages, hours and visas rules this candidate out. */
-export function passesSignals(job: SignalJob, who: CandidateSignals | undefined): boolean {
+export function passesSignals(job: SignalJob, who: CandidateSignals | undefined, now = new Date()): boolean {
+  if (!who) return true
   const facts = job.job_facts
-  if (!facts || !who) return true
+  if (facts && missingLanguages(facts.languages, who.languages).length) return false
 
-  if (missingLanguages(facts.languages, who.languages).length) return false
-
-  // "Overlap with US hours" only binds a role done from home; an on-site job is wherever it is.
-  const remote = job.workplace !== 'onsite' && job.workplace !== 'hybrid'
-  if (remote && who.utcRange) {
-    const zone = parseTimezoneLimit(facts.timezone_limit)
-    if (zone && zoneGap(zone, who.utcRange) > MAX_ZONE_GAP_HOURS) return false
+  // On-site and hybrid hours are wherever they would move. Remote hours have to overlap with where they live.
+  const gap = locationZoneGap(job, who, now)
+  if (gap != null) {
+    const explicit = parseTimezoneLimit(facts?.timezone_limit)
+    if (explicit ? gap > MAX_ZONE_GAP_HOURS : gap >= MAX_LOCATION_ZONE_GAP_HOURS) return false
   }
 
   // An explicit "no sponsorship" rules out someone who needs it, unless the job is in the country they live in. A
   // remote role that names no country says nothing about where the person would work, so it is left to the ranker.
-  if (who.needsSponsorship && facts.visa_sponsorship === 'no') {
+  if (facts && who.needsSponsorship && facts.visa_sponsorship === 'no') {
     const countries = job.countries ?? []
     const local = !!who.homeCountry && countries.includes(who.homeCountry)
     const placeBound = job.workplace === 'onsite' || job.workplace === 'hybrid' || countries.length > 0

@@ -4,7 +4,7 @@ import type { RoleFamily, Seniority } from '@/lib/engine/classify'
 import { mergeRoleFamily, mergeSeniority } from '@/lib/engine/facts/merge'
 import { regionForCountry } from '@/lib/engine/location'
 import { familyFromProfile, profileFromTitle, profilesFromTitles, skillsetFits, titlesCompatible, type TitleProfile } from '@/lib/engine/title-profile'
-import { passesSignals, type CandidateSignals, type JobSignals } from './signals'
+import { locationZoneGap, passesSignals, ZONE_SCORE_PER_HOUR, type CandidateSignals, type JobSignals } from './signals'
 
 export interface MatchableJob {
   id: string
@@ -232,11 +232,28 @@ function seniorityFit(jobLevel: string | null, profile: ResumeProfile, prefs: Pr
   return Math.max(0, 1 - Math.abs(a - b) * 0.4)
 }
 
+/** Points to take off for how far the team's hours are. Zero when we cannot tell, or the job is on-site. */
+export function timezoneScoreDelta(job: Pick<MatchableJob, 'workplace' | 'countries' | 'remote_scope'> & { job_facts?: JobSignals | null }, who?: CandidateSignals, now = new Date()): number {
+  const gap = locationZoneGap(job, who, now)
+  if (gap == null || gap <= 0) return 0
+  return -Math.round(gap * ZONE_SCORE_PER_HOUR)
+}
+
+export function verdictFor(score: number): Verdict {
+  return score >= 70 ? 'strong' : score >= 50 ? 'stretch' : 'skip'
+}
+
+/** Apply the timezone delta and refresh the verdict so a far-away 90 does not stay a strong fit. */
+export function applyTimezoneScore<T extends { score: number; verdict: Verdict }>(pick: T, job: Parameters<typeof timezoneScoreDelta>[0], who?: CandidateSignals, now = new Date()): T {
+  const score = Math.max(0, Math.min(100, pick.score + timezoneScoreDelta(job, who, now)))
+  return { ...pick, score, verdict: verdictFor(score) }
+}
+
 /**
  * Cheap, explainable score used when the model is unavailable and as a tie-breaker for which
  * shortlisted jobs are worth sending to the model at all.
  */
-export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null) {
+export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null, who?: CandidateSignals) {
   const skills = skillOverlap(job.skills, profile.skills)
   const wanted = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
   const familyKey = jobFamily(job)
@@ -244,18 +261,16 @@ export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs:
   const level = seniorityFit(job.seniority, profile, prefs)
   const sim = similarity === null ? 0.5 : Math.min(1, Math.max(0, (similarity - 0.45) / 0.35))
   const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skills.ratio) + 0.2 * family + 0.15 * level))
-  return { score, shared: skills.shared, level }
+  return { score: Math.max(0, score + timezoneScoreDelta(job, who)), shared: skills.shared, level }
 }
 
-export function verdictFor(score: number): Verdict {
-  return score >= 70 ? 'strong' : score >= 50 ? 'stretch' : 'skip'
-}
-
-export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null): { score: number; verdict: Verdict; explanation: Explanation } {
-  const { score, shared, level } = heuristicScore(job, profile, prefs, similarity)
+export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null, who?: CandidateSignals): { score: number; verdict: Verdict; explanation: Explanation } {
+  const { score, shared, level } = heuristicScore(job, profile, prefs, similarity, who)
   const strengths = shared.length ? [`Uses ${shared.slice(0, 4).join(', ')}`] : []
   if (level >= 1) strengths.push('Right level for you')
   const stretches = level < 0.6 ? ['Different level from your current role'] : []
+  const gap = locationZoneGap(job, who)
+  if (gap != null && gap >= 3) stretches.push(`Working hours are about ${Math.round(gap)} hours from yours`)
   return {
     score,
     verdict: verdictFor(score),

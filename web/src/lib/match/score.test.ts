@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
-import { avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { applyTimezoneScore, avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, timezoneScoreDelta, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { candidateSignals } from './signals'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
   id: 'j1',
@@ -244,6 +245,23 @@ describe('heuristic scoring', () => {
     expect([verdictFor(80), verdictFor(60), verdictFor(30)]).toEqual(['strong', 'stretch', 'skip'])
     expect(visibleVerdicts('strict')).toEqual(['strong'])
     expect(visibleVerdicts('wide')).toEqual(['strong', 'stretch'])
+  })
+
+  it('reduces remote scores as the team’s hours get further from the candidate', () => {
+    const now = new Date('2026-12-04T12:00:00Z')
+    const ng = candidateSignals({ languages: ['English'], homeCountry: 'NG', sponsorship: 'no' }, now)
+    const local = job({ workplace: 'remote', countries: ['NG'], remote_scope: 'other', regions: ['other'] })
+    const london = job({ workplace: 'remote', countries: ['GB'], remote_scope: 'uk', regions: ['uk'] })
+    const india = job({ workplace: 'remote', countries: ['IN'], remote_scope: 'other', regions: ['other'] })
+    expect(timezoneScoreDelta(local, ng, now)).toBe(0)
+    expect(timezoneScoreDelta(london, ng, now)).toBe(-5)
+    expect(timezoneScoreDelta(india, ng, now)).toBeLessThan(timezoneScoreDelta(london, ng, now))
+    expect(heuristicExplanation(local, profile, prefs, 0.78, ng).score).toBeGreaterThan(heuristicExplanation(london, profile, prefs, 0.78, ng).score)
+    expect(heuristicExplanation(london, profile, prefs, 0.78, ng).score).toBeGreaterThan(heuristicExplanation(india, profile, prefs, 0.78, ng).score)
+    expect(timezoneScoreDelta(job({ workplace: 'hybrid', countries: ['US'] }), ng, now)).toBe(0)
+    const dropped = applyTimezoneScore({ score: 90, verdict: 'strong' as const }, india, ng, now)
+    expect(dropped.score).toBeLessThan(90)
+    expect(dropped.verdict).not.toBe('strong')
   })
 })
 
