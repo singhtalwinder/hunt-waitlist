@@ -1,5 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { commonsThumbUrl, inspectImage, isPublicHttpUrl, itunesArtworkUrl, logoCandidates, rotatingSlice, wikidataWebsiteValues } from './logo'
+import { commonsThumbUrl, inspectImage, isPublicHttpUrl, itunesArtworkUrl, logoCandidates, logoDevDownloadUrl, rotatingSlice, wikidataWebsiteValues } from './logo'
+
+describe('logoDevDownloadUrl', () => {
+  const answer = (data: Record<string, unknown>) => ({ data: { status: 'ready', url: 'https://img.logo.dev/assets/SEALED', source: { width: 512, height: 512, is_vector: false }, ...data } })
+
+  it('asks for a 256px png of a ready logo', () => {
+    const url = new URL(logoDevDownloadUrl(answer({}))!)
+    expect(url.origin + url.pathname).toBe('https://img.logo.dev/assets/SEALED')
+    expect(url.searchParams.get('format')).toBe('png')
+    expect(url.searchParams.get('size')).toBe('256')
+  })
+
+  it('takes a vector logo whatever size it reports', () => {
+    expect(logoDevDownloadUrl(answer({ source: { width: 20, height: 20, is_vector: true } }))).not.toBeNull()
+  })
+
+  it('skips a brand that is not ready or has no download address', () => {
+    expect(logoDevDownloadUrl(answer({ status: 'not_indexed' }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ status: 'not_found' }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ url: undefined }))).toBeNull()
+    expect(logoDevDownloadUrl(null)).toBeNull()
+    expect(logoDevDownloadUrl({})).toBeNull()
+  })
+
+  it('skips a source image that is too small or too wide', () => {
+    expect(logoDevDownloadUrl(answer({ source: { width: 48, height: 48, is_vector: false } }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ source: { width: 900, height: 200, is_vector: false } }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ source: { width: 600, height: 300, is_vector: false, has_transparency: true } }))).not.toBeNull()
+  })
+
+  it('skips an opaque, non-square image: a screenshot or banner, not a logo', () => {
+    expect(logoDevDownloadUrl(answer({ source: { width: 1280, height: 800, is_vector: false, has_transparency: false } }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ source: { width: 200, height: 200, is_vector: false, has_transparency: false } }))).not.toBeNull()
+  })
+
+  it('only follows an address on Logo.dev image host', () => {
+    expect(logoDevDownloadUrl(answer({ url: 'https://evil.example/x.png' }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ url: 'http://img.logo.dev/assets/x' }))).toBeNull()
+    expect(logoDevDownloadUrl(answer({ url: 'not a url' }))).toBeNull()
+  })
+})
 
 function png(w: number, h: number, size = 400): Uint8Array {
   const b = new Uint8Array(size)
@@ -73,6 +113,13 @@ describe('inspectImage', () => {
     expect(inspectImage(png(180, 180))?.kind).toBe('png')
     expect(inspectImage(png(16, 16))).toBeNull()
     expect(inspectImage(png(600, 100))).toBeNull()
+  })
+  it('takes a wider image only when asked to, as for a logo the company uploaded itself', () => {
+    expect(inspectImage(png(300, 100))).toBeNull()
+    expect(inspectImage(png(300, 100), 64, 3)?.kind).toBe('png')
+    expect(inspectImage(png(600, 100), 64, 3)).toBeNull()
+    expect(inspectImage(text('<svg viewBox="0 0 250 100"><path d="M0 0"/></svg>'), 64, 3)?.kind).toBe('svg')
+    expect(inspectImage(text('<svg viewBox="0 0 250 100"><path d="M0 0"/></svg>'))).toBeNull()
   })
   it('accepts clean svg and rejects scripted or wide svg', () => {
     expect(inspectImage(text('<svg viewBox="0 0 100 100"><path d="M0 0"/></svg>'))?.kind).toBe('svg')

@@ -5,6 +5,7 @@ import { candidateCurrency } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import { extractFactsForJobs } from '@/lib/engine/facts/run'
+import { ensureCompanyLogos } from '@/lib/engine/logo'
 import type { Insert } from '@/lib/db/types'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { JOB_COLUMNS, JOB_COLUMNS_PLAIN, loadFacts, prepareCandidate, withTitleProfiles } from './context'
@@ -277,6 +278,8 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (insError) throw insError
   result.inserted = count ?? rows.length
   await db.from('candidates').update({ last_matched_at: new Date().toISOString() }).eq('id', candidateId)
+  // A matched job should show its company's logo, so look up any that are still missing now (bounded, best-effort) instead of waiting for the nightly backfill.
+  if (result.inserted > 0) await ensureCompanyLogos(db, candidates.map(({ job }) => job.company_id))
   record({ stage: 'done' })
   await record.flush()
   if (result.inserted > 0) {

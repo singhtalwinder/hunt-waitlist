@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import * as cheerio from 'cheerio'
-import { selectAll } from '@/lib/db/paginate'
+import { chunk, selectAll } from '@/lib/db/paginate'
 import type { ServiceClient } from '@/lib/supabase/service'
+import { isPlaceholderDomain } from '@/lib/companies/identity'
+import { boardLogoUrls } from './ats/board-logo'
 import { fetchHtml, mapLimit, USER_AGENT } from './http'
 import { rootDomain } from './text'
 
@@ -156,7 +158,8 @@ function webpSize(b: Uint8Array): { w: number; h: number } | null {
   return null
 }
 
-export function inspectImage(bytes: Uint8Array, minPixels = MIN_PIXELS): LogoImage | null {
+/** `maxRatio` is how much wider than tall (or taller than wide) the image may be; scraped site icons stay near-square. */
+export function inspectImage(bytes: Uint8Array, minPixels = MIN_PIXELS, maxRatio = 2): LogoImage | null {
   if (bytes.length < 200 || bytes.length > MAX_LOGO_BYTES) return null
   const startsWith = (...sig: number[]) => sig.every((b, i) => bytes[i] === b)
 
@@ -164,18 +167,18 @@ export function inspectImage(bytes: Uint8Array, minPixels = MIN_PIXELS): LogoIma
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     const w = view.getUint32(16)
     const h = view.getUint32(20)
-    if (Math.min(w, h) < minPixels || w / h > 2 || h / w > 2) return null
+    if (Math.min(w, h) < minPixels || w / h > maxRatio || h / w > maxRatio) return null
     return { bytes, kind: 'png', size: Math.min(w, h) }
   }
   if (startsWith(0xff, 0xd8)) {
     const size = jpegSize(bytes)
-    return size && Math.min(size.w, size.h) >= minPixels && size.w / size.h <= 2 && size.h / size.w <= 2
+    return size && Math.min(size.w, size.h) >= minPixels && size.w / size.h <= maxRatio && size.h / size.w <= maxRatio
       ? { bytes, kind: 'jpeg', size: Math.min(size.w, size.h) }
       : null
   }
   if (startsWith(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45) {
     const size = webpSize(bytes)
-    return size && Math.min(size.w, size.h) >= minPixels && size.w / size.h <= 2 && size.h / size.w <= 2
+    return size && Math.min(size.w, size.h) >= minPixels && size.w / size.h <= maxRatio && size.h / size.w <= maxRatio
       ? { bytes, kind: 'webp', size: Math.min(size.w, size.h) }
       : null
   }
@@ -187,14 +190,14 @@ export function inspectImage(bytes: Uint8Array, minPixels = MIN_PIXELS): LogoIma
     const box = text.match(/viewbox\s*=\s*["']\s*[-\d.]+[ ,]+[-\d.]+[ ,]+([\d.]+)[ ,]+([\d.]+)/i)
     if (box) {
       const ratio = Number(box[1]) / Number(box[2])
-      if (!(ratio >= 0.5 && ratio <= 2)) return null
+      if (!(ratio >= 1 / maxRatio && ratio <= maxRatio)) return null
     }
     return { bytes, kind: 'svg', size: VECTOR_SIZE }
   }
   return null
 }
 
-async function downloadImage(url: string, minPixels = MIN_PIXELS): Promise<LogoImage | null> {
+async function downloadImage(url: string, minPixels = MIN_PIXELS, maxRatio = 2): Promise<LogoImage | null> {
   try {
     const res = await fetch(url, {
       redirect: 'follow',
@@ -204,7 +207,7 @@ async function downloadImage(url: string, minPixels = MIN_PIXELS): Promise<LogoI
     if (!res.ok || !isPublicHttpUrl(new URL(res.url || url))) return null
     const declared = Number(res.headers.get('content-length') ?? 0)
     if (declared > MAX_LOGO_BYTES) return null
-    return inspectImage(new Uint8Array(await res.arrayBuffer()), minPixels)
+    return inspectImage(new Uint8Array(await res.arrayBuffer()), minPixels, maxRatio)
   } catch {
     return null
   }
@@ -214,10 +217,12 @@ async function downloadImage(url: string, minPixels = MIN_PIXELS): Promise<LogoI
 export const googleFaviconUrl = (domain: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`
 
 export interface FoundLogo extends LogoImage {
-  source: 'site' | 'catalog' | 'favicon-service'
+  source: 'site' | 'catalog' | 'favicon-service' | 'board' | 'logo-dev'
 }
 
 const MAX_TRIES = 6
+/** A logo the company uploaded to its board may be a wordmark; the logo tile fits those inside the square, so a few times wider is fine. */
+const BOARD_LOGO_MAX_RATIO = 3
 
 export interface ItunesApp {
   sellerUrl?: string
@@ -305,6 +310,70 @@ async function wikidataIcon(domain: string, website: string | null): Promise<Log
   }
 }
 
+/** Logo.dev's logo for a brand: square-ish, and they report the real size of their source image. */
+const LOGO_DEV_RATIO = 3
+const LOGO_DEV_OPAQUE_RATIO = 1.25
+const LOGO_DEV_HOST = 'img.logo.dev'
+/** Most paid lookups one process makes, so a bad loop or a huge queue cannot run up the bill. */
+const LOGO_DEV_MAX_LOOKUPS = Number(process.env.LOGO_DEV_MAX_LOOKUPS) || 500
+let logoDevLookups = 0
+let logoDevStopped = false
+
+/**
+ * The address to download from, out of Logo.dev's `GET /v2/brands/logo` answer. Null when the brand is not ready, has no
+ * logo, or its source image is too small or too wide to be worth keeping. Pure: nothing is fetched here.
+ */
+export function logoDevDownloadUrl(body: unknown): string | null {
+  const data = (body as { data?: { status?: string; url?: unknown; source?: { width?: unknown; height?: unknown; is_vector?: unknown; has_transparency?: unknown } } } | null)?.data
+  if (!data || data.status !== 'ready' || typeof data.url !== 'string') return null
+  const { width, height, is_vector: vector, has_transparency: transparent } = data.source ?? {}
+  if (!vector && typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0) {
+    const ratio = Math.max(width / height, height / width)
+    if (Math.min(width, height) < MIN_PIXELS || ratio > LOGO_DEV_RATIO) return null
+    // An opaque image that is clearly not square is a page screenshot or banner, not a logo (a real wordmark has a transparent background).
+    if (!transparent && ratio > LOGO_DEV_OPAQUE_RATIO) return null
+  }
+  try {
+    const url = new URL(data.url)
+    // The signed link must be Logo.dev's own image host; never fetch whatever address the answer names.
+    if (url.protocol !== 'https:' || url.hostname !== LOGO_DEV_HOST) return null
+    url.searchParams.set('format', 'png')
+    url.searchParams.set('size', '256')
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Last resort for a company with a real domain that no free source could give a logo. Uses the Logo.dev API, which is the
+ * one their terms allow for keeping a copy of the file (their CDN is for showing logos, not for building our own set).
+ * A brand they have not seen yet answers "still indexing" and is not billed, so the next night's retry finds it ready.
+ * Needs `LOGO_DEV_SECRET_KEY`; without one this does nothing.
+ */
+async function logoDevIcon(domain: string): Promise<LogoImage | null> {
+  const key = process.env.LOGO_DEV_SECRET_KEY
+  if (!key || logoDevStopped || logoDevLookups >= LOGO_DEV_MAX_LOOKUPS) return null
+  logoDevLookups++
+  try {
+    const res = await fetch(`https://api.logo.dev/v2/brands/logo?domain=${encodeURIComponent(domain)}`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(8_000),
+    })
+    if (res.status === 402 || res.status === 401) {
+      // Out of credits or a bad key: retrying every company would only repeat the failure.
+      logoDevStopped = true
+      console.error(`Logo.dev lookups stopped: HTTP ${res.status}`)
+      return null
+    }
+    if (res.status !== 200) return null // 202 still indexing, 404 not found, 429 rate limited: none billed, try again tomorrow
+    const url = logoDevDownloadUrl(await res.json())
+    return url ? await downloadImage(url, MIN_PIXELS, LOGO_DEV_RATIO) : null
+  } catch {
+    return null
+  }
+}
+
 export interface FindLogoOpts {
   /** Only return a logo clearly sharper than this many pixels; skips the favicon service. */
   beat?: number
@@ -318,6 +387,8 @@ export interface FindLogoOpts {
  * After the company's own markup: Wikidata, the App Store (seller URL must match), then Google's favicon service.
  */
 export async function findLogo(domain: string, website: string | null, opts: FindLogoOpts = {}): Promise<FoundLogo | null> {
+  // A company known only by its job board has no site to take a logo from, and its stand-in domain isn't one (see `findBoardLogo`).
+  if (isPlaceholderDomain(domain)) return null
   const primary = website && /^https?:\/\//.test(website) ? website : `https://${domain}`
   const found: { logo: FoundLogo | null } = { logo: null }
   const consider = (image: LogoImage | null, source: FoundLogo['source']) => {
@@ -354,12 +425,39 @@ export async function findLogo(domain: string, website: string | null, opts: Fin
   }
 
   const upgrading = opts.beat !== undefined
+  // Paid, so only when nothing free was sharp, and never while re-checking stored logos (that would bill the same brands every night).
+  if ((found.logo?.size ?? 0) < CRISP_PIXELS && !upgrading && consider(await logoDevIcon(domain), 'logo-dev')) return found.logo
+
   if (!found.logo && !upgrading) {
     const fallback = await downloadImage(googleFaviconUrl(domain), MIN_PIXELS)
     return fallback ? { ...fallback, source: 'favicon-service' } : null
   }
   if (upgrading && found.logo && found.logo.size < Math.max(CRISP_PIXELS, (opts.beat ?? 0) * 1.5)) return null
   return found.logo
+}
+
+/** The board a company's jobs are read from, as stored in `company_sources`. */
+export interface BoardSource {
+  method: string
+  ats_slug: string | null
+}
+
+const firstSource = (sources: BoardSource | BoardSource[] | null | undefined): BoardSource | null => (Array.isArray(sources) ? sources[0] : sources) ?? null
+
+/**
+ * The logo the company uploaded to its job board, for a company with no website to find one on. Only the vendors whose
+ * boards are known to carry it are read (`boardLogoUrls`); the vendor's own icon is never taken for the company's.
+ * Stops at the first logo that is sharp enough.
+ */
+export async function findBoardLogo(source: BoardSource | null): Promise<FoundLogo | null> {
+  if (!source?.ats_slug) return null
+  let best: FoundLogo | null = null
+  for (const url of (await boardLogoUrls({ method: source.method as never, atsSlug: source.ats_slug })).slice(0, MAX_TRIES)) {
+    const image = await downloadImage(url, MIN_PIXELS, BOARD_LOGO_MAX_RATIO)
+    if (image && (!best || image.size > best.size)) best = { ...image, source: 'board' }
+    if ((best?.size ?? 0) >= CRISP_PIXELS) break
+  }
+  return best
 }
 
 let bucketReady = false
@@ -400,6 +498,10 @@ export interface LogoBackfillStats {
   fromSite: number
   fromCatalog: number
   fromFaviconService: number
+  /** Paid Logo.dev lookups that found one (the last resort). */
+  fromLogoDev: number
+  /** Taken from the job board of a company with no website. */
+  fromBoard: number
   failed: number
 }
 
@@ -414,37 +516,86 @@ async function saveFoundLogo(db: ServiceClient, companyId: string, domain: strin
 export async function saveCompanyLogo(
   db: ServiceClient,
   company: { id: string; domain: string; website: string | null; name?: string | null },
-  opts: { page?: { body: string; url: string } } = {},
+  opts: { page?: { body: string; url: string }; board?: BoardSource | null } = {},
 ): Promise<string | null> {
-  const logo = await findLogo(company.domain, company.website, { name: company.name, page: opts.page })
+  const logo = isPlaceholderDomain(company.domain) ? await findBoardLogo(opts.board ?? null) : await findLogo(company.domain, company.website, { name: company.name, page: opts.page })
   if (!logo) return null
   return saveFoundLogo(db, company.id, company.domain, logo)
+}
+
+/**
+ * Finds logos right now for whichever of these companies has none, so a company someone is about to see in their matches
+ * does not wait for the nightly backfill. Stops waiting after `deadlineMs` (whatever finished by then is kept) and never throws.
+ */
+export async function ensureCompanyLogos(
+  db: ServiceClient,
+  companyIds: readonly string[],
+  opts: { deadlineMs?: number; concurrency?: number } = {},
+): Promise<{ missing: number; saved: number }> {
+  const stats = { missing: 0, saved: 0 }
+  try {
+    const ids = [...new Set(companyIds)]
+    const missing = (
+      await Promise.all(
+        chunk(ids, 60).map(async (part) => {
+          const { data } = await db.from('companies').select('id, domain, website, name, company_sources(method, ats_slug)').in('id', part).is('logo_url', null)
+          return data ?? []
+        }),
+      )
+    ).flat()
+    stats.missing = missing.length
+    if (!missing.length) return stats
+
+    const work = mapLimit(missing, opts.concurrency ?? 8, async (company) => {
+      const logo = isPlaceholderDomain(company.domain)
+        ? await findBoardLogo(firstSource(company.company_sources))
+        : await findLogo(company.domain, company.website, { name: company.name })
+      if (!logo) return
+      await saveFoundLogo(db, company.id, company.domain, logo)
+      stats.saved++
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, opts.deadlineMs ?? 20_000)))])
+    clearTimeout(timer)
+  } catch (err) {
+    console.error('ad-hoc logo lookup failed', err)
+  }
+  return stats
 }
 
 /** Fills `companies.logo_url` for companies with open roles and no logo yet, rotating through the queue each day. */
 export async function backfillLogos(db: ServiceClient, opts: { limit?: number; concurrency?: number } = {}): Promise<LogoBackfillStats> {
   const limit = opts.limit ?? 2000
-  const { data, error } = await db
-    .from('companies')
-    .select('id, domain, website, name')
-    .is('logo_url', null)
-    .gt('active_job_count', 0)
-    .order('active_job_count', { ascending: false })
-    .limit(Math.max(limit * 3, limit))
-  if (error) throw error
+  // The database returns at most 1000 rows per request, so a plain `.limit(limit * 3)` silently capped every run at the
+  // top 1000 by job count and the rest of the queue was never reached. Page through it instead.
+  type Row = { id: string; domain: string; website: string | null; name: string; company_sources: BoardSource | BoardSource[] | null }
+  const data = await selectAll<Row>(
+    (from, to) =>
+      db
+        .from('companies')
+        .select('id, domain, website, name, company_sources(method, ats_slug)')
+        .is('logo_url', null)
+        .gt('active_job_count', 0)
+        .order('active_job_count', { ascending: false })
+        .order('id')
+        .range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>,
+    Math.max(limit * 3, limit),
+  )
 
   const batch = rotatingSlice(data, limit, Math.floor(Date.now() / 86_400_000))
-  const stats: LogoBackfillStats = { tried: batch.length, saved: 0, fromSite: 0, fromCatalog: 0, fromFaviconService: 0, failed: 0 }
+  const stats: LogoBackfillStats = { tried: batch.length, saved: 0, fromSite: 0, fromCatalog: 0, fromFaviconService: 0, fromLogoDev: 0, fromBoard: 0, failed: 0 }
   await mapLimit(batch, opts.concurrency ?? 8, async (company) => {
-    const logo = await findLogo(company.domain, company.website, { name: company.name })
+    const logo = isPlaceholderDomain(company.domain) ? await findBoardLogo(firstSource(company.company_sources)) : await findLogo(company.domain, company.website, { name: company.name })
     if (!logo) {
       stats.failed++
       return
     }
     await saveFoundLogo(db, company.id, company.domain, logo)
     stats.saved++
-    if (logo.source === 'site') stats.fromSite++
+    if (logo.source === 'board') stats.fromBoard++
+    else if (logo.source === 'site') stats.fromSite++
     else if (logo.source === 'catalog') stats.fromCatalog++
+    else if (logo.source === 'logo-dev') stats.fromLogoDev++
     else stats.fromFaviconService++
   })
   return stats

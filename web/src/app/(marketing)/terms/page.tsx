@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
+import { LogoDevCredit } from '@/components/logo-dev-credit'
 import { BrandMark } from '@/components/wordmark'
 
 export default function TermsPage() {
@@ -178,7 +179,7 @@ export default function TermsPage() {
       <footer className="border-t border-gray-100 py-8">
         <div className="max-w-7xl mx-auto px-6 md:px-12 lg:px-20 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-sm text-gray-500">
-            © {new Date().getFullYear()} Hunt. All rights reserved.
+            © {new Date().getFullYear()} Hunt. All rights reserved. <LogoDevCredit />
           </p>
           <div className="flex items-center gap-6">
             <Link href="/privacy" className="text-sm text-gray-600 hover:text-primary transition-colors">

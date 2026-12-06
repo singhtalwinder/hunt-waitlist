@@ -6,6 +6,7 @@ import { Check, X, ArrowRight, ChevronDown, EyeOff, Loader2 } from 'lucide-react
 import { useEffect, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { confirmAuthHint } from '@/lib/auth-hint'
+import { LogoDevCredit } from '@/components/logo-dev-credit'
 import { BrandMark, Wordmark } from '@/components/wordmark'
 import { FloatingLogos, FALLBACK_HERO_LOGOS, type FloatingLogo } from '@/components/marketing/floating-logos'
 import { RelativeTime } from '@/components/marketing/relative-time'
@@ -776,7 +777,7 @@ export function HomeClient({
             </div>
             
             <p className="text-sm text-gray-500">
-              © {new Date().getFullYear()} Hunt. All rights reserved.
+              © {new Date().getFullYear()} Hunt. All rights reserved. <LogoDevCredit />
             </p>
           </div>
         </div>

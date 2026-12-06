@@ -6,9 +6,9 @@ import { createServiceClient } from '@/lib/supabase/service'
 export const backfillCompanyLogos = schedules.task({
   id: 'backfill-company-logos',
   cron: '40 4 * * *',
-  maxDuration: 900,
+  maxDuration: 3600,
   run: async () => {
-    const stats = await backfillLogos(createServiceClient(), { limit: 800 })
+    const stats = await backfillLogos(createServiceClient(), { limit: 3000 })
     logger.info('Logo backfill finished', { ...stats })
     return stats
   },

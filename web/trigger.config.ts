@@ -24,6 +24,8 @@ const SYNCED_ENV = [
   'SENTRY_DSN',
   'DRY_RUN',
   'WORKDAY_PROXY_URL',
+  'LOGO_DEV_SECRET_KEY',
+  'LOGO_DEV_MAX_LOOKUPS',
 ]
 
 export default defineConfig({

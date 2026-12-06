@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { LogoDevCredit } from '@/components/logo-dev-credit'
 import { BrandMark } from '@/components/wordmark'
 import { ctaHref } from '@/lib/blog/seo'
 
@@ -50,7 +51,9 @@ export function BlogFooter() {
               Terms of Service
             </Link>
           </div>
-          <p className="text-sm text-gray-500">© {new Date().getFullYear()} Hunt. All rights reserved.</p>
+          <p className="text-sm text-gray-500">
+            © {new Date().getFullYear()} Hunt. All rights reserved. <LogoDevCredit />
+          </p>
         </div>
       </div>
     </footer>
