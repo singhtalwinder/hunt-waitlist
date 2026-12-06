@@ -1,5 +1,7 @@
 import { chunk, selectAll } from '@/lib/db/paginate'
+import { scopeRegionsFor } from '@/lib/match/score'
 import type { ServiceClient } from '@/lib/supabase/service'
+import { loadDemand } from '../demand'
 import { countryFromDomain } from './country'
 
 export interface CountryRefresh {
@@ -35,4 +37,17 @@ export async function refreshCompanyCountries(db: ServiceClient): Promise<Countr
     }
   }
   return { fromJobs: data ?? 0, fromDomain }
+}
+
+/**
+ * Marks which active employers a candidate could be shown, which sets how often they are scraped (`scrapeIntervalHours`).
+ * Skipped when the candidates can't be read, so one bad read never moves every employer to the slow cadence.
+ */
+export async function refreshCompanyDemand(db: ServiceClient): Promise<{ countries: number; changed: number } | { skipped: string }> {
+  const demand = await loadDemand(db)
+  if (!demand) return { skipped: 'candidates could not be read' }
+  const countries = [...demand.keys()]
+  const { data, error } = await db.rpc('refresh_company_demand', { p_countries: countries, p_scope_regions: scopeRegionsFor(countries) })
+  if (error) throw error
+  return { countries: countries.length, changed: data ?? 0 }
 }

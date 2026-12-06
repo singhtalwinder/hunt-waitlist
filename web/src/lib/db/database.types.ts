@@ -128,6 +128,7 @@ export type Database = {
           hq_city: string | null
           hq_country: string | null
           id: string
+          in_demand: boolean | null
           industry: string | null
           is_tech: boolean | null
           last_content_hash: string | null
@@ -170,6 +171,7 @@ export type Database = {
           hq_city?: string | null
           hq_country?: string | null
           id?: string
+          in_demand?: boolean | null
           industry?: string | null
           is_tech?: boolean | null
           last_content_hash?: string | null
@@ -212,6 +214,7 @@ export type Database = {
           hq_city?: string | null
           hq_country?: string | null
           id?: string
+          in_demand?: boolean | null
           industry?: string | null
           is_tech?: boolean | null
           last_content_hash?: string | null
@@ -1117,7 +1120,7 @@ export type Database = {
         }[]
       }
       titles_needing_profile: {
-        Args: { p_limit?: number }
+        Args: { p_limit?: number; p_countries?: string[]; p_scope_regions?: string[] }
         Returns: { title: string }[]
       }
       market_health: {
@@ -1138,6 +1141,10 @@ export type Database = {
       }
       refresh_company_countries: {
         Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      refresh_company_demand: {
+        Args: { p_countries: string[]; p_scope_regions?: string[] }
         Returns: number
       }
       claim_evaluation_candidates: {

@@ -36,6 +36,23 @@ export interface HealthTransition {
   needsRedetect: boolean
 }
 
+/** The column default. Any other value was set by an admin and is kept as it is. */
+export const DEFAULT_INTERVAL_HOURS = 24
+/** Employers whose roles a candidate could be shown: new postings reach people within hours, not a day. */
+export const IN_DEMAND_INTERVAL_HOURS = 6
+/** Employers nobody can be matched with yet. Still read, so their roles are current when someone picks the country. */
+export const QUIET_INTERVAL_HOURS = 72
+
+/**
+ * How often to scrape, from demand (`companies.in_demand`, null until computed). Rendered pages stay on the default even
+ * when wanted: each one is a Chromium session on a bigger machine, where an API read is a cheap request.
+ */
+export function scrapeIntervalHours(stored: number, inDemand: boolean | null, rendered: boolean): number {
+  if (stored !== DEFAULT_INTERVAL_HOURS || inDemand == null) return stored
+  if (!inDemand) return QUIET_INTERVAL_HOURS
+  return rendered ? stored : IN_DEMAND_INTERVAL_HOURS
+}
+
 /** Exponential backoff in hours: 2, 4, 8, 16 … capped at a week. */
 export function backoffHours(failures: number): number {
   return Math.min(MAX_BACKOFF_HOURS, 2 ** Math.max(1, failures))

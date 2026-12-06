@@ -7,6 +7,7 @@ import { AiUnavailableError } from '@/lib/ai/telemetry'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { addCandidates, evaluateCandidate, knownBoardKeys, scanOutboundLinks, type CandidateInput } from '../discover'
+import { loadDemand } from '../demand'
 import { mapLimit } from '../http'
 import { demandBoost, demandedCountries, type MarketDemand } from './country'
 import { candidatePriority, dedupeByLabel, domainLabel } from './links'
@@ -271,14 +272,18 @@ export function evaluationFlags(
 }
 
 /**
- * Who wants each country and how many employers already have roles there, from the same query as the admin
- * market-health page. Failing to read it costs only the boost, never the run.
+ * Who wants each country and how many active employers are based there. Not from `market_health`, which counts every
+ * live job and sometimes timed out, and then the job-facts batch read "no demand" and sent nothing. Failing to read
+ * it costs only the boost, never the run.
  */
 export async function loadMarketDemand(db: ServiceClient): Promise<Map<string, MarketDemand>> {
-  const { data, error } = await db.rpc('market_health')
   const out = new Map<string, MarketDemand>()
-  if (error) return out
-  for (const row of data ?? []) if (row.country && row.demand > 0) out.set(row.country, { demand: row.demand, companies: row.job_companies })
+  const demand = await loadDemand(db)
+  if (!demand) return out
+  await mapLimit([...demand], 6, async ([country, wanted]) => {
+    const { count, error } = await db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'active').eq('country', country)
+    if (!error) out.set(country, { demand: wanted, companies: count ?? 0 })
+  })
   return out
 }
 

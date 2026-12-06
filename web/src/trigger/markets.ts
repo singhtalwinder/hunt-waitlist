@@ -1,5 +1,5 @@
 import { logger, schedules } from '@trigger.dev/sdk'
-import { refreshCompanyCountries } from '@/lib/engine/discovery/countries'
+import { refreshCompanyCountries, refreshCompanyDemand } from '@/lib/engine/discovery/countries'
 import { createServiceClient } from '@/lib/supabase/service'
 
 /**
@@ -13,6 +13,21 @@ export const refreshCountries = schedules.task({
   run: async () => {
     const stats = await refreshCompanyCountries(createServiceClient())
     logger.info('Company countries refreshed', { ...stats })
+    return stats
+  },
+})
+
+/**
+ * Every 3 hours: which employers candidates could be shown, so the wanted ones are scraped every few hours and the rest
+ * every few days. A country someone just picked has its employers made due at once.
+ */
+export const refreshDemand = schedules.task({
+  id: 'refresh-company-demand',
+  cron: '50 */3 * * *',
+  maxDuration: 600,
+  run: async () => {
+    const stats = await refreshCompanyDemand(createServiceClient())
+    logger.info('Company demand refreshed', { ...stats })
     return stats
   },
 })

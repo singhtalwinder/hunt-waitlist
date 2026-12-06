@@ -10,8 +10,10 @@ import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { aiConfigured, fastModel, fastModelId, fastProviderOptions } from '@/lib/ai/models'
 import { chunk } from '@/lib/db/paginate'
+import { scopeRegionsFor } from '@/lib/match/score'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { ROLE_FAMILIES, SENIORITIES, type RoleFamily, type Seniority } from '../classify'
+import { loadDemand } from '../demand'
 import { FAMILY_DEFINITIONS } from '../facts/job-facts'
 import { mapLimit } from '../http'
 import { cleanTitle, profileFromTitle, ROLE_SHAPES, titleKey, type TitleProfile } from '../title-profile'
@@ -168,16 +170,21 @@ export interface LabelRunStats {
 }
 
 /**
- * Labels the next titles of live postings that have none. Titles the rules now recognise are recorded without a model
- * call (so they leave the queue); the rest go to the model in batches. Safe to run from several workers: a label is an
- * upsert on the title.
+ * Labels the next titles of live postings that have none, only for postings a candidate could be shown (see
+ * `loadDemand`) unless `countries` is passed (`null` for all). Titles the rules now recognise are recorded without a
+ * model call (so they leave the queue); the rest go to the model in batches. Safe to run from several workers: a label
+ * is an upsert on the title.
  */
 export async function labelPendingTitles(
   db: ServiceClient,
-  options: { limit: number; concurrency?: number; deadlineMs?: number },
+  options: { limit: number; concurrency?: number; deadlineMs?: number; countries?: readonly string[] | null },
 ): Promise<LabelRunStats> {
   const stats: LabelRunStats = { picked: 0, byRules: 0, labelled: 0, failed: 0, tokens: { input: 0, output: 0 } }
-  const { data, error } = await db.rpc('titles_needing_profile', { p_limit: options.limit })
+  const countries = options.countries === undefined ? await loadDemand(db).then((d) => (d ? [...d.keys()] : null)) : options.countries
+  const { data, error } = await db.rpc('titles_needing_profile', {
+    p_limit: options.limit,
+    ...(countries ? { p_countries: [...countries], p_scope_regions: scopeRegionsFor([...countries]) } : {}),
+  })
   if (error) throw error
   const titles = (data ?? []).map((r) => r.title)
   stats.picked = titles.length

@@ -4,6 +4,7 @@ import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { extractSalary, extractSkills } from './classify'
+import { loadDemand, reachFilter } from './demand'
 import { profileFromTitle, storedFamily } from './title-profile'
 import { describeJob, DETAIL_DESCRIPTION_METHODS, listingOmitsDescription } from './extract'
 import { mapLimit } from './http'
@@ -294,18 +295,28 @@ async function embedBatch(db: ServiceClient, batch: JobToEmbed[], onError?: (mes
   return (await embedBatch(db, batch.slice(0, mid), onError)) + (await embedBatch(db, batch.slice(mid), onError))
 }
 
-/** Embeds enriched, matchable jobs that don't have a vector yet. Never throws on a provider failure. */
-export async function embedPending(db: ServiceClient, limit = 1000, options: { concurrency?: number; onError?: (message: string) => void } = {}): Promise<number> {
+/**
+ * Embeds enriched, matchable jobs that don't have a vector yet, only where a candidate could be shown them (see
+ * `loadDemand`) unless `countries` is passed (`null` for every job). A country someone newly picks is caught up by the
+ * next runs, newest jobs first. If the candidates can't be read, every job is embedded, as before. Never throws on a
+ * provider failure.
+ */
+export async function embedPending(
+  db: ServiceClient,
+  limit = 1000,
+  options: { concurrency?: number; onError?: (message: string) => void; countries?: readonly string[] | null } = {},
+): Promise<number> {
   if (!aiConfigured()) return 0
-  const { data, error } = await db
+  const countries = options.countries === undefined ? await loadDemand(db).then((d) => (d ? [...d.keys()] : null)) : options.countries
+  let query = db
     .from('jobs')
     .select('id, title, description, location_raw, skills, seniority, role_family, companies(name)')
     .eq('status', 'active')
     .eq('in_region', true)
     .not('enriched_at', 'is', null)
     .is('embedding', null)
-    .order('first_seen_at', { ascending: false })
-    .limit(limit)
+  if (countries) query = query.or(reachFilter(countries))
+  const { data, error } = await query.order('first_seen_at', { ascending: false }).limit(limit)
   if (error) throw error
   const results = await mapLimit(chunk((data ?? []) as JobToEmbed[], EMBED_BATCH), options.concurrency ?? 3, (batch) => embedBatch(db, batch, options.onError))
   return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0)

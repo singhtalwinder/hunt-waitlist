@@ -15,8 +15,9 @@ import { browserLimit } from './limits'
 
 // Sized for a small database (60 connections, one jobs table with vectors). Scrapes were averaging ~100s each
 // against it, so 25-company batches overran their time limit and their leases (90 min) held companies unscraped.
-// Fewer, smaller batches finish inside the limit and leave the database room for everything else.
-const CLAIM_LIMIT = 250
+// Fewer, smaller batches finish inside the limit and leave the database room for everything else. 450 every 15 minutes
+// (about 43,000 a day) covers wanted employers every 6 hours and the rest every 3 days (see `scrapeIntervalHours`).
+const CLAIM_LIMIT = 450
 const BATCH_SIZE = 10
 const SCRAPES_IN_FLIGHT_PER_BATCH = 4
 

@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio'
-import { htmlToText, normalizeUrl } from '../text'
+import { htmlToText, normalizeUrl, sha256 } from '../text'
 import { describeSmartRecruiters, fetchSmartRecruiters } from '../ats/smartrecruiters'
 import { fetchAshby } from '../ats/ashby'
 import { describeBamboo, fetchBamboo } from '../ats/bamboohr'
@@ -29,7 +29,8 @@ import { fetchHtml, mapLimit } from '../http'
 import type { ExtractResult, Recipe, SourceMethod } from '../types'
 import { extractHtmlJobs } from './html'
 import { extractJsonLdJobs } from './jsonld'
-import { extractJobsWithLlm } from './llm'
+import { learnLinkRule } from './learn'
+import { extractJobsWithLlm, pageDigest } from './llm'
 import { fetchSitemapJobs, sitemapConfigFrom } from './sitemap'
 
 function requireSlug(recipe: Recipe): string {
@@ -233,7 +234,12 @@ export async function runExtractor(recipe: Recipe, options: { sample?: boolean }
     case 'llm': {
       const url = requireUrl(recipe)
       const page = config.render === false ? { html: (await fetchHtml(url)).body, finalUrl: url, truncated: false } : await renderPage(url)
-      return fromPage(page.html, page.finalUrl, await extractJobsWithLlm(page.html, page.finalUrl), !page.truncated)
+      const pageHash = sha256(pageDigest(page.html, page.finalUrl).digest)
+      if (config.pageHash === pageHash) return { ...fromPage(page.html, page.finalUrl, [], !page.truncated), pageHash, pageUnchanged: true }
+      const jobs = await extractJobsWithLlm(page.html, page.finalUrl)
+      const rule = learnLinkRule(page.html, page.finalUrl, jobs)
+      const learned: Recipe | undefined = rule ? { method: config.render === false ? 'html' : 'browser', url: page.finalUrl, config: { ...rule } } : undefined
+      return { ...fromPage(page.html, page.finalUrl, jobs, !page.truncated), pageHash, learned }
     }
   }
 }

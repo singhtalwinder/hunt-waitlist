@@ -5,9 +5,9 @@ import type { ServiceClient } from '@/lib/supabase/service'
 import { jobRow, planDiff, resultHash, type DiffPlan, type ExistingJob } from './diff'
 import { ScrapeError, toScrapeError, type ErrorClass } from './errors'
 import { runExtractor } from './extract'
-import { nextHealth, type Health, type Outcome } from './health'
+import { nextHealth, scrapeIntervalHours, type Health, type Outcome } from './health'
 import { uploadSnapshot } from './snapshot'
-import { isAtsMethod, type ExtractResult, type Recipe, type SourceMethod } from './types'
+import { isAtsMethod, needsBrowser, type ExtractResult, type Recipe, type SourceMethod } from './types'
 import { isFreshJob, STALE_CLOSE_REASON, validateJobs } from './validate'
 
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
@@ -146,7 +146,7 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
   const { data: company } = must(
     await db
       .from('companies')
-      .select('id, health, consecutive_failures, scrape_interval_hours, last_good_job_count, last_scraped_at')
+      .select('id, health, consecutive_failures, scrape_interval_hours, in_demand, last_good_job_count, last_scraped_at, last_content_hash')
       .eq('id', companyId)
       .single(),
   )
@@ -202,20 +202,28 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     const staleIds = existing.filter((job) => job.status !== 'closed' && !isFreshJob(job.posted_at, scrapedAt)).map((job) => job.id)
     const stale = new Set(staleIds)
     for (const job of existing) if (stale.has(job.id)) job.status = 'closed'
-    const diffInput = {
-      existing,
-      incoming: fresh,
-      complete: extracted.complete,
-      authoritative: isAtsMethod(method),
-      lastGoodCount:
-        company.last_good_job_count == null ? null : Math.max(0, company.last_good_job_count - staleIds.length),
-    }
-    plan = planDiff(diffInput)
-    if (plan.status === 'sanity_drop' && (await dropIsConsistent(db, companyId, fresh.length))) {
-      plan = planDiff({ ...diffInput, acceptDrop: true })
+    if (extracted.pageUnchanged) {
+      // The model would read exactly what it read last time, so what it found then is still the list.
+      const live = existing.filter((job) => job.status !== 'closed')
+      plan = { status: 'unchanged', guard: null, inserts: [], updates: [], seenIds: live.map((job) => job.id), missingIds: [] }
+      jobsFound = live.length
+      contentHash = company.last_content_hash
+    } else {
+      const diffInput = {
+        existing,
+        incoming: fresh,
+        complete: extracted.complete,
+        authoritative: isAtsMethod(method),
+        lastGoodCount:
+          company.last_good_job_count == null ? null : Math.max(0, company.last_good_job_count - staleIds.length),
+      }
+      plan = planDiff(diffInput)
+      if (plan.status === 'sanity_drop' && (await dropIsConsistent(db, companyId, fresh.length))) {
+        plan = planDiff({ ...diffInput, acceptDrop: true })
+      }
+      contentHash = resultHash(fresh)
     }
     status = plan.status
-    contentHash = resultHash(fresh)
     if (!dryRun) {
       for (const ids of chunk(staleIds, 1000)) {
         must(await db.rpc('close_jobs', { p_ids: ids, p_reason: STALE_CLOSE_REASON }))
@@ -244,7 +252,7 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     {
       health: company.health as Health,
       consecutiveFailures: company.consecutive_failures,
-      intervalHours: company.scrape_interval_hours,
+      intervalHours: scrapeIntervalHours(company.scrape_interval_hours, company.in_demand, needsBrowser(method)),
     },
     outcome,
   )
@@ -276,9 +284,17 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
 
   const hostBlocked = outcome.kind === 'error' && outcome.errorClass === 'blocked' && !!outcome.hostWide
   if (source && !dryRun && !hostBlocked) {
+    // After a good model read: switch to the rule that reproduces it, else remember the page so an unchanged one is skipped.
+    const learned: Update<'company_sources'> = !ok
+      ? {}
+      : extracted?.learned
+        ? { method: extracted.learned.method, url: extracted.learned.url, config: JSON.parse(JSON.stringify(extracted.learned.config ?? {})) }
+        : extracted?.pageHash
+          ? { config: { ...((source.config as Record<string, unknown> | null) ?? {}), pageHash: extracted.pageHash } }
+          : {}
     await db
       .from('company_sources')
-      .update(ok ? { last_success_at: now.toISOString(), failures: 0 } : { failures: source.failures + 1 })
+      .update(ok ? { last_success_at: now.toISOString(), failures: 0, ...learned } : { failures: source.failures + 1 })
       .eq('id', source.id)
   }
 

@@ -131,6 +131,12 @@ export interface ExtractResult {
   /** False when the list may be partial (pagination cap, render timeout). Partial lists never delist. */
   complete: boolean
   finalUrl?: string
+  /** `llm` pages: a fingerprint of what the model reads, kept so an unchanged page isn't read again. */
+  pageHash?: string
+  /** The page is what the model read last time. Nothing was extracted; the stored jobs stand as they are. */
+  pageUnchanged?: boolean
+  /** A rule recipe that reproduces this model read, to scrape with from now on. */
+  learned?: Recipe
 }
 
 export function emptyJob(partial: RawJob): RawJob {
