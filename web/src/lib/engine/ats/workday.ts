@@ -98,12 +98,22 @@ export function facetGroups(facets: unknown): FacetGroup[] {
 const WINDOW = 2000
 const MAX_SPLIT_DEPTH = 3
 
-export async function fetchWorkday(cfg: WorkdayConfig): Promise<ExtractResult> {
+/** Thrown inside a crawl that has used its request budget; the jobs read so far are kept. */
+class RequestBudgetSpent extends Error {}
+
+/**
+ * `maxRequests` bounds the crawl for callers that only need a sample (judging a company, proving a recipe): a large
+ * employer's full crawl is hundreds of paced requests. The result then says it is not complete.
+ */
+export async function fetchWorkday(cfg: WorkdayConfig, options: { maxRequests?: number } = {}): Promise<ExtractResult> {
   const endpoint = `https://${cfg.host}/wday/cxs/${cfg.tenant}/${cfg.site}/jobs`
   const raws: string[] = []
   const seen = new Map<string, RawJob>()
+  let requests = 0
 
   const request = async (applied: Applied, offset: number) => {
+    if (options.maxRequests !== undefined && requests >= options.maxRequests) throw new RequestBudgetSpent()
+    requests += 1
     const { data, raw } = await fetchJson(endpoint, {
       body: { appliedFacets: applied, limit: PAGE, offset, searchText: '' },
     })
@@ -148,7 +158,10 @@ export async function fetchWorkday(cfg: WorkdayConfig): Promise<ExtractResult> {
     return { complete: complete && covered >= total, total }
   }
 
-  const { complete } = await crawl({}, 0)
+  const { complete } = await crawl({}, 0).catch((err) => {
+    if (err instanceof RequestBudgetSpent && seen.size) return { complete: false, total: seen.size }
+    throw err
+  })
   return {
     jobs: [...seen.values()],
     snapshot: raws.join('\n').slice(0, 2_000_000),

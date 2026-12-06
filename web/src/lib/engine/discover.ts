@@ -139,7 +139,7 @@ export async function evaluateCandidate(
   } else {
     // A board that was readable a moment ago and now errors (a rate limit, a block) is not an empty board.
     let extractError: string | null = null
-    const result = await runExtractor(report.detection.recipe).catch((err) => {
+    const result = await runExtractor(report.detection.recipe, { sample: true }).catch((err) => {
       extractError = String((err as Error)?.message ?? err).slice(0, 120)
       return null
     })

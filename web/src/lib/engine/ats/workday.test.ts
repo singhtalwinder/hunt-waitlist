@@ -43,6 +43,18 @@ describe('fetchWorkday', () => {
   })
 })
 
+describe('fetchWorkday with a request budget', () => {
+  it('stops after the budget and keeps what it read, marked incomplete', async () => {
+    const run = fetchWorkday({ host: 'x.wd1.myworkdayjobs.com', tenant: 'x', site: 'Careers' }, { maxRequests: 3 })
+    await vi.runAllTimersAsync()
+    const res = await run
+    expect(calls).toHaveLength(3)
+    expect(res.jobs).toHaveLength(60)
+    expect(res.complete).toBe(false)
+    vi.useRealTimers()
+  })
+})
+
 describe('facetGroups', () => {
   it('flattens nested facet groups', () => {
     const groups = facetGroups([

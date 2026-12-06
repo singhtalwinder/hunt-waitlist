@@ -83,7 +83,7 @@ export const SLUG_PROBE_METHODS: AtsMethod[] = ['greenhouse', 'lever', 'ashby', 
 /** Runs a candidate recipe for real: the valid jobs it found, or null and why it failed. */
 async function proveDetailed(recipe: Recipe): Promise<{ jobs: ExtractedJob[] | null; error: string | null }> {
   try {
-    const result = await runExtractor(recipe)
+    const result = await runExtractor(recipe, { sample: true })
     return { jobs: validateJobs(result.jobs).valid, error: null }
   } catch (err) {
     return { jobs: null, error: String((err as Error)?.message ?? err).slice(0, 120) }

@@ -136,8 +136,11 @@ function dedupeByUrl(jobs: ExtractResult['jobs']): ExtractResult['jobs'] {
   })
 }
 
+/** Pages a sampling caller reads from a board that would otherwise take hundreds of requests (20 jobs each). */
+const SAMPLE_REQUESTS = 5
+
 /** Runs the recipe's extractor. Throws ScrapeError on failure; never returns invalid shapes. */
-export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
+export async function runExtractor(recipe: Recipe, options: { sample?: boolean } = {}): Promise<ExtractResult> {
   const config = recipe.config ?? {}
   switch (recipe.method) {
     case 'greenhouse':
@@ -153,7 +156,7 @@ export async function runExtractor(recipe: Recipe): Promise<ExtractResult> {
     case 'recruitee':
       return fetchRecruitee(requireSlug(recipe))
     case 'workday':
-      return fetchWorkday(workdayConfigFrom(config, recipe.url))
+      return fetchWorkday(workdayConfigFrom(config, recipe.url), options.sample ? { maxRequests: SAMPLE_REQUESTS } : {})
     case 'oracle':
       return fetchOracle(oracleConfigFrom(config, recipe.url))
     case 'icims':
