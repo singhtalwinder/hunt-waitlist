@@ -206,19 +206,29 @@ export async function saveCities(db: ServiceClient, jobId: string, cities: strin
   if (error) throw error
 }
 
-/** Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. */
-export async function enrichPending(db: ServiceClient, limit = 1000): Promise<EnrichStats> {
+/**
+ * Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. With `ids` it enriches
+ * exactly those jobs (the ones still unenriched) instead, which is how an admin pushes jobs to the front of the queue.
+ */
+export async function enrichPending(db: ServiceClient, limit = 1000, options: { ids?: readonly string[] } = {}): Promise<EnrichStats> {
   const stats: EnrichStats = { enriched: 0, described: 0, embedded: 0, failed: 0, skipped: 0 }
-  const { data, error } = await db
-    .from('jobs')
-    .select(JOB_ENRICH_COLUMNS)
-    .is('enriched_at', null)
-    .neq('status', 'closed')
-    .order('first_seen_at', { ascending: true })
-    .limit(limit)
-  if (error) throw error
-  const unenriched = (data ?? []) as JobForEnrich[]
-  const backfill = await loadUndescribed(db, DESCRIBE_PER_RUN)
+  let unenriched: JobForEnrich[]
+  if (options.ids) {
+    unenriched = await selectIn<JobForEnrich>(options.ids, (part) =>
+      db.from('jobs').select(JOB_ENRICH_COLUMNS).in('id', part).is('enriched_at', null).neq('status', 'closed'),
+    )
+  } else {
+    const { data, error } = await db
+      .from('jobs')
+      .select(JOB_ENRICH_COLUMNS)
+      .is('enriched_at', null)
+      .neq('status', 'closed')
+      .order('first_seen_at', { ascending: true })
+      .limit(limit)
+    if (error) throw error
+    unenriched = (data ?? []) as JobForEnrich[]
+  }
+  const backfill = options.ids ? [] : await loadUndescribed(db, DESCRIBE_PER_RUN)
   const toDescribe = pickJobsToDescribe(unenriched, backfill, DESCRIBE_PER_RUN)
   const jobs = uniqueById([...toDescribe, ...unenriched])
   if (!jobs.length) return stats

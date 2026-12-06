@@ -287,6 +287,9 @@ export async function loadMarketDemand(db: ServiceClient): Promise<Map<string, M
   return out
 }
 
+/** Larger than any ranking score, so a company an admin pushed is always claimed first. */
+const PUSHED_PRIORITY = 1_000_000
+
 /**
  * Evaluates the best-supported unevaluated candidates first: sources that say "hiring", then
  * most-linked-to, an extra push for industries we have few companies in, and another for Europe
@@ -354,12 +357,21 @@ export async function evaluateQueue(
       return true
     })
   }
+  // Companies an admin pushed to the front are read before anything the ranking prefers.
+  const { data: pushedRows, error: pushedError } = await base().eq('evaluate_first', true).limit(200)
+  if (pushedError) throw pushedError
+  const pushed = new Set((pushedRows ?? []).map((c) => c.id))
+  if (pushed.size) {
+    const have = new Set(pool.map((c) => c.id))
+    pool = [...(pushedRows ?? []).filter((c) => !have.has(c.id)), ...pool]
+  }
   const inbound = await inboundLinkCounts(db, pool.map((c) => c.domain))
   const coverage = await activeCoverage(db)
   const queue = pool
     .map((c) => ({
       ...c,
       priority:
+        (pushed.has(c.id) ? PUSHED_PRIORITY : 0) +
         candidatePriority({ discovered_from: c.discovered_from, inboundLinks: inbound.get(c.domain) ?? 0 }) +
         industryBoost(c.industry, coverage.industry) +
         regionBoost(c.region, coverage.region) +
@@ -382,6 +394,8 @@ export async function evaluateQueue(
   const byId = new Map(queue.map((c) => [c.id, c]))
   const taken = (claimed ?? []).map((row) => byId.get(row.company_id) ?? { id: row.company_id, domain: row.domain, discovered_from: row.discovered_from, industry: row.industry, region: row.region, country: null as string | null })
   log(`evaluation: claimed ${taken.length} of ${queue.length} ranked`)
+  const pushedTaken = taken.filter((c) => pushed.has(c.id)).map((c) => c.id)
+  if (pushedTaken.length) await db.from('companies').update({ evaluate_first: false }).in('id', pushedTaken)
 
   const started = Date.now()
   const unstartedIds: string[] = []

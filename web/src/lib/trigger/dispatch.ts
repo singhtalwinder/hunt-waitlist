@@ -8,6 +8,7 @@ import type { matchCandidateTask } from '@/trigger/match'
 import type { detectSource } from '@/trigger/detect'
 import type { processEmployerSubmission } from '@/trigger/submissions'
 import type { evaluateCandidatesNow } from '@/trigger/discover'
+import type { enrichJobsNow } from '@/trigger/enrich'
 import type { browserScrape, scrapeCompanyTask, scrapeNow } from '@/trigger/scrape'
 
 /**
@@ -83,6 +84,11 @@ export async function dispatchEvaluateNow() {
     { round: 1 },
     { idempotencyKey: `eval-now:${Math.floor(Date.now() / 60_000)}` },
   )
+}
+
+/** Enriches these jobs now, ahead of the oldest-first queue. */
+export async function dispatchEnrichJobs(ids: string[]) {
+  return tasks.trigger<typeof enrichJobsNow>('enrich-jobs-now', { ids }, { idempotencyKey: `enrich-now:${ids.length}:${ids[0]}:${Math.floor(Date.now() / 60_000)}` })
 }
 
 /** Claims due companies and fans out real (non-dry-run) scrapes. */

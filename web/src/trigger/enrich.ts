@@ -1,4 +1,4 @@
-import { logger, schedules } from '@trigger.dev/sdk'
+import { logger, schedules, task } from '@trigger.dev/sdk'
 import { embedPending, enrichPending } from '@/lib/engine/enrich'
 import { createServiceClient } from '@/lib/supabase/service'
 import { llmLimit } from './limits'
@@ -22,5 +22,21 @@ export const enrichJobs = schedules.task({
     const embedded = await embedPending(db, BATCH)
     logger.info('Enrichment finished', { ...stats, embedded })
     return { ...stats, embedded }
+  },
+})
+
+/**
+ * Enriches exactly the jobs an admin picked, now, instead of waiting their turn in the oldest-first queue. The next
+ * scheduled run embeds them.
+ */
+export const enrichJobsNow = task({
+  id: 'enrich-jobs-now',
+  machine: 'small-1x',
+  maxDuration: 840,
+  queue: { name: 'enrich-jobs-now', concurrencyLimit: 1 },
+  run: async (payload: { ids: string[] }) => {
+    const stats = await enrichPending(createServiceClient(), payload.ids.length, { ids: payload.ids })
+    logger.info('Enrichment of picked jobs finished', { picked: payload.ids.length, ...stats })
+    return stats
   },
 })

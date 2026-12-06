@@ -21,6 +21,7 @@ type Search = {
   workplace?: string
   market?: string
   enrich?: string
+  error?: string
   new?: string
   company?: string
   page?: string
@@ -59,6 +60,7 @@ export default async function JobsPage({ searchParams }: PageProps<'/admin/jobs'
   if (search.market === 'in') query = query.eq('in_region', true)
   if (search.market === 'out') query = query.eq('in_region', false)
   if (search.enrich) query = query.is('enriched_at', null)
+  if (search.error) query = query.not('enrich_error', 'is', null)
   if (search.new) query = query.gte('first_seen_at', dayAgo())
   if (search.company) query = query.eq('company_id', search.company)
 
@@ -71,7 +73,7 @@ export default async function JobsPage({ searchParams }: PageProps<'/admin/jobs'
   const hasMore = (rows?.length ?? 0) > PAGE_SIZE
   const jobs = (rows ?? []).slice(0, PAGE_SIZE)
   const company = companyResult.data
-  const filtered = !!(q || search.seniority || search.family || search.workplace || search.market || search.enrich || search.new || search.company || status !== 'active')
+  const filtered = !!(q || search.seniority || search.family || search.workplace || search.market || search.enrich || search.error || search.new || search.company || status !== 'active')
 
   return (
     <>
@@ -132,6 +134,10 @@ export default async function JobsPage({ searchParams }: PageProps<'/admin/jobs'
         <label className="flex items-center gap-1.5 text-slate-600">
           <input type="checkbox" name="enrich" value="1" defaultChecked={!!search.enrich} />
           Not enriched
+        </label>
+        <label className="flex items-center gap-1.5 text-slate-600">
+          <input type="checkbox" name="error" value="1" defaultChecked={!!search.error} />
+          Enrich failed
         </label>
         <label className="flex items-center gap-1.5 text-slate-600">
           <input type="checkbox" name="new" value="1" defaultChecked={!!search.new} />

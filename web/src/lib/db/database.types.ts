@@ -118,6 +118,7 @@ export type Database = {
           discovered_via_company_id: string | null
           discovery_hint: Json | null
           domain: string
+          evaluate_first: boolean
           evaluated_at: string | null
           evaluation_claimed_at: string | null
           facts_at: string | null
@@ -161,6 +162,7 @@ export type Database = {
           discovered_via_company_id?: string | null
           discovery_hint?: Json | null
           domain: string
+          evaluate_first?: boolean
           evaluated_at?: string | null
           evaluation_claimed_at?: string | null
           facts_at?: string | null
@@ -204,6 +206,7 @@ export type Database = {
           discovered_via_company_id?: string | null
           discovery_hint?: Json | null
           domain?: string
+          evaluate_first?: boolean
           evaluated_at?: string | null
           evaluation_claimed_at?: string | null
           facts_at?: string | null
@@ -1097,7 +1100,77 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      admin_company_state: {
+        Row: {
+          active_job_count: number | null
+          ats_slug: string | null
+          bucket: string | null
+          careers_url: string | null
+          consecutive_failures: number | null
+          country: string | null
+          discovered_from: string | null
+          domain: string | null
+          evaluate_first: boolean | null
+          evaluated_at: string | null
+          health: string | null
+          id: string | null
+          last_error: string | null
+          last_run_at: string | null
+          last_scraped_at: string | null
+          last_success_at: string | null
+          method: string | null
+          name: string | null
+          next_scrape_at: string | null
+          reason: string | null
+          region: string | null
+          review_reason: string | null
+          source_url: string | null
+          status: string | null
+          website: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      admin_job_state: {
+        Row: {
+          bucket: string | null
+          company_domain: string | null
+          company_id: string | null
+          company_name: string | null
+          enrich_error: string | null
+          enriched_at: string | null
+          first_seen_at: string | null
+          id: string | null
+          in_region: boolean | null
+          last_seen_at: string | null
+          location_raw: string | null
+          missing_count: number | null
+          no_embedding: boolean | null
+          reason: string | null
+          status: string | null
+          title: string | null
+          updated_at: string | null
+          url: string | null
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "jobs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       admin_overview: { Args: never; Returns: Json }
@@ -1122,6 +1195,10 @@ export type Database = {
       titles_needing_profile: {
         Args: { p_limit?: number; p_countries?: string[]; p_scope_regions?: string[] }
         Returns: { title: string }[]
+      }
+      admin_pipeline: {
+        Args: Record<PropertyKey, never>
+        Returns: { entity: string; bucket: string; reason: string; n: number }[]
       }
       market_health: {
         Args: Record<PropertyKey, never>

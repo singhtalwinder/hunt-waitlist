@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/admin/action-form'
 import { LiveRefresh } from '@/components/admin/live-refresh'
+import { PipelineCard } from '@/components/admin/pipeline'
 import { ago, PageHeader, Pill, Stat, Table, Td } from '@/components/admin/ui'
+import { summarizePipeline } from '@/lib/admin/pipeline'
 import { emptyProductStats, eventCount, type ProductStats } from '@/lib/analytics/events'
 import { selectAll } from '@/lib/db/paginate'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -17,9 +19,9 @@ export default async function AdminOverview() {
   const db = createServiceClient()
   const since = dayAgo()
   const weekAgo = daysAgo(7)
-  const [{ data: companies }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, { count: needsReview }, { count: unevaluated }, runRows, { data: productRaw }] =
+  const [{ data: pipeline, error: pipelineError }, { data: stats }, { data: failing }, { count: neverScraped }, { count: quarantineOpen }, { count: candidates }, { count: waitlist }, runRows, { data: productRaw }] =
     await Promise.all([
-      db.from('companies').select('status, health, active_job_count'),
+      db.rpc('admin_pipeline'),
       db.rpc('run_stats', { p_since: since }),
       db
         .from('scrape_runs')
@@ -32,8 +34,6 @@ export default async function AdminOverview() {
       db.from('quarantine').select('id', { count: 'estimated', head: true }).is('resolved_at', null),
       db.from('candidates').select('id', { count: 'estimated', head: true }),
       db.from('waitlist').select('id', { count: 'estimated', head: true }),
-      db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'candidate').not('evaluated_at', 'is', null),
-      db.from('companies').select('id', { count: 'exact', head: true }).eq('status', 'candidate').is('evaluated_at', null),
       selectAll<{ status: string; jobs_new: number; dry_run: boolean }>((from, to) =>
         db
           .from('scrape_runs')
@@ -49,17 +49,9 @@ export default async function AdminOverview() {
   const sessions = eventCount(product, 'session_started')
   const emails = eventCount(product, 'email_sent')
 
-  let companiesActive = 0
-  let companiesCandidate = 0
-  let jobsActive = 0
-  const health: Record<string, number> = {}
-  for (const c of companies ?? []) {
-    if (c.status === 'active') {
-      companiesActive += 1
-      jobsActive += c.active_job_count ?? 0
-      health[c.health] = (health[c.health] ?? 0) + 1
-    } else if (c.status === 'candidate') companiesCandidate += 1
-  }
+  if (pipelineError) throw pipelineError
+  const companies = summarizePipeline(pipeline ?? [], 'companies')
+  const jobs = summarizePipeline(pipeline ?? [], 'jobs')
 
   const runs: Record<string, number> = {}
   let jobsNew = 0
@@ -73,7 +65,7 @@ export default async function AdminOverview() {
 
   return (
     <>
-      <PageHeader title="Overview" description="Last 24 hours across the scrape engine.">
+      <PageHeader title="Overview" description="Where every company and job is in the pipeline right now, and why the stuck ones are stuck.">
         <LiveRefresh />
       </PageHeader>
 
@@ -99,29 +91,22 @@ export default async function AdminOverview() {
         </div>
       )}
 
+      <div className="grid gap-4 xl:grid-cols-2">
+        <PipelineCard summary={companies} />
+        <PipelineCard summary={jobs} />
+      </div>
+
+      <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">Scraping · last 24 hours</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Active companies" value={companiesActive} href="/admin/companies" />
-        <Stat
-          label="Needs review"
-          value={needsReview ?? 0}
-          hint={unevaluated ? `${unevaluated} still being evaluated` : companiesCandidate ? `${companiesCandidate} candidates` : undefined}
-          href="/admin/discovery"
-        />
         <Stat
           label="Run success"
           value={pct(okRuns, totalRuns)}
           hint={`${okRuns} of ${totalRuns} real runs${dryRuns ? ` · ${dryRuns} dry` : ''}`}
           href="/admin/runs"
         />
-        <Stat label="Active jobs" value={jobsActive.toLocaleString()} hint="Open listings on file" href="/admin/jobs" />
-        <Stat label="Jobs today" value={`+${jobsNew.toLocaleString()}`} hint="Newly written in the last 24 hours" href="/admin/jobs?new=1" />
-        <Stat label="Healthy" value={health.healthy ?? 0} href="/admin/companies?health=healthy" />
-        <Stat label="Degraded" value={health.degraded ?? 0} href="/admin/companies?health=degraded" />
-        <Stat label="Broken" value={health.broken ?? 0} hint="Re-detection runs automatically" href="/admin/companies?health=broken" />
-        <Stat label="Paused" value={health.paused ?? 0} hint="Needs a human" href="/admin/companies?health=paused" />
+        <Stat label="Jobs added" value={`+${jobsNew.toLocaleString()}`} hint="Newly written in the last 24 hours" href="/admin/jobs?new=1" />
         <Stat label="Quarantined rows" value={quarantineOpen ?? 0} href="/admin/quarantine" />
-        <Stat label="Candidates" value={candidates ?? 0} href="/admin/users" />
-        <Stat label="Waitlist" value={waitlist ?? 0} href="/admin/waitlist" />
+        <Stat label="Candidates (signed up)" value={candidates ?? 0} hint={`${waitlist ?? 0} on the waitlist`} href="/admin/users" />
       </div>
 
       <h2 className="mt-10 mb-3 text-sm font-semibold text-slate-700">People · last 7 days</h2>
