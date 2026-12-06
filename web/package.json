@@ -15,7 +15,7 @@
     "replay": "tsx --env-file=.env.local scripts/replay.mts",
     "seed": "tsx --env-file=.env.local scripts/seed.mts",
     "dry-run": "tsx --env-file=.env.local scripts/dry-run.mts",
-    "db:types": "supabase gen types typescript --linked --schema public > /tmp/hunt-db-types.ts && test -s /tmp/hunt-db-types.ts && mv /tmp/hunt-db-types.ts src/lib/db/database.types.ts",
+    "db:types": "supabase gen types typescript --linked --schema public > /tmp/hunt-db-types.ts && test -s /tmp/hunt-db-types.ts && perl -pi -e 's/NonNullable<Json>/Json/g' /tmp/hunt-db-types.ts && mv /tmp/hunt-db-types.ts src/lib/db/database.types.ts",
     "email:designs": "tsx --env-file=.env.local scripts/email-designs.mts",
     "email:onboarding": "tsx --env-file=.env.local scripts/onboarding-nudge-preview.mts",
     "email:feedback": "tsx --env-file=.env.local scripts/match-feedback-preview.mts",
@@ -32,7 +32,8 @@
     "facts:batch": "tsx --env-file=.env.local scripts/facts-batch.mts",
     "models:compare": "tsx --env-file=.env.local scripts/model-compare.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
-    "geo:map": "tsx scripts/world-map.mts"
+    "geo:map": "tsx scripts/world-map.mts",
+    "history:check": "tsx --env-file=.env.local scripts/history-check.mts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.128",

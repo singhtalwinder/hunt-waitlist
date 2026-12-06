@@ -1,4 +1,5 @@
 import type { Insert } from '@/lib/db/types'
+import { dateChange } from './history'
 import { normalizeEmploymentType } from './normalize'
 import { normalizeUrl, sha256 } from './text'
 import type { ExtractedJob } from './types'
@@ -14,6 +15,16 @@ export interface ExistingJob {
   content_hash: string | null
   status: string
   posted_at?: string | null
+  // Carried so a scrape can say what changed or came back, without a second read. All optional.
+  title?: string
+  location_raw?: string | null
+  workplace?: string
+  employment_type?: string | null
+  salary_min?: number | null
+  salary_max?: number | null
+  salary_currency?: string | null
+  closed_at?: string | null
+  close_reason?: string | null
 }
 
 export type DiffStatus = 'success' | 'unchanged' | 'suspect_empty' | 'sanity_drop'
@@ -29,6 +40,8 @@ export interface DiffInput {
   lastGoodCount: number | null
   /** Set once a drop has been seen consistently across runs, so it is accepted as real. */
   acceptDrop?: boolean
+  /** The source gives absolute posting dates, so a later date on the same job is an employer re-listing. */
+  trackDates?: boolean
 }
 
 export interface DiffPlan {
@@ -39,6 +52,10 @@ export interface DiffPlan {
   updates: { id: string; job: ExtractedJob }[]
   seenIds: string[]
   missingIds: string[]
+  /** Closed jobs that reappeared (they are reopened by `mark_jobs_seen`). */
+  reopenedIds: string[]
+  /** Jobs the employer re-dated later; `posted_at` is overwritten and the old date is logged. */
+  dateChanges: { id: string; from: string; to: string }[]
 }
 
 export function jobContentHash(job: ExtractedJob): string {
@@ -71,7 +88,16 @@ export function jobContentHash(job: ExtractedJob): string {
 export function planDiff(input: DiffInput): DiffPlan {
   const { existing, incoming, complete, authoritative, lastGoodCount } = input
   const live = existing.filter((j) => j.status !== 'closed')
-  const plan: DiffPlan = { status: 'success', guard: null, inserts: [], updates: [], seenIds: [], missingIds: [] }
+  const plan: DiffPlan = {
+    status: 'success',
+    guard: null,
+    inserts: [],
+    updates: [],
+    seenIds: [],
+    missingIds: [],
+    reopenedIds: [],
+    dateChanges: [],
+  }
 
   if (incoming.length === 0) {
     if (live.length > 0 || !authoritative) {
@@ -100,6 +126,11 @@ export function planDiff(input: DiffInput): DiffPlan {
     if (seen.has(match.id)) continue
     seen.add(match.id)
     plan.seenIds.push(match.id)
+    if (match.status === 'closed') plan.reopenedIds.push(match.id)
+    if (input.trackDates) {
+      const moved = dateChange(match.posted_at, job.postedAt)
+      if (moved) plan.dateChanges.push({ id: match.id, ...moved })
+    }
     if (match.content_hash !== jobContentHash(job) || normalizeUrl(match.url) !== normalizeUrl(job.url)) {
       plan.updates.push({ id: match.id, job })
     }
@@ -123,6 +154,7 @@ export function planDiff(input: DiffInput): DiffPlan {
     plan.inserts.length === 0 &&
     plan.updates.length === 0 &&
     plan.missingIds.length === 0 &&
+    plan.dateChanges.length === 0 &&
     !reopened
   ) {
     plan.status = 'unchanged'

@@ -1,5 +1,4 @@
 import { candidateFooter, escapeHtml, FONT_BODY, gray, brandEmailLayout } from '@/lib/email/layout'
-import { siteUrl } from '@/lib/env'
 
 /** Wait this long after they have seen real job cards before asking for feedback. */
 export const MATCH_FEEDBACK_DELAY = '5m' as const
@@ -70,7 +69,6 @@ ${questions}
       preheader: "I'd love to hear how the jobs we matched you with feel.",
       body,
       footer,
-      logoSrc: `${siteUrl()}/email/hunt-mark.png`,
     }),
   }
 }

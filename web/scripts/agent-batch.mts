@@ -114,10 +114,13 @@ const prior: Result[] = RESUME && fs.existsSync(OUT) ? (JSON.parse(fs.readFileSy
 const picked: { row: Row; category: string }[] = []
 const seen = new Set([...EXCLUDE, ...prior.map((r) => r.domain)])
 const buckets: { row: Row; category: string }[][] = []
-for (const cat of CATEGORIES) {
+// --only "no readable" runs one category (its whole share becomes N); --regions us,uk keeps companies of those regions.
+const ONLY = opt('--only', '').toLowerCase()
+const REGIONS = opt('--regions', '').split(',').filter(Boolean)
+for (const cat of ONLY ? CATEGORIES.filter((c) => c.label.toLowerCase().includes(ONLY)) : CATEGORIES) {
   const { data } = await cat.query()
-  const take = Math.round(N * cat.share)
-  const rows = shuffle((data ?? []).filter((r) => !seen.has(r.domain) && !isPlaceholder(r.domain))).slice(0, take)
+  const take = ONLY ? N : Math.round(N * cat.share)
+  const rows = shuffle((data ?? []).filter((r) => !seen.has(r.domain) && !isPlaceholder(r.domain) && (!REGIONS.length || REGIONS.includes(r.region ?? '')))).slice(0, take)
   for (const row of rows) seen.add(row.domain)
   buckets.push(rows.map((row) => ({ row, category: cat.label })))
 }

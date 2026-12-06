@@ -8,6 +8,7 @@
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
  *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones from the site, Wikidata or the App Store
  *   npm run ops -- cities              (re)compute the normalized `cities` of every non-closed job from its location text
+ *   npm run ops -- lineage             link every job to its role lineage (same company, title, location) so re-listings can be told from new roles
  *   npm run ops -- industries [limit]  classify active companies that have no industry yet (from their job titles)
  *   npm run ops -- families            re-run role_family from title for every active job (picks up new families)
  *   npm run ops -- regions             re-derive countries/regions/in_region for every job marked out of region (run after widening the markets)
@@ -33,6 +34,7 @@ import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
 import { selectAll, chunk } from '../src/lib/db/paginate'
 import { citiesFromLocation } from '../src/lib/locations/cities'
+import { lineageKey } from '../src/lib/engine/history'
 import { createServiceClient } from '../src/lib/supabase/service'
 
 const db = createServiceClient()
@@ -116,6 +118,30 @@ if (command === 'enrich') {
     if (error) throw error
   }
   console.log(`checked ${jobs.length} jobs: added ${toInsert.length} city links, removed ${stale.length}`)
+} else if (command === 'lineage') {
+  // Links every job (closed ones too, since a re-listing is a closed job and a newer one) to its role lineage. New jobs get a
+  // row when they are inserted, so this only fills in the history from before that. Keyset paging, because the table is large.
+  let last = '00000000-0000-0000-0000-000000000000'
+  let seen = 0
+  let linked = 0
+  for (;;) {
+    const { data, error } = await db
+      .from('jobs')
+      .select('id, company_id, title, location_raw')
+      .gt('id', last)
+      .order('id')
+      .limit(1000)
+    if (error) throw error
+    if (!data?.length) break
+    last = data[data.length - 1].id
+    seen += data.length
+    const rows = data.map((j) => ({ job_id: j.id, lineage_key: lineageKey(j.company_id, j.title, j.location_raw) }))
+    const { error: upsertError } = await db.from('job_lineage').upsert(rows, { onConflict: 'job_id', ignoreDuplicates: true })
+    if (upsertError) throw upsertError
+    linked += rows.length
+    if (seen % 20000 === 0) console.log(`  ${seen} jobs`)
+  }
+  console.log(`checked ${seen} jobs, linked ${linked}`)
 } else if (command === 'industries') {
   const limit = arg ? Number(arg) : 2000
   const { data: companies, error } = await db
@@ -259,6 +285,6 @@ if (command === 'enrich') {
     if (stats.picked < 1000 || stats.labelled + stats.byRules === 0) break
   }
 } else {
-  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | industries [limit] | families | regions | countries | facts [limit] | titles [limit] | rematch [--apply] | languages')
+  console.log('usage: npm run ops -- enrich | match <email> | scrape | logos [limit] | logos-upgrade | cities | lineage | industries [limit] | families | regions | countries | facts [limit] | titles [limit] | rematch [--apply] | languages')
   process.exit(1)
 }

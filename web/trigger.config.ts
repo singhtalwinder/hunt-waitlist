@@ -1,6 +1,6 @@
 import { defineConfig } from '@trigger.dev/sdk'
 import { playwright } from '@trigger.dev/build/extensions/playwright'
-import { syncEnvVars } from '@trigger.dev/build/extensions/core'
+import { additionalFiles, syncEnvVars } from '@trigger.dev/build/extensions/core'
 
 const SYNCED_ENV = [
   'NEXT_PUBLIC_SUPABASE_URL',
@@ -49,6 +49,7 @@ export default defineConfig({
     external: ['playwright', 'playwright-core'],
     extensions: [
       playwright({ browsers: ['chromium'] }),
+      additionalFiles({ files: ['public/email/hunt-mark.png'] }),
       syncEnvVars(async () =>
         SYNCED_ENV.filter((name) => process.env[name]).map((name) => ({
           name,

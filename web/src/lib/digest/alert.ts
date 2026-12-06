@@ -1,7 +1,8 @@
 import { track } from '@/lib/analytics/track'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
+import { asAttachment, washImages } from '@/lib/email/inline'
 import { candidateFooter } from '@/lib/email/layout'
-import { sendEmail } from '@/lib/email/send'
+import { sendEmail, type EmailMessage } from '@/lib/email/send'
 import { cachedTitleProfiles } from '@/lib/engine/titles/label'
 import { familyFromProfile, titleKey } from '@/lib/engine/title-profile'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
@@ -32,7 +33,7 @@ interface AlertRow {
     posted_at: string | null
     first_seen_at: string
     company_id: string
-    companies: { name: string; domain: string | null; industry: string | null } | null
+    companies: { name: string; domain: string | null; website: string | null; logo_url: string | null; industry: string | null } | null
   }
 }
 
@@ -59,7 +60,17 @@ async function markAlerted(db: ServiceClient, candidateId: string, at: Date): Pr
 export type AlertResult = { status: 'sent' | 'none' | 'skipped' | 'failed'; reason?: string; items?: number }
 
 type Built =
-  | { status: 'ready'; to: string; subject: string; html: string; text: string; unsubscribeUrl: string; total: number; userId: string }
+  | {
+      status: 'ready'
+      to: string
+      subject: string
+      html: string
+      text: string
+      unsubscribeUrl: string
+      total: number
+      userId: string
+      attachments: NonNullable<EmailMessage['attachments']>
+    }
   | { status: 'none' | 'skipped'; reason?: string }
 
 /**
@@ -85,7 +96,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
   let query = db
     .from('matches')
     .select(
-      'id, verdict, score, explanation, jobs!inner(title, location_raw, status, seniority, role_family, workplace, salary_min, salary_max, salary_currency, posted_at, first_seen_at, company_id, companies(name, domain, industry))',
+      'id, verdict, score, explanation, jobs!inner(title, location_raw, status, seniority, role_family, workplace, salary_min, salary_max, salary_currency, posted_at, first_seen_at, company_id, companies(name, domain, website, logo_url, industry))',
       { count: 'exact' },
     )
     .eq('candidate_id', candidateId)
@@ -114,6 +125,8 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
       companyId: j.company_id,
       company: j.companies?.name ?? '',
       domain: j.companies?.domain ?? null,
+      logoUrl: j.companies?.logo_url ?? null,
+      website: j.companies?.website ?? null,
       title: j.title,
       score: m.score,
       verdict: m.verdict,
@@ -140,6 +153,9 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
     footer: alertFooter(unsubscribe),
     unsubscribe,
   })
+  const attachments = (
+    await washImages(items.map((i) => ({ id: i.companyId, logo_url: i.logoUrl, domain: i.domain, website: i.website })))
+  ).map(asAttachment)
   return {
     status: 'ready',
     to: profile.email,
@@ -147,6 +163,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
     total,
     userId: c.user_id,
     unsubscribeUrl: unsubscribe,
+    attachments,
   }
 }
 
@@ -159,12 +176,13 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
 export async function sendMatchAlert(db: ServiceClient, candidateId: string, slot: string, now: Date = new Date()): Promise<AlertResult> {
   const built = await buildMatchAlert(db, candidateId)
   if (built.status !== 'ready') return built
-  const { to, subject, html, text, unsubscribeUrl, total, userId } = built
+  const { to, subject, html, text, unsubscribeUrl, total, userId, attachments } = built
   const result = await sendEmail({
     to,
     subject,
     html,
     text,
+    attachments,
     idempotencyKey: `match-alert:${candidateId}:${slot}`,
     unsubscribeUrl,
     track: { candidateId, kind: 'alert' },

@@ -1,7 +1,8 @@
 import { Resend } from 'resend'
 import { withEmailTracking } from '@/lib/digest/email-track'
 import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/digest/unsubscribe'
-import { ensureUnsubscribe, unsubscribeHeaders } from '@/lib/email/layout'
+import { asAttachment, huntMarkImage } from '@/lib/email/inline'
+import { ensureUnsubscribe, HUNT_MARK_CID, unsubscribeHeaders } from '@/lib/email/layout'
 
 let client: Resend | null = null
 
@@ -43,6 +44,7 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
     ...(unsubscribeUrl ? unsubscribeHeaders(unsubscribeUrl) : {}),
     ...message.headers,
   }
+  const attachments = await withHuntMark(html, message.attachments)
   const { data, error } = await client.emails.send(
     {
       from: message.from ?? process.env.EMAIL_FROM ?? 'Hunt <hello@hunt.careers>',
@@ -52,10 +54,25 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
       html,
       text: ensured.text,
       headers: Object.keys(headers).length ? headers : undefined,
-      attachments: message.attachments,
+      attachments: attachments.length ? attachments : undefined,
     },
     message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : undefined,
   )
   if (error || !data) return { sent: false, reason: error?.message ?? 'Unknown Resend error' }
   return { sent: true, id: data.id }
+}
+
+/** Packs the wordmark into the message when the HTML asks for `cid:hunt-mark` and the caller didn't already attach it. */
+async function withHuntMark(
+  html: string,
+  attachments?: EmailMessage['attachments'],
+): Promise<NonNullable<EmailMessage['attachments']>> {
+  const list = attachments ?? []
+  if (!html.includes(`cid:${HUNT_MARK_CID}`) || list.some((a) => a.contentId === HUNT_MARK_CID)) return list
+  try {
+    return [...list, asAttachment(await huntMarkImage())]
+  } catch (error) {
+    console.error('Hunt mark could not be attached to email', error)
+    return list
+  }
 }

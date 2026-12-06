@@ -6,8 +6,18 @@ import { jobRow, planDiff, resultHash, type DiffPlan, type ExistingJob } from '.
 import { ScrapeError, toScrapeError, type ErrorClass } from './errors'
 import { runExtractor } from './extract'
 import { nextHealth, scrapeIntervalHours, type Health, type Outcome } from './health'
+import {
+  agedJobs,
+  buildScrapeEvents,
+  lineageKey,
+  recordJobEvents,
+  recordLineage,
+  staleJobIds,
+  syncLongListed,
+  tracksPostingDates,
+} from './history'
 import { uploadSnapshot } from './snapshot'
-import { isAtsMethod, needsBrowser, type ExtractResult, type Recipe, type SourceMethod } from './types'
+import { isAtsMethod, needsBrowser, type ExtractedJob, type ExtractResult, type Recipe, type SourceMethod } from './types'
 import { isFreshJob, STALE_CLOSE_REASON, validateJobs } from './validate'
 
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
@@ -105,9 +115,18 @@ async function applyPlan(db: ServiceClient, companyId: string, plan: DiffPlan): 
           rows.map((j) => jobRow(companyId, j)),
           { onConflict: 'url', ignoreDuplicates: true },
         )
-        .select('id'),
+        .select('id, url'),
     )
     jobsNew += data?.length ?? 0
+    // Link each new job to earlier listings of the same role (same company, title and location).
+    const byUrl = new Map(rows.map((j) => [j.url, j]))
+    await recordLineage(
+      db,
+      (data ?? []).flatMap((row) => {
+        const job = byUrl.get(row.url)
+        return job ? [{ job_id: row.id, lineage_key: lineageKey(companyId, job.title, job.location) }] : []
+      }),
+    )
   }
 
   for (const rows of chunk(plan.updates, 200)) {
@@ -123,6 +142,19 @@ async function applyPlan(db: ServiceClient, companyId: string, plan: DiffPlan): 
       const { error: rowError } = await db.from('jobs').update(fields).eq('id', id!)
       if (!rowError) jobsUpdated += 1
     }
+  }
+
+  // A re-dated job whose content did not change was not rewritten above, so write only its new employer date. Never
+  // touches the enrichment fields, so the job is not re-read or re-embedded.
+  const rewritten = new Set(plan.updates.map((u) => u.id))
+  const redated = plan.dateChanges.filter((d) => !rewritten.has(d.id))
+  for (const part of chunk(redated, 20)) {
+    await Promise.all(
+      part.map(async (d) => {
+        const { error } = await db.from('jobs').update({ posted_at: d.to }).eq('id', d.id)
+        if (error) throw new InfraError(error)
+      }),
+    )
   }
 
   for (const ids of chunk(plan.seenIds, 1000)) {
@@ -168,6 +200,7 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
   let quarantined = 0
   let quarantineRows: Insert<'quarantine'>[] = []
   let jobsFound = 0
+  let aged: ExtractedJob[] = []
   let contentHash: string | null = null
 
   try {
@@ -192,20 +225,32 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     const existing = await selectAll<ExistingJob>((from, to) =>
       db
         .from('jobs')
-        .select('id, external_id, url, content_hash, status, posted_at')
+        .select(
+          'id, external_id, url, content_hash, status, posted_at, title, location_raw, workplace, employment_type, salary_min, salary_max, salary_currency, closed_at, close_reason',
+        )
         .eq('company_id', companyId)
         .order('id')
         .range(from, to),
     ).catch((err) => {
       throw new InfraError(err)
     })
-    const staleIds = existing.filter((job) => job.status !== 'closed' && !isFreshJob(job.posted_at, scrapedAt)).map((job) => job.id)
+    aged = agedJobs(valid, scrapedAt)
+    const staleIds = staleJobIds(existing, fresh, scrapedAt)
     const stale = new Set(staleIds)
     for (const job of existing) if (stale.has(job.id)) job.status = 'closed'
     if (extracted.pageUnchanged) {
       // The model would read exactly what it read last time, so what it found then is still the list.
       const live = existing.filter((job) => job.status !== 'closed')
-      plan = { status: 'unchanged', guard: null, inserts: [], updates: [], seenIds: live.map((job) => job.id), missingIds: [] }
+      plan = {
+        status: 'unchanged',
+        guard: null,
+        inserts: [],
+        updates: [],
+        seenIds: live.map((job) => job.id),
+        missingIds: [],
+        reopenedIds: [],
+        dateChanges: [],
+      }
       jobsFound = live.length
       contentHash = company.last_content_hash
     } else {
@@ -216,6 +261,7 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
         authoritative: isAtsMethod(method),
         lastGoodCount:
           company.last_good_job_count == null ? null : Math.max(0, company.last_good_job_count - staleIds.length),
+        trackDates: tracksPostingDates(method),
       }
       plan = planDiff(diffInput)
       if (plan.status === 'sanity_drop' && (await dropIsConsistent(db, companyId, fresh.length))) {
@@ -229,6 +275,13 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
         must(await db.rpc('close_jobs', { p_ids: ids, p_reason: STALE_CLOSE_REASON }))
       }
       applied = await applyPlan(db, companyId, plan)
+      // History is best effort: it is written after the jobs are, and a failure never fails the scrape.
+      await recordJobEvents(db, buildScrapeEvents(companyId, plan, existing, method, scrapedAt))
+      // Postings past the age cap are not stored as jobs, but are kept (lightly) to measure how long roles stay listed.
+      // Only a clean read counts: a partial, empty or sharply smaller list says nothing about what is still up.
+      if (!extracted.pageUnchanged && (plan.status === 'success' || plan.status === 'unchanged') && !plan.guard) {
+        await syncLongListed(db, companyId, aged, { authoritative: isAtsMethod(method), complete: extracted.complete })
+      }
     }
   } catch (err) {
     // Database errors are infrastructure problems, not site problems: let the runner retry.

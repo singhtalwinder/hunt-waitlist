@@ -38,12 +38,17 @@ const PATTERNS: { method: AtsMethod; re: RegExp; config?: (m: RegExpMatchArray) 
   { method: 'jazzhr', re: /https?:\/\/([a-z0-9-]+)\.applytojob\.com/i },
   { method: 'jobvite', re: /https?:\/\/jobs\.jobvite\.com\/(?:careers\/)?([a-z0-9_-]+)/i },
   { method: 'zohorecruit', re: /https?:\/\/([a-z0-9-]+)\.zohorecruit\.(com\.au|com\.cn|com|eu|in|jp|sa|ca)\b/i, config: (m) => ({ tld: m[2].toLowerCase() }) },
+  { method: 'keka', re: /https?:\/\/([a-z0-9-]+)\.keka\.com/i },
   // The company is the GUID in `/recruiting/jobs/All/{guid}`; per-job links (`/Details/{number}`) never match.
   { method: 'paylocity', re: /https?:\/\/recruiting\.paylocity\.com\/recruiting\/jobs\/all\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i },
   // Company pages only (`/companies/{slug}`); `/projects/{id}`, `/users/…` and the rest of the host never match.
   { method: 'wantedly', re: /https?:\/\/(?:www|sg)\.wantedly\.com\/companies\/([a-z0-9_-]+)/i },
   // `/company/{numeric id}` and `/company/{id}/job/{id}`; the slug is the numeric company id.
   { method: 'green', re: /https?:\/\/(?:www\.)?green-japan\.com\/company\/(\d+)(?![\w-])/i },
+  // Only links that say "jobs": a startup's "Backed by Y Combinator" badge links to its profile (`/companies/{slug}`), and
+  // a page that mentions another YC company must not be taken for that company's board.
+  { method: 'yc', re: /https?:\/\/(?:www\.)?ycombinator\.com\/companies\/([a-z0-9_-]+)\/jobs/i },
+  { method: 'yc', re: /https?:\/\/(?:www\.)?workatastartup\.com\/companies\/([a-z0-9_-]+)/i },
 ]
 
 /** Vendor subdomains that are the vendor's own site, assets or tooling, never a customer's board. */
@@ -57,6 +62,9 @@ const VENDOR_SUBDOMAINS: Partial<Record<AtsMethod, Set<string>>> = {
   hibob: new Set(['www', 'app', 'api', 'careers', 'support', 'status']),
   jazzhr: new Set(['www', 'app', 'api', 'support', 'status', 'help']),
   zohorecruit: new Set(['www', 'app', 'api', 'recruit', 'careers', 'accounts', 'help', 'support']),
+  keka: new Set(['www', 'app', 'api', 'careers', 'cdn', 'help', 'support', 'status', 'login', 'blog', 'community']),
+  // Directory pages under `/companies/`, not companies.
+  yc: new Set(['industry', 'location', 'founders', 'hiring', 'top', 'batch', 'launches', 'jobs']),
 }
 
 // Stops at "&" and "\\" so a link inside HTML-escaped JSON (&quot;) doesn't swallow the rest of the blob.

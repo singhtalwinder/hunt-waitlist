@@ -8,6 +8,7 @@ import { fetchGem } from '../ats/gem'
 import { fetchHibob } from '../ats/hibob'
 import { fetchJazzhr } from '../ats/jazzhr'
 import { fetchJobvite } from '../ats/jobvite'
+import { fetchKeka } from '../ats/keka'
 import { describePaylocity, fetchPaylocity } from '../ats/paylocity'
 import { describeRippling, fetchRippling } from '../ats/rippling'
 import { fetchZohoRecruit } from '../ats/zohorecruit'
@@ -22,6 +23,11 @@ import { fetchRecruitee } from '../ats/recruitee'
 import { fetchTeamtailor } from '../ats/teamtailor'
 import { fetchWorkable } from '../ats/workable'
 import { describeWantedly, fetchWantedly } from '../ats/wantedly'
+import { fetchYc } from '../ats/yc'
+import { fetchAmazon } from '../ats/amazon'
+import { describeApple, fetchApple } from '../ats/apple'
+import { describeEightfold, eightfoldConfigFrom, fetchEightfold } from '../ats/eightfold'
+import { fetchGoogle, googleConfigFrom } from '../ats/google'
 import { describeWorkday, fetchWorkday, workdayConfigFrom } from '../ats/workday'
 import { renderPage } from '../browser'
 import { ScrapeError } from '../errors'
@@ -186,10 +192,22 @@ export async function runExtractor(recipe: Recipe, options: { sample?: boolean }
       return fetchZohoRecruit(requireSlug(recipe), typeof config.tld === 'string' ? config.tld : 'com')
     case 'paylocity':
       return fetchPaylocity(requireSlug(recipe))
+    case 'keka':
+      return fetchKeka(requireSlug(recipe))
     case 'wantedly':
       return fetchWantedly(requireSlug(recipe))
     case 'green':
       return fetchGreen(requireSlug(recipe))
+    case 'yc':
+      return fetchYc(requireSlug(recipe))
+    case 'eightfold':
+      return fetchEightfold(eightfoldConfigFrom(config, recipe.atsSlug))
+    case 'apple':
+      return fetchApple()
+    case 'google':
+      return fetchGoogle(googleConfigFrom(config))
+    case 'amazon':
+      return fetchAmazon()
     case 'jsonld': {
       const page = await fetchHtml(requireUrl(recipe))
       return fromPage(page.body, page.url, extractJsonLdJobs(page.body, page.url))
@@ -262,6 +280,8 @@ export const DETAIL_DESCRIPTION_METHODS = [
   'smartrecruiters',
   'workday',
   'oracle',
+  'eightfold',
+  'apple',
   'bamboohr',
   'rippling',
   'paylocity',
@@ -271,6 +291,7 @@ export const DETAIL_DESCRIPTION_METHODS = [
   'green',
   'icims',
   'breezy',
+  'yc',
   'html',
   'sitemap',
   'browser',
@@ -290,6 +311,10 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       return describeWorkday(workdayConfigFrom(recipe.config ?? {}, recipe.url), job.url)
     case 'oracle':
       return describeOracle(oracleConfigFrom(recipe.config ?? {}, recipe.url), job.url)
+    case 'eightfold':
+      return describeEightfold(eightfoldConfigFrom(recipe.config ?? {}, recipe.atsSlug), job.url)
+    case 'apple':
+      return describeApple(job.url)
     case 'bamboohr':
       return job.external_id ? describeBamboo(requireSlug(recipe), job.external_id) : null
     case 'rippling':
@@ -305,6 +330,7 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
     case 'breezy':
     case 'jazzhr':
     case 'jobvite':
+    case 'yc':
     case 'html':
     case 'sitemap':
     case 'browser':

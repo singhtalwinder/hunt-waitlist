@@ -197,7 +197,7 @@ export async function evaluateCandidate(
   return evaluation
 }
 
-export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl' | 'user_submission' | 'wantedly'
+export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl' | 'user_submission' | 'wantedly' | 'wayback' | 'workable_search' | 'web_search' | 'sec'
 
 export interface CandidateInput {
   domain: string
@@ -212,6 +212,8 @@ export interface CandidateInput {
   via?: string | null
   /** ISO country the source knows the company belongs to. Otherwise guessed from the domain's country code. */
   country?: string | null
+  /** Listed on a stock exchange: a large employer. Marked on companies we already track too (see `markListed`). */
+  listed?: boolean
   from: DiscoveredFrom
 }
 
@@ -237,6 +239,7 @@ export async function addCandidates(db: ServiceClient, rows: CandidateInput[]): 
           discovered_via_company_id: r.via ?? null,
           country: r.country ?? countryFromDomain(r.domain),
           country_source: r.country ? 'source' : countryFromDomain(r.domain) ? 'tld' : null,
+          listed: !!r.listed,
         })),
         { onConflict: 'domain', ignoreDuplicates: true },
       )
@@ -245,6 +248,20 @@ export async function addCandidates(db: ServiceClient, rows: CandidateInput[]): 
     added += data?.length ?? 0
   }
   return added
+}
+
+/**
+ * Marks companies as listed on a stock exchange, including ones we have tracked for a while: `addCandidates` leaves a
+ * known domain untouched, but a company's size is as true of the company we found last month as of a new one.
+ */
+export async function markListed(db: ServiceClient, domains: string[]): Promise<number> {
+  let marked = 0
+  for (const part of chunk([...new Set(domains)], 150)) {
+    const { data, error } = await db.from('companies').update({ listed: true }).in('domain', part).eq('listed', false).select('id')
+    if (error) throw error
+    marked += data?.length ?? 0
+  }
+  return marked
 }
 
 /** Keys (see `boardKey`) of every ATS board we already scrape, so discovery doesn't re-add them. */

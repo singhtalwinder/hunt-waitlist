@@ -63,6 +63,8 @@ const SOURCE_WEIGHT: Record<string, number> = {
   hn_hiring: 3,
   simplify: 3,
   remote_in_tech: 3,
+  // Hiring on Workable right now; only its board couldn't be guessed.
+  workable_search: 3,
   // Curated and large-employer lists name real, well-known organisations in every industry.
   industry_seeds: 3,
   wikidata: 2,

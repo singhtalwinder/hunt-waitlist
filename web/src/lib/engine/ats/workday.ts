@@ -19,7 +19,8 @@ export function parseWorkdayUrl(input: string): WorkdayConfig | null {
     const m = u.hostname.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/i)
     if (!m) return null
     const segments = u.pathname.split('/').filter(Boolean)
-    const site = segments.find((s) => !/^[a-z]{2}-[A-Z]{2}$/.test(s) && s !== 'wday' && s !== 'cxs')
+    // The API's own paths name the tenant before the site: `/wday/cxs/{tenant}/{site}/jobs`.
+    const site = segments[0] === 'wday' && segments[1] === 'cxs' ? segments[3] : segments.find((s) => !/^[a-z]{2}-[A-Z]{2}$/.test(s) && s !== 'wday' && s !== 'cxs')
     if (!site) return null
     return { host: u.hostname.toLowerCase(), tenant: m[1].toLowerCase(), site }
   } catch {

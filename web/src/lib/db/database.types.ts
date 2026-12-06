@@ -20,6 +20,7 @@ export type Database = {
           key: string
           last_sent_at: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           key: string
@@ -40,6 +41,7 @@ export type Database = {
           feedback_asked_at: string | null
           full_name: string | null
           id: string
+          last_alert_at: string | null
           last_digest_at: string | null
           last_matched_at: string | null
           last_nudge_at: string | null
@@ -56,6 +58,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email_frequency?: string
@@ -63,6 +66,7 @@ export type Database = {
           feedback_asked_at?: string | null
           full_name?: string | null
           id?: string
+          last_alert_at?: string | null
           last_digest_at?: string | null
           last_matched_at?: string | null
           last_nudge_at?: string | null
@@ -86,6 +90,7 @@ export type Database = {
           feedback_asked_at?: string | null
           full_name?: string | null
           id?: string
+          last_alert_at?: string | null
           last_digest_at?: string | null
           last_matched_at?: string | null
           last_nudge_at?: string | null
@@ -137,6 +142,7 @@ export type Database = {
           last_scraped_at: string | null
           last_success_at: string | null
           links_scanned_at: string | null
+          listed: boolean
           logo_url: string | null
           name: string
           next_scrape_at: string
@@ -149,6 +155,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           active_job_count?: number
           business_model?: string | null
@@ -181,6 +188,7 @@ export type Database = {
           last_scraped_at?: string | null
           last_success_at?: string | null
           links_scanned_at?: string | null
+          listed?: boolean
           logo_url?: string | null
           name: string
           next_scrape_at?: string
@@ -225,6 +233,7 @@ export type Database = {
           last_scraped_at?: string | null
           last_success_at?: string | null
           links_scanned_at?: string | null
+          listed?: boolean
           logo_url?: string | null
           name?: string
           next_scrape_at?: string
@@ -242,6 +251,13 @@ export type Database = {
             foreignKeyName: "companies_discovered_via_company_id_fkey"
             columns: ["discovered_via_company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "companies_discovered_via_company_id_fkey"
+            columns: ["discovered_via_company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -255,6 +271,7 @@ export type Database = {
           to_company_id: string | null
           to_domain: string
         }
+        ComputedFields: never
         Insert: {
           first_seen_at?: string
           from_company_id: string
@@ -274,7 +291,21 @@ export type Database = {
             foreignKeyName: "company_links_from_company_id_fkey"
             columns: ["from_company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_links_from_company_id_fkey"
+            columns: ["from_company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_links_to_company_id_fkey"
+            columns: ["to_company_id"]
+            isOneToOne: false
+            referencedRelation: "admin_company_state"
             referencedColumns: ["id"]
           },
           {
@@ -296,6 +327,7 @@ export type Database = {
           source: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           discovered_at?: string
@@ -319,6 +351,13 @@ export type Database = {
             foreignKeyName: "company_pages_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_pages_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -338,6 +377,7 @@ export type Database = {
           updated_at: string
           url: string | null
         }
+        ComputedFields: never
         Insert: {
           ats_slug?: string | null
           company_id: string
@@ -369,6 +409,13 @@ export type Database = {
             foreignKeyName: "company_sources_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: true
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_sources_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -384,6 +431,7 @@ export type Database = {
           sent_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           candidate_id: string
           email_id?: string | null
@@ -412,6 +460,25 @@ export type Database = {
           },
         ]
       }
+      discovery_cursors: {
+        Row: {
+          cursor: Json
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cursor?: Json
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          cursor?: Json
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       employer_submissions: {
         Row: {
           candidate_id: string | null
@@ -427,6 +494,7 @@ export type Database = {
           submitted_url: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           candidate_id?: string | null
           checked_at?: string | null
@@ -467,16 +535,89 @@ export type Database = {
             foreignKeyName: "employer_submissions_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employer_submissions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
+      }
+      insight_daily: {
+        Row: {
+          created_at: string
+          day: string
+          metrics: Json
+          scope_key: string
+          scope_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          day: string
+          metrics: Json
+          scope_key: string
+          scope_type: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          metrics?: Json
+          scope_key?: string
+          scope_type?: string
+        }
+        Relationships: []
+      }
+      insight_reports: {
+        Row: {
+          created_at: string
+          finding_ids: string[]
+          id: string
+          kind: string
+          payload: Json
+          period_key: string
+          published_at: string | null
+          rates_used: Json | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          finding_ids?: string[]
+          id?: string
+          kind: string
+          payload: Json
+          period_key: string
+          published_at?: string | null
+          rates_used?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          finding_ids?: string[]
+          id?: string
+          kind?: string
+          payload?: Json
+          period_key?: string
+          published_at?: string | null
+          rates_used?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       job_cities: {
         Row: {
           city: string
           job_id: string
         }
+        ComputedFields: never
         Insert: {
           city: string
           job_id: string
@@ -488,6 +629,73 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "job_cities_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_cities_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_events: {
+        Row: {
+          at: string
+          company_id: string
+          detail: Json
+          event: string
+          id: number
+          job_id: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          company_id: string
+          detail?: Json
+          event: string
+          id?: never
+          job_id: string
+          reason?: string | null
+        }
+        Update: {
+          at?: string
+          company_id?: string
+          detail?: Json
+          event?: string
+          id?: never
+          job_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_events_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_events_job_id_fkey"
             columns: ["job_id"]
             isOneToOne: false
             referencedRelation: "jobs"
@@ -520,6 +728,7 @@ export type Database = {
           years_max: number | null
           years_min: number | null
         }
+        ComputedFields: never
         Insert: {
           clearance?: string | null
           confidence?: string | null
@@ -573,6 +782,44 @@ export type Database = {
             foreignKeyName: "job_facts_job_id_fkey"
             columns: ["job_id"]
             isOneToOne: true
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_facts_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_lineage: {
+        Row: {
+          job_id: string
+          lineage_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          job_id: string
+          lineage_key: string
+        }
+        Update: {
+          job_id?: string
+          lineage_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_lineage_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_lineage_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
             referencedRelation: "jobs"
             referencedColumns: ["id"]
           },
@@ -617,6 +864,7 @@ export type Database = {
           verified_at: string | null
           workplace: string
         }
+        ComputedFields: never
         Insert: {
           apply_url?: string | null
           close_reason?: string | null
@@ -698,6 +946,83 @@ export type Database = {
             foreignKeyName: "jobs_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "jobs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      long_listed: {
+        Row: {
+          company_id: string
+          countries: string[]
+          ended_at: string | null
+          first_seen_at: string
+          id: string
+          job_key: string
+          last_seen_at: string
+          lineage_key: string | null
+          location_raw: string | null
+          missing_count: number
+          posted_at: string
+          role_family: string | null
+          title: string
+          url: string
+          workplace: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          countries?: string[]
+          ended_at?: string | null
+          first_seen_at?: string
+          id?: string
+          job_key: string
+          last_seen_at?: string
+          lineage_key?: string | null
+          location_raw?: string | null
+          missing_count?: number
+          posted_at: string
+          role_family?: string | null
+          title: string
+          url: string
+          workplace?: string
+        }
+        Update: {
+          company_id?: string
+          countries?: string[]
+          ended_at?: string | null
+          first_seen_at?: string
+          id?: string
+          job_key?: string
+          last_seen_at?: string
+          lineage_key?: string | null
+          location_raw?: string | null
+          missing_count?: number
+          posted_at?: string
+          role_family?: string | null
+          title?: string
+          url?: string
+          workplace?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "long_listed_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "long_listed_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -710,6 +1035,7 @@ export type Database = {
           run_started_at: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           candidate_id: string
           progress?: Json
@@ -746,6 +1072,7 @@ export type Database = {
           updated_at: string
           verdict: string
         }
+        ComputedFields: never
         Insert: {
           candidate_id: string
           created_at?: string
@@ -784,6 +1111,13 @@ export type Database = {
             foreignKeyName: "matches_job_id_fkey"
             columns: ["job_id"]
             isOneToOne: false
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
             referencedRelation: "jobs"
             referencedColumns: ["id"]
           },
@@ -797,6 +1131,7 @@ export type Database = {
           properties: Json
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -831,6 +1166,7 @@ export type Database = {
           role: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -861,6 +1197,7 @@ export type Database = {
           resolved_at: string | null
           scrape_run_id: string | null
         }
+        ComputedFields: never
         Insert: {
           company_id?: string | null
           created_at?: string
@@ -880,6 +1217,13 @@ export type Database = {
           scrape_run_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "quarantine_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "quarantine_company_id_fkey"
             columns: ["company_id"]
@@ -919,6 +1263,7 @@ export type Database = {
           status: string
           trigger_run_id: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id?: string | null
           company_id: string
@@ -968,6 +1313,13 @@ export type Database = {
             foreignKeyName: "scrape_runs_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "admin_company_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scrape_runs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -983,6 +1335,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           current_period_end?: string | null
           price_id?: string | null
@@ -1013,6 +1366,7 @@ export type Database = {
           shape: string
           title_key: string
         }
+        ComputedFields: never
         Insert: {
           confidence: string
           family: string
@@ -1040,6 +1394,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -1066,6 +1421,7 @@ export type Database = {
           waitlist_id: string
           work_type: string[] | null
         }
+        ComputedFields: never
         Insert: {
           country?: string | null
           created_at?: string
@@ -1173,7 +1529,16 @@ export type Database = {
       }
     }
     Functions: {
-      admin_overview: { Args: never; Returns: Json }
+      admin_overview: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_pipeline: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bucket: string
+          entity: string
+          n: number
+          reason: string
+        }[]
+      }
       claim_due_companies: {
         Args: { p_lease_minutes?: number; p_limit: number }
         Returns: {
@@ -1181,25 +1546,77 @@ export type Database = {
           method: string
         }[]
       }
-      jobs_needing_facts: {
-        Args: { p_limit?: number; p_countries?: string[] }
+      claim_evaluation_candidates: {
+        Args: { p_ids: string[]; p_lease_minutes?: number; p_limit: number }
         Returns: {
-          company_name: string | null
-          department: string | null
-          description: string | null
+          company_id: string
+          discovered_from: string
+          domain: string
+          industry: string
+          region: string
+        }[]
+      }
+      close_jobs: {
+        Args: { p_ids: string[]; p_reason: string }
+        Returns: number
+      }
+      insight_friction: {
+        Args: {
+          p_exclude?: string[]
+          p_from: string
+          p_now?: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      insight_snapshot: {
+        Args: { p_exclude?: string[]; p_rates: Json }
+        Returns: {
+          metrics: Json
+          scope_key: string
+          scope_type: string
+        }[]
+      }
+      insight_stats: {
+        Args: {
+          p_cohort_before?: string
+          p_exclude?: string[]
+          p_from: string
+          p_rates: Json
+          p_to: string
+        }
+        Returns: Json
+      }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      job_location_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          kind: string
+          n: number
+          role_family: string
+          value: string
+        }[]
+      }
+      jobs_needing_facts: {
+        Args: { p_countries?: string[]; p_limit?: number }
+        Returns: {
+          company_name: string
+          department: string
+          description: string
           id: string
-          location_raw: string | null
+          location_raw: string
           title: string
         }[]
       }
-      titles_needing_profile: {
-        Args: { p_limit?: number; p_countries?: string[]; p_scope_regions?: string[] }
-        Returns: { title: string }[]
+      mark_jobs_missing: {
+        Args: { p_ids: string[] }
+        Returns: {
+          job_id: string
+          missing_count: number
+          status: string
+        }[]
       }
-      admin_pipeline: {
-        Args: Record<PropertyKey, never>
-        Returns: { entity: string; bucket: string; reason: string; n: number }[]
-      }
+      mark_jobs_seen: { Args: { p_ids: string[] }; Returns: number }
       market_health: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1216,6 +1633,7 @@ export type Database = {
           unevaluated: number
         }[]
       }
+      product_stats: { Args: { p_since: string }; Returns: Json }
       refresh_company_countries: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -1224,40 +1642,6 @@ export type Database = {
         Args: { p_countries: string[]; p_scope_regions?: string[] }
         Returns: number
       }
-      claim_evaluation_candidates: {
-        Args: { p_ids: string[]; p_lease_minutes?: number; p_limit: number }
-        Returns: {
-          company_id: string
-          discovered_from: string
-          domain: string
-          industry: string | null
-          region: string
-        }[]
-      }
-      close_jobs: {
-        Args: { p_ids: string[]; p_reason: string }
-        Returns: number
-      }
-      is_admin: { Args: never; Returns: boolean }
-      job_location_counts: {
-        Args: never
-        Returns: {
-          kind: string
-          n: number
-          role_family: string
-          value: string
-        }[]
-      }
-      mark_jobs_missing: {
-        Args: { p_ids: string[] }
-        Returns: {
-          job_id: string
-          missing_count: number
-          status: string
-        }[]
-      }
-      mark_jobs_seen: { Args: { p_ids: string[] }; Returns: number }
-      product_stats: { Args: { p_since: string }; Returns: Json }
       run_stats: {
         Args: { p_since: string }
         Returns: {
@@ -1275,10 +1659,10 @@ export type Database = {
           p_countries?: string[]
           p_employment_types?: string[]
           p_exclude_company_ids?: string[]
+          p_exclude_industries?: string[]
           p_languages?: string[]
           p_limit?: number
           p_max_years?: number
-          p_exclude_industries?: string[]
           p_regions?: string[]
           p_role_families?: string[]
           p_scope_regions?: string[]
@@ -1291,6 +1675,18 @@ export type Database = {
           similarity: number
         }[]
       }
+      strike_long_listed: { Args: { p_ids: string[] }; Returns: number }
+      titles_needing_profile: {
+        Args: {
+          p_countries?: string[]
+          p_limit?: number
+          p_scope_regions?: string[]
+        }
+        Returns: {
+          title: string
+        }[]
+      }
+      touch_long_listed: { Args: { p_ids: string[] }; Returns: number }
     }
     Enums: {
       [_ in never]: never

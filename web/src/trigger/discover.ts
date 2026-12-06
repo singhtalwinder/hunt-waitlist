@@ -4,8 +4,11 @@ import { trackUsage } from '@/lib/ai/telemetry'
 import { closeBrowser } from '@/lib/engine/browser'
 import { addCandidates } from '@/lib/engine/discover'
 import { backfillIndustries, backfillRoleFamilies, databaseHealthy } from '@/lib/engine/discovery/backfill'
-import { CORE_BOARD_METHODS, EUROPE_BOARD_METHODS, runBoardDiscovery } from '@/lib/engine/discovery/boards'
-import { requeueCandidates } from '@/lib/engine/discovery/requeue'
+import { runCommonCrawlArchive, runWaybackStep } from '@/lib/engine/discovery/archive'
+import { CORE_BOARD_METHODS, ENTERPRISE_BOARD_METHODS, EUROPE_BOARD_METHODS, MORE_BOARD_METHODS, crawlOffsetFor, resolvePlaceholderDomains, reviveBoardOnly, runBoardDiscovery } from '@/lib/engine/discovery/boards'
+import { runWebSearch } from '@/lib/engine/discovery/web-search'
+import { runWorkableSearch } from '@/lib/engine/discovery/workable-search'
+import { requeueCandidates, requeueListed } from '@/lib/engine/discovery/requeue'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '@/lib/engine/discovery/run'
 import { fetchA16z, ycRegion } from '@/lib/engine/discovery/sources'
 import { rootDomain } from '@/lib/engine/text'
@@ -123,6 +126,12 @@ export const evaluateCandidates = schedules.task({
       return {}
     })
     logger.info('Re-queued candidates for evaluation', requeued)
+    // Listed companies rejected before they got the heavier read (bot walls read as "unreachable", custom careers sites).
+    const requeuedListed = await requeueListed(createServiceClient()).catch((err) => {
+      logger.warn('Could not re-queue listed companies', { error: String(err?.message ?? err) })
+      return 0
+    })
+    logger.info('Re-queued listed companies for evaluation', { requeuedListed })
     const slot = evaluateSlot()
     await evaluateCandidatesNow.batchTrigger(
       Array.from({ length: EVALUATE_WORKERS }, (_, i) => ({
@@ -156,7 +165,7 @@ export const evaluateCandidatesNow = task({
   },
 })
 
-type YcCompany = { name: string; website: string; status: string; isHiring: boolean; regions: string[] }
+type YcCompany = { name: string; slug?: string; website: string; status: string; isHiring: boolean; regions: string[] }
 
 /** Picks up newly listed YC companies hiring anywhere in the world (daily). */
 export const discoverYc = schedules.task({
@@ -172,7 +181,8 @@ export const discoverYc = schedules.task({
       const domain = c.website ? rootDomain(c.website) : null
       const region = ycRegion(c.regions)
       if (c.status !== 'Active' || !domain || !region) return []
-      return [{ domain, name: c.name, website: c.website, region, from: 'yc' as const }]
+      // YC lists the company's openings on its own page, so a hiring YC company brings its job source with it.
+      return [{ domain, name: c.name, website: c.website, region, from: 'yc' as const, ...(c.slug ? { hint: { method: 'yc' as const, atsSlug: c.slug } } : {}) }]
     })
     const added = await addCandidates(createServiceClient(), rows)
     return { listed: companies.length, inMarket: rows.length, added }
@@ -216,9 +226,11 @@ export const discoverSources = schedules.task({
 
 /**
  * Every company on Greenhouse, Lever, Ashby and Workable, listed from Common Crawl's index of job-board URLs. Each
- * board is read from the vendor's API and activated directly when it has a company behind it, so this needs none
- * of the website detection that candidates go through. A run works for about an hour on a random slice of what's
- * new; the backlog drains over the days, and boards already looked at are not repeated.
+ * board is read from the vendor's API and activated directly, so this needs none of the website detection that
+ * candidates go through; a board whose company site can't be found is tracked by the board alone. A run works for
+ * about an hour on a random slice of what's new; the backlog drains over the days, and boards already looked at are
+ * not repeated. Each run reads one of the three newest crawls (`crawlOffsetFor`), so over three days all of them are
+ * covered, because each crawl holds boards the others missed.
  */
 export const discoverBoards = schedules.task({
   id: 'discover-boards',
@@ -232,7 +244,7 @@ export const discoverBoards = schedules.task({
         limit: 20_000,
         concurrency: 6,
         maxMs: 55 * 60_000,
-        crawl: { crawls: 1, methods: CORE_BOARD_METHODS },
+        crawl: { crawls: 1, crawlOffset: crawlOffsetFor(), methods: CORE_BOARD_METHODS },
         log,
       })
       logger.info('Board discovery finished', { ...summary })
@@ -256,11 +268,148 @@ export const discoverBoardsEu = schedules.task({
         limit: 20_000,
         concurrency: 6,
         maxMs: 55 * 60_000,
-        crawl: { crawls: 1, methods: EUROPE_BOARD_METHODS },
+        crawl: { crawls: 1, crawlOffset: crawlOffsetFor(), methods: EUROPE_BOARD_METHODS },
         log,
       })
       logger.info('EU board discovery finished', { ...summary })
       return summary
+    }),
+})
+
+/**
+ * The smaller vendors whose boards can be listed (BambooHR, Jobvite, Rippling, Gem, HiBob, Breezy, JazzHR, iCIMS,
+ * Zoho Recruit), mined the same way as the others on their own schedule.
+ */
+export const discoverBoardsMore = schedules.task({
+  id: 'discover-boards-more',
+  cron: '30 9 * * *',
+  machine: 'medium-1x',
+  maxDuration: 5400,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-more', async (db) => {
+      const summary = await runBoardDiscovery(db, {
+        limit: 20_000,
+        concurrency: 4,
+        maxMs: 55 * 60_000,
+        crawl: { crawls: 1, crawlOffset: crawlOffsetFor(), methods: MORE_BOARD_METHODS },
+        log,
+      })
+      logger.info('More board discovery finished', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * Workday and Oracle, where most large employers post, listed the same way. Workday turns away datacenter IPs, so
+ * without `WORKDAY_PROXY_URL` its boards mostly come back refused; the run then stops trying them and leaves them for later.
+ */
+export const discoverBoardsEnterprise = schedules.task({
+  id: 'discover-boards-enterprise',
+  cron: '0 11 * * *',
+  machine: 'medium-1x',
+  maxDuration: 5400,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-enterprise', async (db) => {
+      const summary = await runBoardDiscovery(db, {
+        limit: 20_000,
+        concurrency: 4,
+        maxMs: 55 * 60_000,
+        crawl: { crawls: 1, crawlOffset: crawlOffsetFor(), methods: ENTERPRISE_BOARD_METHODS },
+        log,
+      })
+      logger.info('Enterprise board discovery finished', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * Every older Common Crawl crawl, one per run and every vendor, walking back to the first crawl once. The daily board
+ * tasks only read the three newest, and each crawl holds boards the others missed. Does nothing once the walk is done.
+ */
+export const discoverBoardsArchive = schedules.task({
+  id: 'discover-boards-archive',
+  cron: '30 */3 * * *',
+  machine: 'medium-1x',
+  maxDuration: 5400,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-archive', async (db) => {
+      const summary = await runCommonCrawlArchive(db, { probeMs: 55 * 60_000, log })
+      logger.info('Common Crawl archive', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * The Wayback Machine's URL index for every vendor, read a part at a time (its pages are slow), then the new boards in that
+ * part probed. It still holds the vendors that block Common Crawl, Lever above all. A finished walk starts again after 90 days.
+ */
+export const discoverBoardsWayback = schedules.task({
+  id: 'discover-boards-wayback',
+  cron: '0 */2 * * *',
+  machine: 'medium-1x',
+  maxDuration: 5400,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-wayback', async (db) => {
+      const summary = await runWaybackStep(db, { readMs: 25 * 60_000, probeMs: 50 * 60_000, log })
+      logger.info('Wayback boards', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * Every employer hiring on Workable, from Workable's own job search: each company's board is guessed and proven, or the
+ * company becomes a candidate. Paced by Workable's board API, so it works through the list an hour at a time.
+ */
+export const discoverWorkableSearch = schedules.task({
+  id: 'discover-workable-search',
+  cron: '40 * * * *',
+  machine: 'small-1x',
+  maxDuration: 3600,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-workable-search', async (db) => {
+      const summary = await runWorkableSearch(db, { batch: 500, maxMs: 45 * 60_000, log })
+      logger.info('Workable search', { ...summary })
+      return summary
+    }),
+})
+
+/** Job boards from search results (`site:jobs.lever.co engineer`). Needs `BRAVE_SEARCH_API_KEY`; spends `WEB_SEARCH_DAILY_QUERIES` a day. */
+export const discoverBoardsWebSearch = schedules.task({
+  id: 'discover-boards-web-search',
+  cron: '30 10 * * *',
+  machine: 'medium-1x',
+  maxDuration: 3600,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('discover-boards-web-search', async (db) => {
+      const summary = await runWebSearch(db, { probeMs: 40 * 60_000, log })
+      logger.info('Web search boards', { ...summary })
+      return summary
+    }),
+})
+
+/**
+ * Takes on the job boards earlier runs turned down only because the company's site couldn't be found (they are tracked
+ * by their board now), a slice a day so the jobs they bring don't arrive all at once, then looks again for the site of
+ * companies tracked that way (each at most once a month) and moves them onto it when it turns up.
+ */
+export const adoptBoardOnly = schedules.task({
+  id: 'adopt-board-only',
+  cron: '0 6 * * *',
+  machine: 'medium-1x',
+  maxDuration: 3600,
+  queue: { concurrencyLimit: 1 },
+  run: async () =>
+    guarded('adopt-board-only', async (db) => {
+      const revived = await reviveBoardOnly(db, { limit: 400, concurrency: 6, maxMs: 25 * 60_000, log })
+      const resolved = await resolvePlaceholderDomains(db, { limit: 300, concurrency: 4, maxMs: 20 * 60_000, log })
+      logger.info('Board-only companies', { revived, resolved })
+      return { revived, resolved }
     }),
 })
 

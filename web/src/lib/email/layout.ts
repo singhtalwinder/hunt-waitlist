@@ -32,12 +32,28 @@ export const gray = { 50: '#f9fafb', 100: '#f3f4f6', 200: '#e5e7eb', 400: '#9ca3
 export const FONT_HEADING = "'Plus Jakarta Sans','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 export const FONT_BODY = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
+/** Inline Hunt wordmark. `sendEmail` attaches the PNG when the HTML references this. */
+export const HUNT_MARK_CID = 'hunt-mark'
+export const HUNT_MARK_SRC = `cid:${HUNT_MARK_CID}`
+/** Blurred company-logo tile in the matches teaser. */
+export const washCid = (companyId: string) => `wash-${companyId}`
+
 /**
  * The app's look in an email: Inter and Plus Jakarta Sans (loaded where the client allows web fonts, otherwise the
  * system stack), neutral grays, and content sitting directly on the page like cards in the app, not boxed in a panel.
- * `logoSrc` is the wordmark image's URL (or a `cid:` reference to an inline one).
+ * `logoSrc` defaults to the inline wordmark (`cid:hunt-mark`); pass a URL only for a hosted preview.
  */
-export function brandEmailLayout({ preheader, body, footer, logoSrc }: { preheader: string; body: string; footer?: string; logoSrc?: string }): string {
+export function brandEmailLayout({
+  preheader,
+  body,
+  footer,
+  logoSrc = HUNT_MARK_SRC,
+}: {
+  preheader: string
+  body: string
+  footer?: string
+  logoSrc?: string
+}): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hunt</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">

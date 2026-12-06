@@ -10,9 +10,10 @@ import { extractHtmlJobs, extractOutboundDomains } from '../extract/html'
 import { extractJsonLdJobs } from '../extract/jsonld'
 import { fetchHtml } from '../http'
 import { parseLocation, type MarketRegion } from '../location'
-import { absoluteUrl, cleanText, htmlToText, normalizeUrl } from '../text'
+import { absoluteUrl, cleanText, htmlToText, normalizeUrl, rootDomain } from '../text'
 import { emptyJob, type RawJob, type Recipe } from '../types'
 import { validateJobs } from '../validate'
+import { vendorWebsite } from './board-evidence'
 import { dominantJobPrefix } from './urls'
 
 /**
@@ -265,6 +266,20 @@ function dedupe(jobs: RawJob[]): RawJob[] {
   })
 }
 
+/** A list this long is believed on its link pattern alone. Shorter ones must prove every job (see `smallListTrusted`). */
+export const MIN_JOBS = 3
+
+/**
+ * Small employers often have one or two openings, and a list that short is also what nav links and marketing
+ * pages look like. So a list under `MIN_JOBS` is accepted only when every one of its jobs was opened and read as
+ * a real posting: no job left unchecked, none that turned out not to be one.
+ */
+export function smallListTrusted(jobCount: number, sampled: { isJobPosting: boolean }[]): boolean {
+  if (jobCount >= MIN_JOBS) return true
+  if (jobCount === 0) return false
+  return sampled.length >= jobCount && sampled.every((s) => s.isJobPosting)
+}
+
 function pickSamples(jobs: RawJob[], n: number): string[] {
   const urls = jobs.map((j) => String(j.url))
   if (urls.length <= n) return urls
@@ -476,12 +491,17 @@ export async function discoverJobsWithAgent(input: AgentInput): Promise<AgentOut
     // A linked ATS board is only believed once it returns jobs. The first match is not always a real board.
     for (const ats of findAtsFingerprints(`${page.url}\n${page.html}`).slice(0, 4)) {
       const recipe = recipeFromFingerprint(ats)
+      // A page that links to some YC company's jobs is not that company's careers page unless YC says the website is this one.
+      if (ats.method === 'yc' && (await vendorWebsite(recipe)) !== (rootDomain(input.domain) ?? input.domain.toLowerCase())) {
+        trail.push({ kind: 'note', url: page.url, rendered: page.rendered, detail: `ATS link ${ats.method}:${ats.slug} → not this company's page; ignored` })
+        continue
+      }
       const jobs = await proveRecipe(recipe)
       trail.push({ kind: 'note', url: page.url, rendered: page.rendered, detail: `ATS link ${ats.method}:${ats.slug} → ${jobs ?? 'failed'}` })
       if (jobs) return finish({ status: 'ats', reason: `${jobs} jobs on ${ats.method}:${ats.slug}`, ats, atsJobs: jobs, recipe, recipeKind: 'ats', listingUrl: page.url, rendered: page.rendered })
     }
     // Linked from the company's own site but not readable from here (blocked, or no openings right now): still the right recipe.
-    const linked = findAtsFingerprints(`${page.url}\n${page.html}`)[0]
+    const linked = findAtsFingerprints(`${page.url}\n${page.html}`).filter((f) => f.method !== 'yc')[0]
     if (linked) return finish({ status: 'ats', reason: `${linked.method}:${linked.slug} is linked but returned no jobs (blocked or empty)`, ats: linked, atsJobs: 0, recipe: recipeFromFingerprint(linked), recipeKind: 'ats', listingUrl: page.url, rendered: page.rendered })
 
     const digest = hopDigest(page.html, page.url, HOP_MAX_CHARS, HOP_TEXT_CHARS)
@@ -516,7 +536,8 @@ async function readListing(
   const readOnce = async (p: LoadedPage) => {
     // Free extractors first: structured data, then job-looking links.
     const jsonLd = validateJobs(extractJsonLdJobs(p.html, p.url)).valid
-    if (jsonLd.length >= 3) return { jobs: jsonLd as unknown as RawJob[], by: 'jsonld' as const, next: null, total: null }
+    // Structured postings are proof on their own; a list shorter than `MIN_JOBS` still has to pass `smallListTrusted` below.
+    if (jsonLd.length >= 1) return { jobs: jsonLd as unknown as RawJob[], by: 'jsonld' as const, next: null, total: null }
     const html = validateJobs(extractHtmlJobs(p.html, p.url)).valid as unknown as RawJob[]
     if (html.length >= 3) {
       // The link heuristics can miss jobs whose titles they don't recognise. One model read shows what they missed;
@@ -546,7 +567,7 @@ async function readListing(
     }
   }
   trail.push({ kind: 'listing', url: page.url, rendered: page.rendered, detail: `${read.jobs.length} jobs via ${read.by}${read.next ? `, next page ${read.next}` : ''}${read.total ? `, page says ${read.total} total` : ''}` })
-  if (read.jobs.length < 3) return finish({ status: 'none', reason: `Listing page ${page.url} yielded ${read.jobs.length} jobs`, listingUrl: page.url, rendered: page.rendered })
+  if (read.jobs.length < 1) return finish({ status: 'none', reason: `Listing page ${page.url} yielded ${read.jobs.length} jobs`, listingUrl: page.url, rendered: page.rendered })
 
   let jobs = dedupe(read.jobs)
   const sampled = await Promise.all(pickSamples(jobs, SAMPLE_DETAILS).map((u) => readDetail(meter, u, page.rendered).catch(() => null)))
@@ -555,6 +576,9 @@ async function readListing(
 
   const real = samples.filter((x) => x.isJobPosting)
   const fake = samples.filter((x) => !x.isJobPosting)
+  if (jobs.length < MIN_JOBS && !smallListTrusted(jobs.length, samples)) {
+    return finish({ status: 'none', reason: `Listing page ${page.url} yielded only ${jobs.length} job${jobs.length === 1 ? '' : 's'}, not all confirmed as postings`, listingUrl: page.url, rendered: page.rendered, jobs, extractedBy: read.by, samples, sampleNoise: fake.length })
+  }
   if (samples.length && real.length === 0) {
     return finish({ status: 'none', reason: 'Sampled job links are not job postings', listingUrl: page.url, rendered: page.rendered, jobs, extractedBy: read.by, samples, sampleNoise: fake.length })
   }
@@ -575,7 +599,9 @@ async function readListing(
       }
     }
   }
-  if (jobs.length < 3) return finish({ status: 'none', reason: `Only ${jobs.length} jobs left after removing non-job links`, listingUrl: page.url, rendered: page.rendered, samples, sampleNoise: fake.length })
+  if (jobs.length < MIN_JOBS && !(fake.length === 0 && smallListTrusted(jobs.length, samples))) {
+    return finish({ status: 'none', reason: `Only ${jobs.length} jobs left after removing non-job links`, listingUrl: page.url, rendered: page.rendered, samples, sampleNoise: fake.length })
+  }
   const prefix = dominantJobPrefix(jobs.map((j) => String(j.url)), 0.7)?.prefix ?? null
 
   const choice = await chooseRecipe(meter, page, jobs, prefix, slugRule)

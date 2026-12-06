@@ -4,20 +4,8 @@ import { ImageResponse } from 'next/og'
 import sharp from 'sharp'
 import { escapeHtml } from './layout'
 
+export { asAttachment, type InlineImage } from './inline'
 export { blurredLogoPng, logoPng } from './wash'
-
-/**
- * Images for email, sent inline (`cid:` references) rather than hosted: SVG logos don't render in Gmail or Outlook, and a
- * hosted image of a locked listing would be a public URL anyone could open. Each message carries its own pixels.
- */
-export interface InlineImage {
-  cid: string
-  filename: string
-  content: Buffer
-  contentType: 'image/png'
-}
-
-export const asAttachment = (i: InlineImage) => ({ filename: i.filename, content: i.content, contentType: i.contentType, contentId: i.cid })
 
 /** The logo `<img>` for a role, or a letter tile in the company's initial when it has no logo. */
 export function logoHtml(cid: string | null, company: string, size = 40): string {

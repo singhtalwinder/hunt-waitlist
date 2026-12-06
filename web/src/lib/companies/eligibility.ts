@@ -1,4 +1,5 @@
 import { isRecruitmentFirm } from '@/lib/live/recruiters'
+import { isPlaceholderDomain } from './identity'
 import { companySlug, domainCandidates } from './slug'
 
 /** Below this many open roles a company has no page (the URL 404s), the same rule as thin location pages. */
@@ -20,6 +21,8 @@ export interface PageCandidate {
  */
 export function companyPageSlug(c: PageCandidate): string | null {
   if (c.status !== 'active' || c.active_job_count < MIN_COMPANY_ROLES || isRecruitmentFirm(c)) return null
+  // A company known only by its job board has no site to build a page around.
+  if (isPlaceholderDomain(c.domain)) return null
   const slug = companySlug(c.domain)
   // The page finds its company from the slug alone, so a domain that can't be rebuilt from its slug has no page.
   return domainCandidates(slug).includes(c.domain.trim().toLowerCase()) ? slug : null

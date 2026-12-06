@@ -15,8 +15,8 @@ export interface RequeueRule {
   engineChangedAt?: string
 }
 
-/** The engine learned Gem, Rippling, HiBob, JazzHR, Jobvite, Zoho Recruit and Paylocity at about this time. */
-const NEW_ATS_BOARDS_AT = '2026-12-05T06:00:00Z'
+/** The engine learned Gem, Rippling, HiBob, JazzHR, Jobvite, Zoho Recruit and Paylocity on 12-05, and Keka on 12-06. */
+const NEW_ATS_BOARDS_AT = '2026-12-06T12:00:00Z'
 
 export const REQUEUE_RULES: readonly RequeueRule[] = [
   // A bug or an outage, not a verdict about the company.
@@ -81,4 +81,48 @@ export async function requeueCandidates(
     room -= ids.length
   }
   return out
+}
+
+/**
+ * When listed companies started getting the browser, a model and the AI-guided agent whatever their region. A listed
+ * company judged before then was read with plain HTTP, which is what fails on the bot walls and custom careers sites of
+ * large employers.
+ */
+export const LISTED_REREAD_AT = '2026-12-06T12:00:00Z'
+
+/** Verdicts a heavier read can overturn. "No open roles" and "agency" are about the company, not about what we could read. */
+export const LISTED_REREAD_REASONS = [
+  'Site unreachable%',
+  'No job source found on the site%',
+  'No readable job source%',
+  'Source is a guess%',
+  'None of the % roles has a usable location%',
+] as const
+
+/** Listed companies put back per call. They cost a browser and a model each, so they go back a few at a time. */
+export const LISTED_REQUEUE_PER_RUN = 10
+
+/**
+ * Puts listed companies whose verdict was made before they got the heavier read back in the evaluation queue, a few per
+ * call. Unlike `requeueCandidates`, rejected companies come back too: "site unreachable" is a rejection, and for a listed
+ * company it is more often a bot wall than a dead site. Each is re-read once; the new verdict is dated after the cutoff.
+ */
+export async function requeueListed(db: ServiceClient, perRun = LISTED_REQUEUE_PER_RUN): Promise<number> {
+  const { data, error } = await db
+    .from('companies')
+    .select('id')
+    .eq('listed', true)
+    .in('status', ['candidate', 'rejected'])
+    .not('evaluated_at', 'is', null)
+    .lt('evaluated_at', LISTED_REREAD_AT)
+    // In a filter string PostgREST's wildcard is `*`, not `%`.
+    .or(LISTED_REREAD_REASONS.map((reason) => `review_reason.like.${reason.replace(/%/g, '*')}`).join(','))
+    .order('evaluated_at', { ascending: true })
+    .limit(perRun)
+  if (error) throw error
+  const ids = (data ?? []).map((row) => row.id)
+  if (!ids.length) return 0
+  const { error: updateError } = await db.from('companies').update({ status: 'candidate', evaluated_at: null, evaluation_claimed_at: null }).in('id', ids)
+  if (updateError) throw updateError
+  return ids.length
 }

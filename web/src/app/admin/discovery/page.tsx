@@ -3,11 +3,12 @@ import { ActionForm } from '@/components/admin/action-form'
 import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { Input } from '@/components/ui/input'
 import { SOURCE_METHODS } from '@/lib/engine/types'
+import { companyWebsite } from '@/lib/companies/identity'
 import { createServiceClient } from '@/lib/supabase/service'
 import { requeueCandidates, reviewCandidate, updateRecipe } from '../actions'
 
 const PAGE_SIZE = 50
-const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'outbound_link', 'ats_probe', 'manual', 'user_submission']
+const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'sec', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'wayback', 'workable_search', 'web_search', 'outbound_link', 'ats_probe', 'manual', 'user_submission']
 const VIEWS = ['review', 'unevaluated', 'rejected'] as const
 const KINDS = ['guess', 'timeout', 'unreadable', 'empty', 'unsupported'] as const
 type View = (typeof VIEWS)[number]
@@ -179,9 +180,13 @@ export default async function DiscoveryPage({ searchParams }: PageProps<'/admin/
                   {c.name}
                 </Link>
                 <div className="text-xs text-slate-500">
-                  <a href={c.website ?? `https://${c.domain}`} target="_blank" rel="noreferrer" className="hover:underline">
-                    {c.domain} ↗
-                  </a>
+                  {companyWebsite(c) ? (
+                    <a href={companyWebsite(c)!} target="_blank" rel="noreferrer" className="hover:underline">
+                      {c.domain} ↗
+                    </a>
+                  ) : (
+                    <span>job board only</span>
+                  )}
                   {c.careers_url && (
                     <>
                       {' · '}

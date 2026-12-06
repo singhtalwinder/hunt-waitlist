@@ -6,6 +6,7 @@
  */
 import * as cheerio from 'cheerio'
 import { countryFromName } from '@/lib/candidate/countries'
+import { isPlaceholderDomain } from '@/lib/companies/identity'
 import { fetchHtml } from '../http'
 
 export const SIZE_BANDS = ['1-10', '11-50', '51-200', '201-1000', '1001-10000', '10000+'] as const
@@ -131,6 +132,7 @@ export interface CompanyEvidence {
 
 /** Reads the homepage and, if linked, the About page. Never throws: a site that won't load just yields no evidence. */
 export async function fetchEvidence(domain: string): Promise<CompanyEvidence> {
+  if (isPlaceholderDomain(domain)) return { text: null, org: null }
   try {
     const home = await fetchHtml(`https://${domain}`, { retries: 0, timeoutMs: 10_000 })
     const $ = cheerio.load(home.body)

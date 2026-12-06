@@ -5,9 +5,9 @@ import { extractOutboundDomains } from '../extract/html'
 import { sitemapConfigFrom } from '../extract/sitemap'
 import { diagnoseNoSource, unsupportedAts } from './diagnose'
 import { candidatePriority, dedupeByLabel, domainLabel, pickHubLinks } from './links'
-import { evaluationFlags, pastEvaluationBudget } from './run'
+import { evaluationFlags, LISTED_PRIORITY, pastEvaluationBudget } from './run'
 import { crawlSitemaps, parseSitemap, sitemapsFromRobots } from './sitemaps'
-import { boardKey, orderWikidataJobs, parseA16zPortfolio, wikidataJobs, wikidataKindQuery, wikidataQuery, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
+import { boardKey, orderWikidataJobs, parseA16zPortfolio, secCandidates, secDisplayName, pickDomainMatch, secNameVariants, wikidataCandidates, wikidataJobs, wikidataListedQuery, wikidataKindQuery, wikidataQuery, parseHnPost, parseRemoteInTech, recipeFromUrl, simplifyCandidates } from './sources'
 import { dominantJobPrefix, isJobDetailUrl, listingScore } from './urls'
 
 describe('listing page detection', () => {
@@ -319,6 +319,16 @@ describe('evaluation tiers', () => {
     expect(evaluationFlags('eu', {}, policy, { country: 'FR', demanded })).toEqual({ allowBrowser: true, allowLlm: true, allowAgent: true })
   })
 
+  it('gives a listed company the heavy pass whatever its region or country', () => {
+    const heavy = { allowBrowser: true, allowLlm: true, allowAgent: true }
+    for (const region of ['us', 'uk', 'eu', 'other', 'unknown', null]) expect(evaluationFlags(region, {}, escalate, { listed: true }), String(region)).toEqual(heavy)
+    // An unknown-region company in a country nobody picked is the case that is otherwise left on the plain pass.
+    expect(evaluationFlags('unknown', {}, { ...escalate, demandOnly: ['unknown'] }, { country: 'FR', demanded: new Set(['JP']), listed: true })).toEqual(heavy)
+    expect(evaluationFlags('us', {}, escalate, { listed: false })).toEqual({})
+    // Without a policy there is nothing to escalate to.
+    expect(evaluationFlags('us', { allowBrowser: true }, undefined, { listed: true })).toEqual({ allowBrowser: true })
+  })
+
   it('never turns off something the caller asked for, and does nothing without a policy', () => {
     expect(evaluationFlags('us', { allowBrowser: true }, escalate)).toEqual({ allowBrowser: true })
     expect(evaluationFlags('other', { allowBrowser: true }, { regions: ['other'] })).toEqual({ allowBrowser: true, allowLlm: undefined, allowAgent: undefined })
@@ -360,5 +370,108 @@ describe('Wikidata coverage', () => {
     const first = (day: number) => orderWikidataJobs(jobs, day)[0]
     expect(first(0)).not.toBe(first(1))
     expect(orderWikidataJobs(jobs, 0)).toHaveLength(jobs.length)
+  })
+})
+
+describe('Listed companies', () => {
+  it('reads everything on a stock exchange, taking the country from the headquarters when the company has none', () => {
+    const q = wikidataListedQuery(0)
+    expect(q).toContain('?item wdt:P414 ?exchange')
+    expect(q).toContain('OPTIONAL { ?item wdt:P17 ?own }')
+    expect(q).toContain('?item wdt:P159 ?hq . ?hq wdt:P17 ?viaHq')
+    expect(q).toContain('COALESCE(?own, ?viaHq)')
+    // A company with no country must not drop out of the result.
+    expect(q).not.toMatch(/\n\s+\?item wdt:P17 \?country/)
+  })
+
+  it('pages without overlap', () => {
+    expect(wikidataListedQuery(2, 1000)).toContain('ORDER BY ?item LIMIT 1000 OFFSET 2000')
+  })
+
+  it('gives each company the region of its own country when no region is given', () => {
+    const row = (website: string, iso?: string) => ({ website: { value: website }, ...(iso ? { iso: { value: iso } } : {}) })
+    const out = wikidataCandidates([row('https://acme.com', 'US'), row('https://beta.co.uk', 'GB'), row('https://gamma.de', 'DE'), row('https://delta.jp', 'JP'), row('https://epsilon.com')], null)
+    expect(Object.fromEntries(out.map((c) => [c.domain, c.region]))).toEqual({ 'acme.com': 'us', 'beta.co.uk': 'uk', 'gamma.de': 'eu', 'delta.jp': 'other', 'epsilon.com': 'unknown' })
+  })
+
+  it('still labels every row with the given region when one is', () => {
+    expect(wikidataCandidates([{ website: { value: 'https://acme.com' }, iso: { value: 'DE' } }], 'us')[0].region).toBe('us')
+  })
+})
+
+describe('SEC list', () => {
+  const fields = ['cik', 'name', 'ticker', 'exchange']
+  const data = {
+    fields,
+    data: [
+      [320193, 'Apple Inc.', 'AAPL', 'Nasdaq'],
+      [1045810, 'NVIDIA CORP', 'NVDA', 'Nasdaq'],
+      [1652044, 'Alphabet Inc.', 'GOOGL', 'Nasdaq'],
+      [1652044, 'Alphabet Inc.', 'GOOG', 'Nasdaq'],
+      [1543151, 'Uber Technologies, Inc', 'UBER', 'NYSE'],
+      [1, 'Sprott Physical Gold Trust', 'PHYS', 'NYSE'],
+      [2, 'SPDR S&P 500 ETF Trust', 'SPY', 'NYSE'],
+      [3, 'Some Pink Sheet Co', 'PINK', 'OTC'],
+      [4, 'No Exchange Corp', 'NONE', null],
+      [5, 'Acme Acquisition Corp', 'ACMEU', 'Nasdaq'],
+    ],
+  }
+
+  it('cleans legal suffixes and capital letters from names', () => {
+    expect(secDisplayName('NVIDIA CORP')).toBe('Nvidia')
+    expect(secDisplayName('AMAZON COM INC')).toBe('Amazon')
+    expect(secDisplayName('ELI LILLY & Co')).toBe('Eli Lilly')
+    expect(secDisplayName('JPMORGAN CHASE & CO')).toBe('Jpmorgan Chase')
+    expect(secDisplayName('Apple Inc.')).toBe('Apple')
+    expect(secDisplayName('Uber Technologies, Inc')).toBe('Uber Technologies')
+    expect(secDisplayName('Alphabet Inc.')).toBe('Alphabet')
+    expect(secDisplayName('Berkshire Hathaway Inc /DE/')).toBe('Berkshire Hathaway')
+  })
+
+  it('also tries the name without a generic last word', () => {
+    expect(secNameVariants('Uber Technologies, Inc')).toEqual(['Uber Technologies', 'Uber'])
+    expect(secNameVariants('AMAZON COM INC')).toEqual(['Amazon'])
+    expect(secNameVariants('Apple Inc.')).toEqual(['Apple'])
+  })
+
+  it('keeps listed US operating companies once each, in the SEC order, and drops funds, shells and unlisted names', () => {
+    const out = secCandidates(data)
+    expect(out.map((c) => c.name)).toEqual(['Apple', 'Nvidia', 'Alphabet', 'Uber Technologies'])
+    expect(out[3].aliases).toEqual(['Uber'])
+    expect(out.every((c) => c.domain === null && c.region === 'us' && c.country === 'US' && c.from === 'sec')).toBe(true)
+  })
+
+  it('fails loudly when the list changes shape', () => {
+    expect(() => secCandidates({ fields: ['x'], data: [] })).toThrow(/unexpected shape/)
+  })
+})
+
+describe('candidate order for listed companies', () => {
+  it('ranks a listed company above everything the other signals can add up to', () => {
+    const everythingElse = candidatePriority({ discovered_from: 'industry_seeds', inboundLinks: 99 }) + 4 + 4 + 5
+    expect(LISTED_PRIORITY).toBeGreaterThan(everythingElse)
+    expect(LISTED_PRIORITY).toBeLessThan(1_000_000)
+  })
+})
+
+describe('picking a website from name suggestions', () => {
+  const suggest = (...pairs: [string, string][]) => pairs.map(([name, domain]) => ({ name, domain }))
+
+  it('prefers the main site over a regional twin listed first', () => {
+    expect(pickDomainMatch(suggest(['Amazon', 'amazon.fr'], ['Amazon', 'amazon.com'], ['Amazon', 'amazon.co.uk']), 'Amazon')).toBe('amazon.com')
+    expect(pickDomainMatch(suggest(['Mastercard', 'mastercard.com.au'], ['Mastercard', 'mastercard.com']), 'Mastercard')).toBe('mastercard.com')
+  })
+
+  it('keeps the most popular suggestion when the others are different sites, not twins', () => {
+    expect(pickDomainMatch(suggest(['Alphabet', 'abc.xyz'], ['Alphabet', 'alphabet.com']), 'Alphabet')).toBe('abc.xyz')
+    expect(pickDomainMatch(suggest(['Meta', 'meta.com'], ['Meta', 'metacareers.com']), 'Meta')).toBe('meta.com')
+    expect(pickDomainMatch(suggest(['Meta', 'metacareers.com'], ['Meta', 'meta.com']), 'Meta')).toBe('metacareers.com')
+  })
+
+  it('keeps a country site when it is the only one, and never takes a name that is not exactly the company', () => {
+    expect(pickDomainMatch(suggest(['Bol', 'bol.com'], ['Bol', 'bol.nl']), 'Bol')).toBe('bol.com')
+    expect(pickDomainMatch(suggest(['Uber Eats', 'ubereats.com'], ['Uberduck', 'uberduck.ai']), 'Uber')).toBeNull()
+    expect(pickDomainMatch(suggest(['Rakuten', 'rakuten.co.jp']), 'Rakuten')).toBe('rakuten.co.jp')
+    expect(pickDomainMatch([], 'Anything')).toBeNull()
   })
 })

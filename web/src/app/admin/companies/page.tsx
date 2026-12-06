@@ -5,6 +5,7 @@ import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { Input } from '@/components/ui/input'
 import { DOMAIN_UNVERIFIED } from '@/lib/db/types'
 import { SOURCE_METHODS } from '@/lib/engine/types'
+import { companyWebsite } from '@/lib/companies/identity'
 import { createServiceClient } from '@/lib/supabase/service'
 import { addCompany } from '../actions'
 
@@ -98,9 +99,13 @@ export default async function CompaniesPage({ searchParams }: PageProps<'/admin/
                   {c.name}
                 </Link>
                 <div className="text-xs text-slate-500">
-                  <a href={`https://${c.domain}`} target="_blank" rel="noreferrer" className="hover:underline">
-                    {c.domain} ↗
-                  </a>
+                  {companyWebsite(c) ? (
+                    <a href={companyWebsite(c)!} target="_blank" rel="noreferrer" className="hover:underline">
+                      {c.domain} ↗
+                    </a>
+                  ) : (
+                    <span>job board only</span>
+                  )}
                   {c.review_reason?.startsWith(DOMAIN_UNVERIFIED) && <span className="ml-1.5 text-amber-700">· check domain</span>}
                 </div>
               </Td>

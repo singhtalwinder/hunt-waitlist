@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REQUEUE_RULES, requeueCandidates, requeueCutoff } from './requeue'
+import { LISTED_REREAD_AT, LISTED_REREAD_REASONS, REQUEUE_RULES, requeueCandidates, requeueCutoff, requeueListed } from './requeue'
 
 const DAY = 86_400_000
 const now = Date.parse('2026-12-10T00:00:00Z')
@@ -73,5 +73,58 @@ describe('requeueCandidates', () => {
     expect(out['A%']).toBe(2)
     expect(calls.filter((c) => c.op === 'select').map((c) => c.filters.at(-1))).toEqual([['limit', 3], ['limit', 1]])
     expect(out.C).toBe(0)
+  })
+})
+
+describe('requeueListed', () => {
+  function fakeDb(due: string[]) {
+    const calls: { op: 'select' | 'update'; patch?: unknown; filters: [string, ...unknown[]][] }[] = []
+    const query = (op: 'select' | 'update', patch?: unknown) => {
+      const call = { op, patch, filters: [] as [string, ...unknown[]][] }
+      calls.push(call)
+      const result = op === 'select' ? { data: due.map((id) => ({ id })), error: null } : { data: null, error: null }
+      const q: Record<string, unknown> = {}
+      for (const name of ['eq', 'or', 'not', 'lt', 'order', 'limit', 'in']) q[name] = (...args: unknown[]) => (call.filters.push([name, ...args]), q)
+      q.then = (resolve: (v: unknown) => void) => resolve(result)
+      return q
+    }
+    return { db: { from: () => ({ select: () => query('select'), update: (patch: unknown) => query('update', patch) }) } as never, calls }
+  }
+
+  it('reads only listed companies, candidates and rejected alike, judged before they got the heavy read', async () => {
+    const { db, calls } = fakeDb(['a', 'b'])
+    expect(await requeueListed(db, 5)).toBe(2)
+    const [select, update] = calls
+    expect(select.filters).toContainEqual(['eq', 'listed', true])
+    expect(select.filters).toContainEqual(['in', 'status', ['candidate', 'rejected']])
+    expect(select.filters).toContainEqual(['lt', 'evaluated_at', LISTED_REREAD_AT])
+    expect(select.filters).toContainEqual(['limit', 5])
+    // A rejected company has to become a candidate again, or the evaluation queue never reads it.
+    expect(update.patch).toEqual({ status: 'candidate', evaluated_at: null, evaluation_claimed_at: null })
+    expect(update.filters).toContainEqual(['in', 'id', ['a', 'b']])
+  })
+
+  it('asks for the verdicts a heavier read can overturn, in the wildcard PostgREST filters use', async () => {
+    const { db, calls } = fakeDb([])
+    await requeueListed(db)
+    const or = calls[0].filters.find(([name]) => name === 'or')?.[1] as string
+    expect(or.split(',')).toHaveLength(LISTED_REREAD_REASONS.length)
+    expect(or).toContain('review_reason.like.Site unreachable*')
+    expect(or).toContain('review_reason.like.None of the * roles has a usable location*')
+    expect(or).not.toContain('%')
+  })
+
+  it('writes nothing when nothing is due', async () => {
+    const { db, calls } = fakeDb([])
+    expect(await requeueListed(db)).toBe(0)
+    expect(calls.map((c) => c.op)).toEqual(['select'])
+  })
+
+  it('leaves "no open roles" and agencies alone: a heavier read does not change those', () => {
+    const wanted = (reason: string) => LISTED_REREAD_REASONS.some((like) => new RegExp(`^${like.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}`).test(reason))
+    expect(wanted('Site unreachable')).toBe(true)
+    expect(wanted('None of the 28 roles has a usable location')).toBe(true)
+    expect(wanted('Job source found but no open roles right now')).toBe(false)
+    expect(wanted('Recruitment or staffing agency: listings are for other employers')).toBe(false)
   })
 })

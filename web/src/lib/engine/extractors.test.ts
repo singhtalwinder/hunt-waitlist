@@ -88,6 +88,14 @@ describe('ATS adapters (real API payloads)', () => {
     expect(jobs[0].postedAt).not.toBeNull()
   })
 
+  it("parses the Workday API's own paths, which name the tenant before the site", () => {
+    expect(parseWorkdayUrl('https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs')).toEqual({
+      host: 'nvidia.wd5.myworkdayjobs.com',
+      tenant: 'nvidia',
+      site: 'NVIDIAExternalCareerSite',
+    })
+  })
+
   it('parses Workday careers URLs with locale prefixes', () => {
     expect(parseWorkdayUrl('https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite')).toEqual({
       host: 'nvidia.wd5.myworkdayjobs.com',

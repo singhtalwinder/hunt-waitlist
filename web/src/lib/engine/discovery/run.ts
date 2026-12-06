@@ -6,14 +6,15 @@
 import { AiUnavailableError } from '@/lib/ai/telemetry'
 import { chunk, selectAll } from '@/lib/db/paginate'
 import type { ServiceClient } from '@/lib/supabase/service'
-import { addCandidates, evaluateCandidate, knownBoardKeys, scanOutboundLinks, type CandidateInput } from '../discover'
+import { addCandidates, evaluateCandidate, knownBoardKeys, markListed, scanOutboundLinks, type CandidateInput } from '../discover'
 import { loadDemand } from '../demand'
 import { mapLimit } from '../http'
+import { loadCursor, saveCursor } from './cursors'
 import { demandBoost, demandedCountries, type MarketDemand } from './country'
 import { candidatePriority, dedupeByLabel, domainLabel } from './links'
 import { industryBoost, type IndustryCounts } from '../industry'
 import { regionBoost, type RegionCounts } from '../location'
-import { fetchA16z, fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
+import { fetchA16z, fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSec, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
 
 export type Log = (message: string) => void
 const noop: Log = () => undefined
@@ -84,22 +85,43 @@ async function withDomains(candidates: SourceCandidate[], knownNames: ReadonlySe
     .map((x) => x.c)
   const resolved = new Map<SourceCandidate, string | null>()
   await mapLimit(needing, 8, async (c) => {
-    resolved.set(c, await resolveDomain(c.name))
+    let domain: string | null = null
+    for (const name of [c.name, ...(c.aliases ?? [])]) {
+      domain = await resolveDomain(name)
+      if (domain) break
+    }
+    resolved.set(c, domain)
   })
   const out: CandidateInput[] = []
   for (const c of candidates) {
     const domain = c.domain ?? resolved.get(c) ?? null
     if (!domain) continue
-    out.push({ domain, name: c.name, website: c.website, careersUrl: c.careersUrl, hint: c.hint, region: c.region, industry: c.industry, country: c.country, from: c.from })
+    out.push({ domain, name: c.name, website: c.website, careersUrl: c.careersUrl, hint: c.hint, region: c.region, industry: c.industry, country: c.country, listed: c.listed, from: c.from })
   }
   return out
+}
+
+/** Companies of the SEC's list looked up per run. */
+const SEC_WINDOW = 1500
+
+/**
+ * The next slice of the SEC's list, which is ordered by market value, so the first runs reach the largest employers
+ * and the walk then carries on down the list and starts over at the end. Names no website can be found for would
+ * otherwise sit at the top and use up every run's lookups.
+ */
+async function nextSecWindow(db: ServiceClient): Promise<SourceCandidate[]> {
+  const all = await fetchSec()
+  const { offset } = await loadCursor<{ offset: number }>(db, 'sec')
+  const start = typeof offset === 'number' && offset >= 0 && offset < all.length ? offset : 0
+  await saveCursor(db, 'sec', { offset: start + SEC_WINDOW >= all.length ? 0 : start + SEC_WINDOW })
+  return all.slice(start, start + SEC_WINDOW)
 }
 
 export type SourceReport = Record<string, { found: number; withDomain: number; added: number } | { error: string }>
 
 /**
  * a16z's portfolio, Hacker News, Simplify, Remote In Tech, the curated non-software employers and
- * Wikidata. One source failing never loses the others. The last two exist so discovery isn't led
+ * Wikidata, and the SEC's list of listed US companies. One source failing never loses the others. The last two exist so discovery isn't led
  * by tech-only lists.
  */
 export async function runSourceDiscovery(
@@ -111,14 +133,15 @@ export async function runSourceDiscovery(
   const names = await knownCompanyNames(db)
   const report: SourceReport = {}
 
-  const run = async (name: CandidateSource, load: () => Promise<SourceCandidate[]>) => {
+  const run = async (name: CandidateSource, load: () => Promise<SourceCandidate[]>, resolveBudget?: number) => {
     if (!want(name)) return
     try {
       const found = await load()
-      const rows = await withDomains(found, names, options.resolveBudget ?? 400)
+      const rows = await withDomains(found, names, options.resolveBudget ?? resolveBudget ?? 400)
       const added = await addCandidates(db, rows)
+      const listed = await markListed(db, rows.filter((r) => r.listed).map((r) => r.domain))
       report[name] = { found: found.length, withDomain: rows.length, added }
-      log(`${name}: ${found.length} found, ${rows.length} with a domain, ${added} new candidates`)
+      log(`${name}: ${found.length} found, ${rows.length} with a domain, ${added} new candidates${listed ? `, ${listed} marked as listed` : ''}`)
     } catch (err) {
       report[name] = { error: describeError(err).slice(0, 200) }
       log(`${name}: FAILED ${describeError(err).slice(0, 200)}`)
@@ -126,6 +149,7 @@ export async function runSourceDiscovery(
   }
 
   await run('a16z', () => fetchA16z())
+  await run('sec', () => nextSecWindow(db), SEC_WINDOW)
   await run('industry_seeds', async () => fetchIndustrySeeds())
   // Leaves the rest of a 90-minute task for the other sources; what the budget skips is read first on a later day.
   await run('wikidata', () => fetchWikidata(log, { maxMs: 40 * 60_000 }))
@@ -147,6 +171,8 @@ export async function runLinkScan(db: ServiceClient, options: { limit?: number; 
     .from('companies')
     .select('id, domain, website, industry')
     .eq('status', 'active')
+    // A company known only by its job board has no homepage to read links from.
+    .not('domain', 'like', '%.invalid')
     .or(`links_scanned_at.is.null,links_scanned_at.lt.${staleBefore}`)
     .order('links_scanned_at', { ascending: true, nullsFirst: true })
     .limit(limit * 3)
@@ -260,8 +286,17 @@ export function evaluationFlags(
   region: string | null | undefined,
   base: EvaluationFlags,
   escalate?: EvaluationEscalation,
-  context: { country?: string | null; demanded?: ReadonlySet<string> } = {},
+  context: { country?: string | null; demanded?: ReadonlySet<string>; listed?: boolean } = {},
 ): EvaluationFlags {
+  // A company listed on a stock exchange is a large employer, and large employers are the ones with custom careers sites
+  // and bot walls that the plain pass can't read. They get the heavier read whatever their region or country.
+  if (escalate && context.listed) {
+    return {
+      allowBrowser: base.allowBrowser || escalate.allowBrowser,
+      allowLlm: base.allowLlm || escalate.allowLlm,
+      allowAgent: base.allowAgent || escalate.allowAgent,
+    }
+  }
   if (!escalate || !region || !escalate.regions.includes(region)) return base
   if (escalate.demandOnly?.includes(region) && !(context.country && context.demanded?.has(context.country.toUpperCase()))) return base
   return {
@@ -289,6 +324,8 @@ export async function loadMarketDemand(db: ServiceClient): Promise<Map<string, M
 
 /** Larger than any ranking score, so a company an admin pushed is always claimed first. */
 const PUSHED_PRIORITY = 1_000_000
+/** More than the other ranking signals add up to (a source, links, industry, region, demand), less than an admin's push. */
+export const LISTED_PRIORITY = 100
 
 /**
  * Evaluates the best-supported unevaluated candidates first: sources that say "hiring", then
@@ -308,6 +345,11 @@ export async function evaluateQueue(
     /** Heavier evaluation for the regions the plain pass misses. See `EvaluationEscalation`. */
     escalate?: EvaluationEscalation
     from?: string
+    /**
+     * An ad-hoc re-read of a slice of requeued candidates: those whose last verdict (`review_reason`, a SQL LIKE
+     * pattern) matches and, optionally, whose region is listed. Like `from`, it sees the whole slice, not the mixed queue.
+     */
+    only?: { reason?: string; regions?: readonly string[] }
     /** Stop starting new companies after this long, so a run finishes inside its task limit. */
     maxMs?: number
     log?: Log
@@ -316,20 +358,24 @@ export async function evaluateQueue(
   const log = options.log ?? noop
   const limit = options.limit ?? 150
   const staleClaim = new Date(Date.now() - 90 * 60_000).toISOString()
+  const adHoc = !!(options.from || options.only)
   const base = () => {
-    const q = db
+    let q = db
       .from('companies')
-      .select('id, domain, discovered_from, industry, region, country')
+      .select('id, domain, discovered_from, industry, region, country, listed')
       .eq('status', 'candidate')
       .is('evaluated_at', null)
       .or(`evaluation_claimed_at.is.null,evaluation_claimed_at.lt.${staleClaim}`)
-    return options.from ? q.eq('discovered_from', options.from) : q
+    if (options.from) q = q.eq('discovered_from', options.from)
+    if (options.only?.reason) q = q.like('review_reason', options.only.reason)
+    if (options.only?.regions?.length) q = q.in('region', [...options.only.regions])
+    return q
   }
 
-  let pool: { id: string; domain: string; discovered_from: string; industry: string | null; region: string | null; country?: string | null }[]
+  let pool: { id: string; domain: string; discovered_from: string; industry: string | null; region: string | null; country?: string | null; listed?: boolean }[]
   const markets = await loadMarketDemand(db)
   const demanded = new Set(markets.keys())
-  if (options.from) {
+  if (adHoc) {
     // An ad-hoc run of one source should see the whole batch, not the mixed-industry slice used for the scheduled queue.
     const { data, error } = await base().limit(Math.max(limit, options.pool ?? limit))
     if (error) throw error
@@ -339,19 +385,22 @@ export async function evaluateQueue(
     // batch of hospital, bank, or non-US candidates. Pull those separately so they always get a look.
     const slice = Math.floor((options.pool ?? 800) / 3)
     const wanted = demandedCountries(markets).slice(0, 40)
-    const [geo, targeted, rest, demanded] = await Promise.all([
+    const [geo, targeted, rest, demanded, listed] = await Promise.all([
       base().in('region', ['eu', 'other']).limit(slice),
       base().not('industry', 'is', null).neq('industry', 'software_internet').limit(slice),
       base().or('industry.is.null,industry.eq.software_internet').limit(slice),
       // Countries people picked where we have few employers always get a look, whatever the region or industry.
       wanted.length ? base().in('country', wanted).limit(slice) : Promise.resolve({ data: [], error: null }),
+      // Listed companies are the large employers; they always get a look too.
+      base().eq('listed', true).limit(slice),
     ])
+    if (listed.error) throw listed.error
     if (geo.error) throw geo.error
     if (targeted.error) throw targeted.error
     if (rest.error) throw rest.error
     if (demanded.error) throw demanded.error
     const seen = new Set<string>()
-    pool = [...(demanded.data ?? []), ...(geo.data ?? []), ...(targeted.data ?? []), ...(rest.data ?? [])].filter((c) => {
+    pool = [...(listed.data ?? []), ...(demanded.data ?? []), ...(geo.data ?? []), ...(targeted.data ?? []), ...(rest.data ?? [])].filter((c) => {
       if (seen.has(c.id)) return false
       seen.add(c.id)
       return true
@@ -372,6 +421,7 @@ export async function evaluateQueue(
       ...c,
       priority:
         (pushed.has(c.id) ? PUSHED_PRIORITY : 0) +
+        (c.listed ? LISTED_PRIORITY : 0) +
         candidatePriority({ discovered_from: c.discovered_from, inboundLinks: inbound.get(c.domain) ?? 0 }) +
         industryBoost(c.industry, coverage.industry) +
         regionBoost(c.region, coverage.region) +
@@ -392,7 +442,7 @@ export async function evaluateQueue(
   })
   if (claimError) throw claimError
   const byId = new Map(queue.map((c) => [c.id, c]))
-  const taken = (claimed ?? []).map((row) => byId.get(row.company_id) ?? { id: row.company_id, domain: row.domain, discovered_from: row.discovered_from, industry: row.industry, region: row.region, country: null as string | null })
+  const taken = (claimed ?? []).map((row) => byId.get(row.company_id) ?? { id: row.company_id, domain: row.domain, discovered_from: row.discovered_from, industry: row.industry, region: row.region, country: null as string | null, listed: false })
   log(`evaluation: claimed ${taken.length} of ${queue.length} ranked`)
   const pushedTaken = taken.filter((c) => pushed.has(c.id)).map((c) => c.id)
   if (pushedTaken.length) await db.from('companies').update({ evaluate_first: false }).in('id', pushedTaken)
@@ -414,7 +464,7 @@ export async function evaluateQueue(
       return
     }
     try {
-      const flags = evaluationFlags(c.region, { allowBrowser: options.allowBrowser, allowLlm: options.allowLlm, allowAgent: options.allowAgent }, options.escalate, { country: c.country, demanded })
+      const flags = evaluationFlags(c.region, { allowBrowser: options.allowBrowser, allowLlm: options.allowLlm, allowAgent: options.allowAgent }, options.escalate, { country: c.country, demanded, listed: c.listed })
       const result = await withTimeout(
         evaluateCandidate(db, c.id, flags),
         flags.allowBrowser ? EVALUATE_TIMEOUT_MS * 2 : EVALUATE_TIMEOUT_MS,

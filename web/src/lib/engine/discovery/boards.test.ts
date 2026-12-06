@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from '../types'
-import { collectBoards, domainFromJobUrls, domainsFromDescriptions, guessDomains, vendorWebsite, nameFromSlug, nameFromSnapshot, parseCdxLines, placeholderDomain, shardUrl, siteVouchesFor } from './boards'
+import { collectBoards, crawlOffsetFor, CRAWL_ROTATION, BOARD_HOSTS, ENTERPRISE_BOARD_METHODS, MORE_BOARD_METHODS, domainFromJobUrls, domainsFromDescriptions, guessDomains, vendorWebsite, nameFromSlug, nameFromSnapshot, parseCdxLines, placeholderDomain, shardUrl, siteVouchesFor } from './boards'
 
 const board = (method: Recipe['method'], atsSlug: string): Recipe => ({ method, atsSlug, config: {} })
 
@@ -53,6 +53,54 @@ describe('Common Crawl board listing', () => {
     expect([...boards.keys()]).toEqual(['ashby:cursor'])
   })
 
+  it('lists the smaller vendors too', () => {
+    const boards = new Map<string, Recipe>()
+    collectBoards(
+      [
+        'https://acme.bamboohr.com/careers/12',
+        'https://www.bamboohr.com/careers',
+        'https://jobs.jobvite.com/acme/job/oABC',
+        'https://ats.rippling.com/acme-careers/jobs/761db634-57a7-4e6e-932d-e78705b3f4a5',
+        'https://jobs.gem.com/-joinforage/am9icG9zdDoQ',
+        'https://50sport.careers.hibob.com/jobs/4238aafc',
+        'https://careers-acme.icims.com/jobs/1',
+        'https://cdn01.icims.com/logo.png',
+        'https://acme.applytojob.com/apply/1',
+        'https://breezy.hr/',
+        'https://acme.breezy.hr/p/abc',
+      ],
+      boards,
+      MORE_BOARD_METHODS,
+    )
+    expect([...boards.keys()].sort()).toEqual(['bamboohr:acme', 'breezy:acme', 'gem:-joinforage', 'hibob:50sport', 'icims:careers-acme', 'jazzhr:acme', 'jobvite:acme', 'rippling:acme-careers'])
+  })
+
+  it('has a host to list for every vendor in the groups', () => {
+    for (const method of [...MORE_BOARD_METHODS, ...ENTERPRISE_BOARD_METHODS]) expect(BOARD_HOSTS.some((h) => h.method === method)).toBe(true)
+  })
+
+  it('lists Workday and Oracle careers sites by host and site, skipping files and job paths', () => {
+    const boards = new Map<string, Recipe>()
+    collectBoards(
+      [
+        'https://reddyice.wd5.myworkdayjobs.com/ReddyIceExternal/job/Anniston/Driver_JR1/apply',
+        'https://reddyice.wd5.myworkdayjobs.com/en-US/ReddyIceExternal',
+        'https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs',
+        'https://acme.wd1.myworkdayjobs.com/robots.txt',
+        'https://viscofan.impl-wd103.myworkdayjobs.com/External',
+        'https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/123',
+        'https://eeho.fa.us2.oraclecloud.com/favicon.ico',
+      ],
+      boards,
+      ENTERPRISE_BOARD_METHODS,
+    )
+    expect([...boards.keys()].sort()).toEqual([
+      'oracle:eeho.fa.us2.oraclecloud.com/cx_1',
+      'workday:nvidia.wd5.myworkdayjobs.com/nvidiaexternalcareersite',
+      'workday:reddyice.wd5.myworkdayjobs.com/reddyiceexternal',
+    ])
+  })
+
   it('ignores slugs that cannot be a board', () => {
     const boards = new Map<string, Recipe>()
     collectBoards(['https://jobs.lever.co/a', 'https://jobs.lever.co/-bad', `https://jobs.lever.co/${'x'.repeat(80)}`], boards)
@@ -70,6 +118,14 @@ describe('naming a board', () => {
     expect(nameFromSlug('acme-corp')).toBe('Acme Corp')
     expect(nameFromSlug('acme_labs')).toBe('Acme Labs')
     expect(nameFromSlug('cursor')).toBe('Cursor')
+  })
+
+  it('drops the careers part of a careers-site slug', () => {
+    expect(nameFromSlug('careers-acme')).toBe('Acme')
+    expect(nameFromSlug('acme-careers')).toBe('Acme')
+    expect(nameFromSlug('jobs-acme-corp')).toBe('Acme Corp')
+    // Nothing left of the name: keep what there is.
+    expect(nameFromSlug('careers-ab')).toBe('Careers Ab')
   })
 
   it('reads the company name already in a Workable widget payload', () => {
@@ -181,5 +237,18 @@ describe('finding the company website', () => {
     it('is rejected when it is some unrelated site', () => {
       expect(siteVouchesFor('<title>Domain for sale</title>', 'https://mercury.co/', recipe, ['Mercury'])).toBe(false)
     })
+  })
+})
+
+describe('which crawl a daily run reads', () => {
+  const day = 86_400_000
+  it('rotates through the newest crawls, one a day', () => {
+    const offsets = [0, 1, 2, 3, 4, 5].map((d) => crawlOffsetFor(d * day))
+    expect(offsets.slice(0, CRAWL_ROTATION)).toEqual([0, 1, 2])
+    expect(offsets.slice(CRAWL_ROTATION)).toEqual([0, 1, 2])
+  })
+
+  it('stays the same through one day', () => {
+    expect(crawlOffsetFor(5 * day)).toBe(crawlOffsetFor(5 * day + day - 1))
   })
 })

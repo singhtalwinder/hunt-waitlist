@@ -5,6 +5,7 @@ import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { Input } from '@/components/ui/input'
 import { SNAPSHOT_BUCKET } from '@/lib/engine/snapshot'
 import { SOURCE_METHODS } from '@/lib/engine/types'
+import { companyWebsite } from '@/lib/companies/identity'
 import { createServiceClient } from '@/lib/supabase/service'
 import { redetect, requeueCandidates, rerunScrape, reviewCandidate, setCompanyStatus, updateCompany, updateRecipe } from '../../actions'
 
@@ -181,9 +182,13 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
             </div>
           </ActionForm>
           <p className="mt-2 text-xs text-slate-500">
-            <a href={company.website ?? `https://${company.domain}`} target="_blank" rel="noreferrer" className="hover:underline">
-              Website ↗
-            </a>
+            {companyWebsite(company) ? (
+              <a href={companyWebsite(company)!} target="_blank" rel="noreferrer" className="hover:underline">
+                Website ↗
+              </a>
+            ) : (
+              <span title="Known only from its job board; the site is looked for again every month">No website found yet</span>
+            )}
             {company.careers_url && (
               <>
                 {' · '}

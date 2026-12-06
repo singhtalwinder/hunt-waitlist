@@ -24,6 +24,8 @@ export interface FetchResponse {
   url: string
   body: string
   contentType: string
+  /** Each `Set-Cookie` header the response carried, for callers that keep a session. */
+  setCookie?: string[]
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -38,6 +40,8 @@ const MAX_INLINE_RETRY_AFTER_MS = 15_000
 type PaceSpec = { minIntervalMs: number; on429Ms: number; max429Retries: number }
 const HOST_PACE: Record<string, PaceSpec> = {
   'apply.workable.com': { minIntervalMs: 2_000, on429Ms: 30_000, max429Retries: 3 },
+  // Every YC startup's jobs live on this one host (see `ats/yc.ts`), so hundreds of companies share it.
+  'www.ycombinator.com': { minIntervalMs: 400, on429Ms: 30_000, max429Retries: 3 },
 }
 /**
  * Workday gives every employer its own hostname but throttles by client IP, so all of them share one pace. A big board
@@ -220,6 +224,7 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
           url: finalUrl,
           body,
           contentType: res.headers.get('content-type') ?? '',
+          setCookie: res.headers.getSetCookie?.() ?? [],
         }
         if (!res.ok && !options.allowHttpErrors) {
           const retryAfterMs = retryWaitMs(res.headers.get('retry-after'), host)

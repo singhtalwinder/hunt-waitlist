@@ -1,4 +1,6 @@
+import { fetchWorkableAccount } from '../ats/board-logo'
 import { findAtsFingerprints } from '../ats/fingerprint'
+import { readYcBoard } from '../ats/yc'
 import { HOSTING_DOMAINS, NOISE_DOMAINS } from '../extract/html'
 import { fetchJson } from '../http'
 import { rootDomain } from '../text'
@@ -60,11 +62,23 @@ export function domainsFromDescriptions(jobs: { description: string | null }[], 
 const NOT_A_COMPANY_SITE = /(^|\.)(linkedin|facebook|instagram|twitter|x|tiktok|youtube|linktr|linktree|wa|github|medium)\.(com|ee|me|co)$/i
 
 /**
- * The website Ashby holds for a customer, the one the customer entered themselves. Authoritative, so it is used as is.
- * Null for any other vendor, or when Ashby doesn't know one.
+ * The website a vendor holds for a customer, the one the customer entered themselves (Ashby and Workable). Authoritative,
+ * so it is used as is. Null for any other vendor, or when the vendor doesn't know one.
  */
 export async function vendorWebsite(recipe: Recipe): Promise<string | null> {
-  if (recipe.method !== 'ashby' || !recipe.atsSlug) return null
+  if (!recipe.atsSlug) return null
+  if (recipe.method === 'yc') {
+    // The website the founders gave Y Combinator, on the company's own YC page.
+    const site = await readYcBoard(recipe.atsSlug).then((b) => b.website, () => null)
+    const domain = site ? rootDomain(site.startsWith('http') ? site : `https://${site}`) : null
+    return domain && !NOT_A_COMPANY_SITE.test(domain) && !HOSTING_DOMAINS.test(domain) ? domain : null
+  }
+  if (recipe.method === 'workable') {
+    const site = (await fetchWorkableAccount(recipe.atsSlug))?.website
+    const domain = site ? rootDomain(site.startsWith('http') ? site : `https://${site}`) : null
+    return domain && !NOT_A_COMPANY_SITE.test(domain) && !HOSTING_DOMAINS.test(domain) ? domain : null
+  }
+  if (recipe.method !== 'ashby') return null
   try {
     const { data } = await fetchJson<{ data?: { organization?: { publicWebsite?: unknown } | null } }>(
       'https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName',

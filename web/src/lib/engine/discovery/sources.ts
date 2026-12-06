@@ -8,13 +8,13 @@ import type { WorkdayConfig } from '../ats/workday'
 import { NOISE_DOMAINS } from '../extract/html'
 import { fetchHtml, fetchJson, httpFetch, mapLimit } from '../http'
 import { industryFromLabel, type Industry } from '../industry'
-import { parseLocation, type MarketRegion } from '../location'
+import { parseLocation, regionForCountry, type MarketRegion } from '../location'
 import { cleanText, rootDomain } from '../text'
 import type { Recipe } from '../types'
 import { industrySeeds } from './industry-seeds'
 import { listingScore } from './urls'
 
-export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'a16z'
+export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'a16z' | 'sec'
 export type CandidateRegion = MarketRegion | 'unknown'
 
 export interface SourceCandidate {
@@ -30,6 +30,10 @@ export interface SourceCandidate {
   region: CandidateRegion
   /** ISO country, when the source states it (Wikidata does). */
   country?: string
+  /** Listed on a stock exchange: a large employer, whatever source found it. */
+  listed?: boolean
+  /** Other spellings to try when the name alone finds no website ("Uber Technologies" -> "Uber"). */
+  aliases?: string[]
   from: CandidateSource
 }
 
@@ -49,6 +53,23 @@ export function recipeFromUrl(url: string): Recipe | null {
 
 const normalizeName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
+/**
+ * Among the suggestions whose name is exactly the company's, the first one listed (the suggestions come most popular
+ * first), unless it is a regional twin of a `.com` further down: "Amazon" lists amazon.fr before amazon.com, and a
+ * company's own `.com` is the one to track. Only the same name under another extension is swapped, never a different
+ * site, so Alphabet stays abc.xyz and does not become the unrelated alphabet.com.
+ */
+export function pickDomainMatch(suggestions: { name: string; domain: string }[], name: string): string | null {
+  const wanted = normalizeName(name)
+  const matches = suggestions.filter((d) => d.domain && normalizeName(d.name) === wanted)
+  if (!matches.length) return null
+  const first = rootDomain(matches[0].domain) ?? matches[0].domain
+  if (first.endsWith('.com') && first.split('.').length === 2) return first
+  const label = first.split('.')[0]
+  const twin = matches.map((m) => rootDomain(m.domain) ?? m.domain).find((d) => d.split('.')[0] === label && d.endsWith('.com') && d.split('.').length === 2)
+  return twin ?? first
+}
+
 /** Exact-name lookup only: prefix matches pick unrelated companies ("Indeed Flex" -> ineedamortgage.net). */
 export async function resolveDomain(name: string): Promise<string | null> {
   try {
@@ -56,8 +77,7 @@ export async function resolveDomain(name: string): Promise<string | null> {
       `https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(name)}`,
       { retries: 1, timeoutMs: 10_000 },
     )
-    const match = data.find((d) => normalizeName(d.name) === normalizeName(name))
-    return match?.domain ? rootDomain(match.domain) : null
+    return pickDomainMatch(data, name)
   } catch {
     return null
   }
@@ -443,6 +463,24 @@ ${WIKIDATA_TAIL}
 } ORDER BY ?item LIMIT ${size} OFFSET ${page * size}`
 }
 
+/**
+ * One page of every company listed on a stock exchange (about 14,000 with a website). The exchange is the signal, so
+ * no class or employee count is needed, and the country comes from the company or, when it has none (about one in
+ * eleven), from its headquarters. Listed companies are the large employers, which is why this read runs first and
+ * every day instead of rotating with the others.
+ */
+export function wikidataListedQuery(page: number, size = WIKIDATA_PAGE): string {
+  return `${WIKIDATA_SELECT}
+  ?item wdt:P414 ?exchange .
+  ?item wdt:P856 ?website .
+  OPTIONAL { ?item wdt:P17 ?own }
+  OPTIONAL { ?item wdt:P159 ?hq . ?hq wdt:P17 ?viaHq }
+  BIND(COALESCE(?own, ?viaHq) AS ?country)
+  OPTIONAL { ?country wdt:P297 ?iso }
+${WIKIDATA_TAIL}
+} ORDER BY ?item LIMIT ${size} OFFSET ${page * size}`
+}
+
 interface WikidataRow {
   name?: { value: string }
   website?: { value: string }
@@ -458,8 +496,11 @@ function nameFromDomain(domain: string): string {
     .replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
 
-/** One candidate per website; a company listed under several industries keeps all of them for classification. */
-export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion): SourceCandidate[] {
+/**
+ * One candidate per website; a company listed under several industries keeps all of them for classification. Without a
+ * `region` (the listed-company read spans every country) each company's region comes from its own country.
+ */
+export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion | null, options: { listed?: boolean } = {}): SourceCandidate[] {
   const byDomain = new Map<string, { name: string; labels: string[]; country?: string }>()
   for (const row of rows) {
     const domain = row.website?.value ? rootDomain(row.website.value) : null
@@ -476,8 +517,9 @@ export function wikidataCandidates(rows: WikidataRow[], region: MarketRegion): S
     domain,
     country,
     website: `https://${domain}`,
-    region,
+    region: region ?? (country ? regionForCountry(country) ?? 'other' : 'unknown'),
     industry: industryFromLabel(labels.join(' ; ')) ?? undefined,
+    ...(options.listed ? { listed: true } : {}),
     from: 'wikidata' as const,
   }))
 }
@@ -517,8 +559,29 @@ export async function fetchWikidata(log: (message: string) => void = () => undef
   const started = Date.now()
   let failed = 0
   let skipped = 0
-  const add = (rows: SourceCandidate[]) => {
-    for (const c of rows) if (!out.has(c.domain!)) out.set(c.domain!, c)
+  // A company the listed read finds is marked listed even when another query got to it first.
+  const add = (rows: SourceCandidate[], listed = false) => {
+    for (const c of rows) {
+      const earlier = out.get(c.domain!)
+      if (!earlier) out.set(c.domain!, c)
+      else if (listed) earlier.listed = true
+    }
+  }
+  // Every company on a stock exchange, every run: the large employers come first and never wait on the rotation.
+  for (let page = 0; page < WIKIDATA_MAX_PAGES; page += 1) {
+    try {
+      const { data } = await fetchJson<{ results: { bindings: WikidataRow[] } }>(
+        `https://query.wikidata.org/sparql?query=${encodeURIComponent(wikidataListedQuery(page))}`,
+        { retries: 1, timeoutMs: 90_000, headers: { Accept: 'application/sparql-results+json' } },
+      )
+      const rows = data.results.bindings
+      add(wikidataCandidates(rows, null, { listed: true }), true)
+      if (rows.length < WIKIDATA_PAGE) break
+    } catch (err) {
+      failed += 1
+      log(`wikidata listed companies page ${page + 1}: ${String(err).slice(0, 100)}`)
+      break
+    }
   }
   // The public endpoint asks for low concurrency.
   await mapLimit(jobs, 2, async (job) => {
@@ -546,4 +609,63 @@ export async function fetchWikidata(log: (message: string) => void = () => undef
   if (skipped) log(`wikidata: ${skipped} queries left for the next run (time budget)`)
   if (!out.size && failed) throw new Error(`Wikidata returned nothing (${failed} queries failed)`)
   return [...out.values()]
+}
+
+// ---------------------------------------------------------------------------
+// SEC EDGAR: every company listed on Nasdaq or NYSE, largest first
+// ---------------------------------------------------------------------------
+
+const SEC_TICKERS_URL = 'https://www.sec.gov/files/company_tickers_exchange.json'
+/** The SEC asks automated clients to say who they are. */
+const secUserAgent = () => `Hunt job-board research ${process.env.ALERT_EMAIL ?? ''}`.trim()
+const SEC_EXCHANGES = new Set(['Nasdaq', 'NYSE'])
+/** Funds and shells list under a ticker too, but they employ nobody. */
+const SEC_NOT_AN_EMPLOYER = /\b(ETF|ETN|Fund|Funds|Acquisition|SPAC|Index|Bitcoin|Ethereum|Physical (Gold|Silver|Platinum|Palladium)|Gold Trust|Silver Trust|Royalty Trust)\b/i
+const SEC_LEGAL_SUFFIX = /[\s,]+(incorporated|inc|corporation|corp|company|co|limited|ltd|plc|llc|lp|l\.p|n\.v|nv|s\.a|sa|ag|se|holdings?|com|\/[a-z]{2,3}\/?|\/new)\.?$/i
+/** Words a company's own brand usually drops ("Uber Technologies" is "Uber"), tried only when the full name found nothing. */
+const SEC_GENERIC_TAIL = /[\s,]+(technologies|technology|group|international|industries|enterprises|systems|platforms|worldwide|global|stores|brands|software)$/i
+
+/** "NVIDIA CORP" -> "NVIDIA", "Uber Technologies, Inc" -> "Uber Technologies"; all-capitals names are put in title case. */
+export function secDisplayName(title: string): string {
+  let name = title.trim()
+  for (let i = 0; i < 3 && SEC_LEGAL_SUFFIX.test(name); i += 1) name = name.replace(SEC_LEGAL_SUFFIX, '')
+  name = name.replace(/[,&\s]+$/, '').replace(/\s+and$/i, '')
+  if (name === name.toUpperCase() && name.length > 4) name = name.toLowerCase().replace(/(^|[\s(&-])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase())
+  return cleanText(name, 80) ?? ''
+}
+
+/** Names to look a website up under: the cleaned name, then the same without a generic last word. */
+export function secNameVariants(title: string): string[] {
+  const name = secDisplayName(title)
+  const short = name.replace(SEC_GENERIC_TAIL, '').trim()
+  return [...new Set([name, short].filter((n) => n.length >= 2))]
+}
+
+/**
+ * One candidate per company (a company with several share classes lists once), in the SEC's own order, which is market
+ * value, largest first. The SEC publishes no website, so these arrive without a domain and are looked up by name.
+ */
+export function secCandidates(data: { fields?: string[]; data?: unknown[][] }): SourceCandidate[] {
+  const fields = data.fields ?? []
+  const col = (name: string) => fields.indexOf(name)
+  const [cik, name, exchange] = [col('cik'), col('name'), col('exchange')]
+  if (cik < 0 || name < 0 || exchange < 0) throw new Error('SEC ticker list has an unexpected shape')
+  const seen = new Set<unknown>()
+  const out: SourceCandidate[] = []
+  for (const row of data.data ?? []) {
+    if (!SEC_EXCHANGES.has(String(row[exchange])) || seen.has(row[cik])) continue
+    const title = String(row[name] ?? '')
+    if (!title || SEC_NOT_AN_EMPLOYER.test(title)) continue
+    const [display, ...aliases] = secNameVariants(title)
+    if (!display) continue
+    seen.add(row[cik])
+    out.push({ name: display, aliases, domain: null, region: 'us', country: 'US', listed: true, from: 'sec' })
+  }
+  return out
+}
+
+/** Companies listed in the US, largest first. They are the biggest employers there are, and many run their own careers site. */
+export async function fetchSec(): Promise<SourceCandidate[]> {
+  const { data } = await fetchJson<{ fields?: string[]; data?: unknown[][] }>(SEC_TICKERS_URL, { retries: 2, timeoutMs: 30_000, headers: { 'User-Agent': secUserAgent() } })
+  return secCandidates(data)
 }

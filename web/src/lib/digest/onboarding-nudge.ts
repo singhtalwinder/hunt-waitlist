@@ -152,6 +152,6 @@ ${pillButton(continueUrl, copy.cta)}`
   return {
     subject: copy.subject,
     text,
-    html: brandEmailLayout({ preheader: copy.headline, body, footer, logoSrc: `${siteUrl()}/email/hunt-mark.png` }),
+    html: brandEmailLayout({ preheader: copy.headline, body, footer }),
   }
 }

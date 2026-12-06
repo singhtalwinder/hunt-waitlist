@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { candidateFooter, ensureUnsubscribe, unsubscribeButton, unsubscribeHeaders } from './layout'
+import { brandEmailLayout, candidateFooter, ensureUnsubscribe, HUNT_MARK_SRC, unsubscribeButton, unsubscribeHeaders, washCid } from './layout'
+
+describe('branded layout', () => {
+  it('inlines the Hunt wordmark so mail clients do not have to fetch it', () => {
+    const html = brandEmailLayout({ preheader: 'Hi', body: '<p>Hi</p>' })
+    expect(html).toContain(`src="${HUNT_MARK_SRC}"`)
+    expect(html).not.toContain('/email/hunt-mark.png')
+  })
+
+  it('names each blurred logo after its company', () => {
+    expect(washCid('11111111-1111-4111-8111-111111111111')).toBe('wash-11111111-1111-4111-8111-111111111111')
+  })
+})
 
 describe('unsubscribe in email', () => {
   it('renders a small text link, not a pill', () => {

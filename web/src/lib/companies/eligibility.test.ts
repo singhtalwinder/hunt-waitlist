@@ -24,6 +24,10 @@ describe('companyPageSlug', () => {
     for (const status of ['candidate', 'paused', 'rejected']) expect(companyPageSlug(co({ status }))).toBeNull()
   })
 
+  it('gives a company known only by its job board no page', () => {
+    expect(companyPageSlug(co({ name: 'Acme Corp', domain: 'acme-corp.lever.invalid' }))).toBeNull()
+  })
+
   it('never gives a recruitment firm a page', () => {
     expect(companyPageSlug(co({ name: 'Acme Staffing', domain: 'acmestaffing.com' }))).toBeNull()
   })

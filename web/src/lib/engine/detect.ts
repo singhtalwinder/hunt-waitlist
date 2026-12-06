@@ -8,7 +8,7 @@ import { discoverJobsWithAgent } from './discovery/agent'
 import { runExtractor } from './extract'
 import { CAREERS_LINK, discoverCareersSurface, tryFetch, expandWithSitemap, listingPages, type CareersSurface, type DiscoveredPage } from './discovery/careers'
 import { listingScore } from './discovery/urls'
-import { extractHtmlJobs } from './extract/html'
+import { extractHtmlJobs, extractLinks } from './extract/html'
 import { extractJsonLdJobs } from './extract/jsonld'
 import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
@@ -117,7 +117,10 @@ function nameMatches(boardName: string | null, companyName: string): boolean {
   return a.includes(b) || b.includes(a)
 }
 
-async function bestFingerprint(fingerprints: AtsFingerprint[], attempts: string[]): Promise<Detection | null> {
+/** Vendors whose pages are linked from sites that merely mention a company (a "Backed by Y Combinator" badge), so a link alone proves nothing. */
+const NEEDS_OWNER_CHECK: readonly string[] = ['yc']
+
+async function bestFingerprint(fingerprints: AtsFingerprint[], attempts: string[], company?: { domain: string }): Promise<Detection | null> {
   let fallback: Detection | null = null
   for (const fp of fingerprints.slice(0, 6)) {
     const recipe = recipeFromFingerprint(fp)
@@ -125,6 +128,11 @@ async function bestFingerprint(fingerprints: AtsFingerprint[], attempts: string[
     const jobs = found?.length ?? null
     attempts.push(`fingerprint ${fp.method}:${fp.slug} → ${jobs === null ? `failed (${error})` : `${jobs} jobs`}`)
     if (jobs === null) continue
+    if (company && NEEDS_OWNER_CHECK.includes(fp.method)) {
+      const owner = await confirmBoardOwner(recipe, company, found ?? [])
+      attempts.push(`fingerprint ${fp.method}:${fp.slug} ${owner ? `belongs to this company: ${owner}` : 'not shown to belong to this company; ignored'}`)
+      if (!owner) continue
+    }
     const detection: Detection = {
       recipe,
       confidence: jobs > 0 ? 0.9 : 0.75,
@@ -203,14 +211,21 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   }
 
   // 1. ATS linked from (or redirected to from) the company's own pages.
-  const fromSite = await bestFingerprint(findAtsFingerprints(pages.map((p) => `${p.url}\n${p.html}`).join('\n')), attempts)
+  const fromSite = await bestFingerprint(findAtsFingerprints(pages.map((p) => `${p.url}\n${p.html}`).join('\n')), attempts, input)
   if (fromSite?.jobsFound) return finish({ ...fromSite, careersUrl })
 
   // 2. A recipe a discovery source suggested (an ATS board listed next to the company's name).
   if (input.hint) {
-    const jobs = await prove(input.hint)
+    const found = await proveJobs(input.hint)
+    const jobs = found?.length ?? null
     attempts.push(`hint ${input.hint.method}:${input.hint.atsSlug ?? input.hint.url} → ${jobs ?? 'failed'}`)
     if (jobs) {
+      // YC's own page says which website belongs to the company. When that is this company, nothing is left to guess.
+      const owner = input.hint.method === 'yc' ? await confirmBoardOwner(input.hint, input, found ?? []) : null
+      if (owner) {
+        attempts.push(`hint yc:${input.hint.atsSlug} confirmed: ${owner}`)
+        return finish({ recipe: input.hint, confidence: 0.9, jobsFound: jobs, careersUrl, evidence: `Y Combinator job page, confirmed: ${owner}` })
+      }
       return finish({ recipe: input.hint, confidence: 0.85, jobsFound: jobs, careersUrl, evidence: 'ATS board from a job listing source' })
     }
   }
@@ -251,7 +266,7 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   // 4. Sitemaps: careers pages the homepage never linked to, and the job-detail section.
   const added = await expand()
   if (added.length) {
-    const linked = await bestFingerprint(findAtsFingerprints(added.map((p) => `${p.url}\n${p.body}`).join('\n')), attempts)
+    const linked = await bestFingerprint(findAtsFingerprints(added.map((p) => `${p.url}\n${p.body}`).join('\n')), attempts, input)
     const found = await fromOwnPages(added, linked?.jobsFound ? linked : fromSite, !htmlFallback)
     if (found) return finish(found)
   }
@@ -261,7 +276,7 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   if (samples.length) {
     const fetchedSamples = await mapLimit(samples, 3, (url) => tryFetch(url, { retries: 0, timeoutMs: 12_000 }))
     const text = fetchedSamples.flatMap((r) => (r.status === 'fulfilled' && r.value ? [`${r.value.url}\n${r.value.body}`] : [])).join('\n')
-    const fromJobPages = await bestFingerprint(findAtsFingerprints(text), attempts)
+    const fromJobPages = await bestFingerprint(findAtsFingerprints(text), attempts, input)
     if (fromJobPages?.jobsFound) return finish({ ...fromJobPages, careersUrl, evidence: `Linked from job page: ${fromJobPages.evidence.replace('Linked from site: ', '')}` })
   }
 
@@ -313,14 +328,34 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   }
   if (htmlFallback) return finish(htmlFallback)
 
+  // 6b. A homepage plain HTTP could not open (a bot wall, a site that needs scripts to show anything) often opens in the
+  // browser. Without it a large employer behind a bot wall is rejected as "site unreachable" with nothing looked at.
+  let renderTarget = careersUrl ?? input.careersUrl
+  if (options.allowBrowser && !surface.home && !renderTarget) {
+    try {
+      const home = await renderPage(input.website || `https://${input.domain}`)
+      pages.unshift({ url: home.finalUrl, html: home.html })
+      attempts.push(`browser homepage ${home.status ?? 'loaded'} ${home.finalUrl}`)
+      const linked = await bestFingerprint(findAtsFingerprints([home.finalUrl, ...home.frameUrls, home.html].join('\n')), attempts, input)
+      if (linked?.jobsFound) return finish({ ...linked, careersUrl: null })
+      const link = extractLinks(home.html, home.finalUrl).find((l) => CAREERS_LINK.test(l.url) || CAREERS_LINK.test(l.text))
+      if (link) {
+        careersUrl = link.url
+        renderTarget = link.url
+        attempts.push(`browser homepage links to ${link.url}`)
+      }
+    } catch (err) {
+      attempts.push(`browser homepage failed: ${(err as Error).message.slice(0, 200)}`)
+    }
+  }
+
   // 7. JavaScript-rendered careers page.
-  const renderTarget = careersUrl ?? input.careersUrl
   if (options.allowBrowser && renderTarget) {
     try {
       const page = await renderPage(renderTarget)
       pages.push({ url: page.finalUrl, html: page.html })
 
-      const rendered = await bestFingerprint(findAtsFingerprints([page.finalUrl, ...page.frameUrls, page.html].join('\n')), attempts)
+      const rendered = await bestFingerprint(findAtsFingerprints([page.finalUrl, ...page.frameUrls, page.html].join('\n')), attempts, input)
       if (rendered?.jobsFound) return finish({ ...rendered, careersUrl: renderTarget })
 
       const jsonLd = validateJobs(extractJsonLdJobs(page.html, page.finalUrl)).valid.length
@@ -390,7 +425,8 @@ export async function detectSource(input: DetectInput, options: DetectOptions = 
     const realSamples = out.samples.filter((s) => s.isJobPosting).length
     const ownSite = !!out.listingUrl && !!rootDomain(out.listingUrl) && rootDomain(out.listingUrl) === rootDomain(input.domain)
     // JobPosting data on the list page is structured proof of a real job list, even when the job pages themselves can't be fetched.
-    const verified = realSamples >= 2 || out.extractedBy === 'jsonld'
+    // A one- or two-job list can't offer two sampled postings; having every one of its jobs read as a posting is the same proof.
+    const verified = (realSamples > 0 && realSamples >= Math.min(2, out.jobs.length)) || out.extractedBy === 'jsonld'
     const trusted = out.recipeKind === 'rules' && ownSite && verified && out.sampleNoise === 0
     const confidence = out.recipeKind === 'llm' ? AGENT_LLM_CONFIDENCE : trusted ? AGENT_OWN_SITE_CONFIDENCE : AGENT_UNVERIFIED_CONFIDENCE
     // Never trade a better-trusted recipe for a weaker one.

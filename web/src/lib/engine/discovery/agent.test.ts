@@ -2,7 +2,34 @@ import { describe, expect, it } from 'vitest'
 import { findAtsFingerprints } from '../ats/fingerprint'
 import { pageUrl, paginationFrom } from '../extract'
 import { extractHtmlJobs } from '../extract/html'
-import { derivePagination } from './agent'
+import { derivePagination, MIN_JOBS, smallListTrusted } from './agent'
+
+describe('small job lists', () => {
+  const real = { isJobPosting: true }
+  const notAJob = { isJobPosting: false }
+
+  it('believes a list of three or more without reading every job', () => {
+    expect(smallListTrusted(MIN_JOBS, [])).toBe(true)
+    expect(smallListTrusted(40, [real])).toBe(true)
+  })
+
+  it('accepts one or two jobs only when each was opened and read as a posting', () => {
+    expect(smallListTrusted(1, [real])).toBe(true)
+    expect(smallListTrusted(2, [real, real])).toBe(true)
+  })
+
+  it('rejects a short list when a job was not checked, or was not a posting', () => {
+    expect(smallListTrusted(2, [real])).toBe(false)
+    expect(smallListTrusted(1, [])).toBe(false)
+    expect(smallListTrusted(2, [real, notAJob])).toBe(false)
+    expect(smallListTrusted(1, [notAJob])).toBe(false)
+  })
+
+  it('never trusts an empty list', () => {
+    expect(smallListTrusted(0, [])).toBe(false)
+    expect(smallListTrusted(0, [real])).toBe(false)
+  })
+})
 
 describe('AI discovery helpers', () => {
   it('derives an offset pagination rule from a next link', () => {
