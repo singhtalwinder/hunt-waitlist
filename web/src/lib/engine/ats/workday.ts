@@ -5,8 +5,6 @@ import { emptyJob, type ExtractResult, type RawJob } from '../types'
 import { asArray, asRecord, str, workplaceFrom } from './shared'
 
 const PAGE = 20
-/** Workday blocks client IPs that page too quickly. */
-const PAGE_DELAY_MS = 400
 
 export interface WorkdayConfig {
   host: string
@@ -104,10 +102,8 @@ export async function fetchWorkday(cfg: WorkdayConfig): Promise<ExtractResult> {
   const endpoint = `https://${cfg.host}/wday/cxs/${cfg.tenant}/${cfg.site}/jobs`
   const raws: string[] = []
   const seen = new Map<string, RawJob>()
-  let requests = 0
 
   const request = async (applied: Applied, offset: number) => {
-    if (requests++ > 0) await new Promise((r) => setTimeout(r, PAGE_DELAY_MS))
     const { data, raw } = await fetchJson(endpoint, {
       body: { appliedFacets: applied, limit: PAGE, offset, searchText: '' },
     })

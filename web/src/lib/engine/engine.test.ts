@@ -272,5 +272,8 @@ describe('block detection', () => {
     expect(retryWaitMs(null, 'apply.workable.com')).toBe(30_000)
     expect(retryWaitMs('12', 'apply.workable.com')).toBe(12_000)
     expect(retryWaitMs('0', 'boards-api.greenhouse.io')).toBeUndefined()
+    // Every Workday employer has its own hostname, but the throttle is per IP: all of them back off the same way.
+    expect(retryWaitMs(null, 'santander.wd3.myworkdayjobs.com')).toBe(20_000)
+    expect(retryWaitMs('0', 'sonos.wd1.myworkdayjobs.com')).toBe(20_000)
   })
 })

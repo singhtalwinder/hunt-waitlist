@@ -33,8 +33,21 @@ const MAX_INLINE_RETRY_AFTER_MS = 15_000
  * Hosts that throttle the whole IP (not one company). Requests are serialized with a minimum gap, and a 429
  * with no useful Retry-After waits this long instead of retrying immediately.
  */
-const HOST_PACE: Record<string, { minIntervalMs: number; on429Ms: number; max429Retries: number }> = {
+type PaceSpec = { minIntervalMs: number; on429Ms: number; max429Retries: number }
+const HOST_PACE: Record<string, PaceSpec> = {
   'apply.workable.com': { minIntervalMs: 2_000, on429Ms: 30_000, max429Retries: 3 },
+}
+/**
+ * Workday gives every employer its own hostname but throttles by client IP, so all of them share one pace. A big board
+ * is hundreds of requests; without a backoff one 429 loses the whole crawl.
+ */
+const WORKDAY_PACE: PaceSpec = { minIntervalMs: 250, on429Ms: 20_000, max429Retries: 4 }
+
+/** The pace for a host and the key hosts sharing that pace are serialized under. */
+function paceFor(host: string): { key: string; spec: PaceSpec } | null {
+  if (HOST_PACE[host]) return { key: host, spec: HOST_PACE[host] }
+  if (host.endsWith('.myworkdayjobs.com')) return { key: 'myworkdayjobs.com', spec: WORKDAY_PACE }
+  return null
 }
 
 interface HostGate {
@@ -55,11 +68,11 @@ function hostGate(host: string): HostGate {
 export function retryWaitMs(retryAfterHeader: string | null | undefined, hostname: string): number | undefined {
   const asked = parseRetryAfter(retryAfterHeader)
   if (asked) return asked
-  return HOST_PACE[hostname]?.on429Ms
+  return paceFor(hostname)?.spec.on429Ms
 }
 
 /** Runs `fn` after earlier calls to this paced host have finished and the minimum gap has passed. */
-async function paced<T>(host: string, spec: (typeof HOST_PACE)[string], fn: () => Promise<T>): Promise<T> {
+async function paced<T>(host: string, spec: PaceSpec, fn: () => Promise<T>): Promise<T> {
   const gate = hostGate(host)
   let release!: () => void
   const prev = gate.tail
@@ -168,7 +181,8 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
   const blocked = blockedUrlReason(url)
   if (blocked) throw new ScrapeError('config', `Refusing to fetch ${host}: ${blocked}`)
   const strict = publicOnlyActive()
-  const spec = HOST_PACE[host]
+  const pace = paceFor(host)
+  const spec = pace?.spec
   const maxInlineWait = spec ? spec.on429Ms : MAX_INLINE_RETRY_AFTER_MS
   const max429 = spec?.max429Retries ?? 1
   const proxy = proxyUrlFor(url)
@@ -228,7 +242,7 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
     }
   }
 
-  return spec ? paced(host, spec, run) : run()
+  return pace ? paced(pace.key, pace.spec, run) : run()
 }
 
 export async function fetchJson<T = unknown>(url: string, options: FetchOptions = {}): Promise<{ data: T; raw: string }> {

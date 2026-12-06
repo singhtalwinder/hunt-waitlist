@@ -137,7 +137,12 @@ export async function evaluateCandidate(
         : { status: 'rejected', reason: 'No job source found on the site' }
     await saveDiscoveredPages(db, companyId, report.discoveredPages)
   } else {
-    const result = await runExtractor(report.detection.recipe).catch(() => null)
+    // A board that was readable a moment ago and now errors (a rate limit, a block) is not an empty board.
+    let extractError: string | null = null
+    const result = await runExtractor(report.detection.recipe).catch((err) => {
+      extractError = String((err as Error)?.message ?? err).slice(0, 120)
+      return null
+    })
     const valid = result ? validateJobs(result.jobs).valid : []
     const q = qualifyJobs(valid)
 
@@ -170,7 +175,9 @@ export async function evaluateCandidate(
     // board of a large employer that is a block or a failure, never an empty board, so it must not be filed as "no open roles".
     const linkedButUnreadable = report.detection.jobsFound === 0 && report.detection.evidence.startsWith(UNREADABLE_BOARD_EVIDENCE)
     if (q.jobs === 0) {
-      evaluation = linkedButUnreadable
+      evaluation = extractError
+        ? { status: 'candidate', reason: `${UNREADABLE_BOARD_REASON}: ${extractError}`.slice(0, 300) }
+        : linkedButUnreadable
         ? { status: 'candidate', reason: UNREADABLE_BOARD_REASON }
         : { status: 'candidate', reason: 'Job source found but no open roles right now' }
     }
