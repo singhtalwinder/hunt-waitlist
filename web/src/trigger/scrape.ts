@@ -29,6 +29,12 @@ const PACED_METHODS: ReadonlySet<string> = new Set(['workday'])
 const PACE_MIN_MS = 1500
 const PACE_JITTER_MS = 2500
 
+/**
+ * Employers whose job list is far bigger than a normal board (Amazon reads about 20,000 postings with their
+ * descriptions, then diffs and writes them), which runs a 0.5 GB machine out of memory. They get a larger one.
+ */
+const HEAVY_METHODS: ReadonlySet<string> = new Set(['amazon'])
+
 /** 15-minute slot, so a retried or overlapping schedule never double-dispatches the same company. */
 function slot(): string {
   return String(Math.floor(Date.now() / (15 * 60_000)))
@@ -163,7 +169,12 @@ async function dispatchDue(opts: { dryRun?: boolean; limit?: number; key?: strin
   const batchItems = [...byMethod.entries()].flatMap(([method, ids]) =>
     chunk(ids, BATCH_SIZE).map((companyIds, i) => ({
       payload: { companyIds, method, dryRun },
-      options: { concurrencyKey: method, idempotencyKey: `scrape-batch:${method}:${key}:${i}`, idempotencyKeyTTL: '1h' },
+      options: {
+        concurrencyKey: method,
+        idempotencyKey: `scrape-batch:${method}:${key}:${i}`,
+        idempotencyKeyTTL: '1h',
+        ...(HEAVY_METHODS.has(method) ? { machine: 'medium-1x' as const } : {}),
+      },
     })),
   )
   for (const items of chunk(batchItems, 500)) await scrapeBatch.batchTrigger(items)
