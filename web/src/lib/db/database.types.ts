@@ -120,7 +120,6 @@ export type Database = {
           domain: string
           evaluated_at: string | null
           evaluation_claimed_at: string | null
-          search_attempted_at: string | null
           facts_at: string | null
           facts_confidence: string | null
           facts_source: string | null
@@ -163,7 +162,6 @@ export type Database = {
           domain: string
           evaluated_at?: string | null
           evaluation_claimed_at?: string | null
-          search_attempted_at?: string | null
           facts_at?: string | null
           facts_confidence?: string | null
           facts_source?: string | null
@@ -206,7 +204,6 @@ export type Database = {
           domain?: string
           evaluated_at?: string | null
           evaluation_claimed_at?: string | null
-          search_attempted_at?: string | null
           facts_at?: string | null
           facts_confidence?: string | null
           facts_source?: string | null
