@@ -15,8 +15,11 @@ export interface RequeueRule {
   engineChangedAt?: string
 }
 
-/** The engine learned Gem, Rippling, HiBob, JazzHR, Jobvite, Zoho Recruit and Paylocity on 12-05, and Keka on 12-06. */
-const NEW_ATS_BOARDS_AT = '2026-12-06T12:00:00Z'
+/**
+ * The engine learned Gem, Rippling, HiBob, JazzHR, Jobvite, Zoho Recruit and Paylocity on 12-05, and on 12-06 Keka, SuccessFactors,
+ * and to read a careers list whose job titles aren't English (the generic reader used to need an English role word).
+ */
+const NEW_ATS_BOARDS_AT = '2026-12-06T14:30:00Z'
 
 export const REQUEUE_RULES: readonly RequeueRule[] = [
   // A bug or an outage, not a verdict about the company.
@@ -117,6 +120,41 @@ export async function requeueListed(db: ServiceClient, perRun = LISTED_REQUEUE_P
     .lt('evaluated_at', LISTED_REREAD_AT)
     // In a filter string PostgREST's wildcard is `*`, not `%`.
     .or(LISTED_REREAD_REASONS.map((reason) => `review_reason.like.${reason.replace(/%/g, '*')}`).join(','))
+    .order('evaluated_at', { ascending: true })
+    .limit(perRun)
+  if (error) throw error
+  const ids = (data ?? []).map((row) => row.id)
+  if (!ids.length) return 0
+  const { error: updateError } = await db.from('companies').update({ status: 'candidate', evaluated_at: null, evaluation_claimed_at: null }).in('id', ids)
+  if (updateError) throw updateError
+  return ids.length
+}
+
+/**
+ * Countries whose employers often sit behind a bot wall or a careers site only a heavier read opens, and where the
+ * pipeline has few companies to begin with: East, Southeast and South Asia.
+ */
+export const ASIA_REREAD_COUNTRIES = ['HK', 'MO', 'CN', 'TW', 'JP', 'KR', 'SG', 'MY', 'TH', 'VN', 'ID', 'PH', 'IN', 'BD', 'LK', 'PK'] as const
+
+/** Asian companies re-read per call. Smaller than the pool, so a few hundred stale verdicts clear over days, not in one burst of model calls. */
+export const ASIA_REQUEUE_PER_RUN = 15
+
+/**
+ * Puts Asian employers (and curated seeds outside the US, UK and Europe, whose country is often still unknown) whose
+ * verdict was made before the heavier read back in the evaluation queue. `requeueListed` only covers companies a stock
+ * exchange lists; Cathay Pacific, AIA, HKEX and most Hong Kong and China employers were seeded or found by link, so they
+ * stayed "site unreachable" for good. Same verdicts, same cutoff, rejected companies come back too.
+ */
+export async function requeueAsia(db: ServiceClient, perRun = ASIA_REQUEUE_PER_RUN): Promise<number> {
+  const countries = ASIA_REREAD_COUNTRIES.join(',')
+  const { data, error } = await db
+    .from('companies')
+    .select('id')
+    .in('status', ['candidate', 'rejected'])
+    .not('evaluated_at', 'is', null)
+    .lt('evaluated_at', LISTED_REREAD_AT)
+    .or(LISTED_REREAD_REASONS.map((reason) => `review_reason.like.${reason.replace(/%/g, '*')}`).join(','))
+    .or(`country.in.(${countries}),hq_country.in.(${countries}),and(discovered_from.eq.industry_seeds,region.eq.other)`)
     .order('evaluated_at', { ascending: true })
     .limit(perRun)
   if (error) throw error

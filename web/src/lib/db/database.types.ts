@@ -1562,6 +1562,7 @@ export type Database = {
       }
       insight_friction: {
         Args: {
+          p_country?: string
           p_exclude?: string[]
           p_from: string
           p_now?: string
@@ -1570,7 +1571,7 @@ export type Database = {
         Returns: Json
       }
       insight_snapshot: {
-        Args: { p_exclude?: string[]; p_rates: Json }
+        Args: { p_country?: string; p_exclude?: string[]; p_rates: Json }
         Returns: {
           metrics: Json
           scope_key: string
@@ -1580,6 +1581,7 @@ export type Database = {
       insight_stats: {
         Args: {
           p_cohort_before?: string
+          p_country?: string
           p_exclude?: string[]
           p_from: string
           p_rates: Json

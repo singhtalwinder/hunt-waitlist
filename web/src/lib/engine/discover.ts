@@ -36,7 +36,7 @@ export function siteDescription(html: string): string | null {
   return cleanText($('meta[name="description"]').attr('content') ?? $('meta[property="og:description"]').attr('content'), 400)
 }
 
-function nameFromDomain(domain: string): string {
+export function nameFromDomain(domain: string): string {
   const label = domain.split('.')[0]
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
@@ -117,7 +117,9 @@ export async function evaluateCandidate(
     // A real careers page we can't read over plain HTTP is probably JavaScript-rendered: worth a human
     // look (approving it runs browser detection) rather than a silent rejection.
     careersUrl = careersPage?.url ?? null
-    evaluation = !home
+    evaluation = report.notEmployer
+      ? { status: 'rejected', reason: `Job board or aggregator: its postings name other employers (${report.notEmployer})`.slice(0, 300) }
+      : !home
       ? { status: 'rejected', reason: 'Site unreachable' }
       : careersPage
         ? { status: 'candidate', reason: `${diagnoseNoSource(report.pages) ?? 'No readable job source (it may need a different approach)'} - ${careersPage.url}` }
@@ -197,7 +199,7 @@ export async function evaluateCandidate(
   return evaluation
 }
 
-export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl' | 'user_submission' | 'wantedly' | 'wayback' | 'workable_search' | 'web_search' | 'sec'
+export type DiscoveredFrom = 'outbound_link' | 'yc' | 'a16z' | 'ats_probe' | 'manual' | 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'common_crawl' | 'user_submission' | 'wantedly' | 'wayback' | 'workable_search' | 'web_search' | 'sec' | 'jobposting'
 
 export interface CandidateInput {
   domain: string

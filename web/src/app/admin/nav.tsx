@@ -15,6 +15,7 @@ const LINKS = [
   { href: '/admin/quarantine', label: 'Quarantine' },
   { href: '/admin/waitlist', label: 'Waitlist' },
   { href: '/admin/users', label: 'Users' },
+  { href: '/admin/insights', label: 'Insights' },
   { href: '/admin/tracking', label: 'Tracking' },
 ]
 

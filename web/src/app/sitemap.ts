@@ -6,6 +6,9 @@ import { selectAll } from '@/lib/db/paginate'
 import { siteUrl } from '@/lib/env'
 import { getLocationCounts, indexableLocations, indexableRoleLocations } from '@/lib/locations/counts'
 import { ROLE_GUIDES } from '@/lib/roles/content'
+import { availableRoleSlugs } from '@/lib/insights/evergreen'
+import { listPublishedSummaries } from '@/lib/insights/public'
+import { insightPath } from '@/lib/insights/seo'
 import { createServiceClient } from '@/lib/supabase/service'
 
 // Location pages come and go with the number of open roles, so the sitemap follows the same live counts.
@@ -46,6 +49,22 @@ async function companyEntries(base: string): Promise<MetadataRoute.Sitemap> {
   }
 }
 
+/** Published insight reports, plus the index and method pages. Empty if the database is unreachable. */
+async function insightEntries(base: string): Promise<MetadataRoute.Sitemap> {
+  try {
+    const reports = await listPublishedSummaries()
+    const roles = await availableRoleSlugs(createServiceClient())
+    return [
+      { url: `${base}/insights`, lastModified: reports[0]?.publishedAt || undefined, changeFrequency: 'weekly' as const, priority: 0.7 },
+      { url: `${base}/insights/methodology`, changeFrequency: 'yearly' as const, priority: 0.4 },
+      ...roles.map((slug) => ({ url: `${base}/insights/roles/${slug}`, changeFrequency: 'weekly' as const, priority: 0.5 })),
+      ...reports.map((r) => ({ url: `${base}${insightPath(r.kind, r.key)}`, lastModified: r.publishedAt || undefined, changeFrequency: 'monthly' as const, priority: 0.6 })),
+    ]
+  } catch {
+    return []
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl()
   const posts = getAllPosts()
@@ -67,6 +86,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly' as const,
       priority: 0.7,
     })),
+    ...(await insightEntries(base)),
     ...(await locationEntries(base)),
     ...(await companyEntries(base)),
     { url: `${base}/privacy`, changeFrequency: 'yearly', priority: 0.2 },

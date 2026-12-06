@@ -11,10 +11,10 @@ import { industryFromLabel, type Industry } from '../industry'
 import { parseLocation, regionForCountry, type MarketRegion } from '../location'
 import { cleanText, rootDomain } from '../text'
 import type { Recipe } from '../types'
-import { industrySeeds } from './industry-seeds'
+import { industrySeeds, SEED_BOARDS } from './industry-seeds'
 import { listingScore } from './urls'
 
-export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'a16z' | 'sec'
+export type CandidateSource = 'hn_hiring' | 'simplify' | 'remote_in_tech' | 'industry_seeds' | 'wikidata' | 'a16z' | 'sec' | 'jobposting'
 export type CandidateRegion = MarketRegion | 'unknown'
 
 export interface SourceCandidate {
@@ -44,6 +44,12 @@ export function boardKey(recipe: Pick<Recipe, 'method' | 'atsSlug' | 'config'>):
     return `${recipe.method}:${c.host}/${c.site}`.toLowerCase()
   }
   return `${recipe.method}:${recipe.atsSlug}`.toLowerCase()
+}
+
+/** A seeded board as a recipe: given as one, or read from its URL. Null when there is none or no adapter reads the URL. */
+export function seedBoardRecipe(board: string | Recipe | undefined): Recipe | null {
+  if (!board) return null
+  return typeof board === 'string' ? recipeFromUrl(board) : board
 }
 
 export function recipeFromUrl(url: string): Recipe | null {
@@ -360,7 +366,9 @@ export async function fetchRemoteInTech(): Promise<SourceCandidate[]> {
 export function fetchIndustrySeeds(): SourceCandidate[] {
   return industrySeeds().flatMap((s) => {
     const domain = rootDomain(s.domain)
-    return domain ? [{ name: s.name, domain, website: `https://${s.domain}`, region: s.region, industry: s.industry, from: 'industry_seeds' as const }] : []
+    if (!domain) return []
+    const hint = seedBoardRecipe(SEED_BOARDS[s.domain.toLowerCase()])
+    return [{ name: s.name, domain, website: `https://${s.domain}`, region: s.region, industry: s.industry, ...(hint ? { hint } : {}), from: 'industry_seeds' as const }]
   })
 }
 

@@ -66,9 +66,50 @@ function jsonLdLogos(value: unknown, out: string[] = []): string[] {
   return out
 }
 
+/** A class that marks a strip of other companies' marks, not this company's. */
+function isLogoWallClass(cls: string): boolean {
+  return cls.split(/\s+/).some(
+    (tok) => /logos/i.test(tok) || /(?:customer|client|partner|press|trusted|testimonial)s?[-_]?logo/i.test(tok),
+  )
+}
+
+/** True when `el` sits in a customer/press/partner strip rather than the site's own header mark. */
+function inLogoWall($: cheerio.CheerioAPI, el: Parameters<cheerio.CheerioAPI>[0]): boolean {
+  let node = $(el)
+  for (let i = 0; i < 6 && node.length; i++) {
+    if (isLogoWallClass(node.attr('class') ?? '')) return true
+    if (node.children('img').length >= 3) return true
+    node = node.parent()
+  }
+  return false
+}
+
+const GENERIC_ALT = /^(the\s+|our\s+|site\s+|company\s+)*(logo|brand|icon|image|home|header|mark)$/i
+
+function compactBrand(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
+/**
+ * True when the image's alt names some other company than the site we are fetching a logo for.
+ * Empty and generic alts ("logo", "company logo") are left alone; the logo-wall check covers those.
+ */
+export function altNamesOtherBrand(alt: string | undefined, name: string | null | undefined, domain: string): boolean {
+  const text = (alt ?? '').trim()
+  if (!text || GENERIC_ALT.test(text)) return false
+  const token = compactBrand(text.replace(/\blogo\b/gi, ''))
+  if (token.length < 3) return false
+  const stem = compactBrand(domain.split('.')[0] ?? '')
+  const brand = compactBrand(name ?? '')
+  if (stem && (token.includes(stem) || stem.includes(token))) return false
+  if (brand && (token.includes(brand) || brand.includes(token))) return false
+  return true
+}
+
 /** Icon URLs on a page, best first: schema.org logo, apple-touch-icons and SVGs beat tiny favicons. */
-export function logoCandidates(html: string, baseUrl: string): string[] {
+export function logoCandidates(html: string, baseUrl: string, name?: string | null): string[] {
   const $ = cheerio.load(html)
+  const domain = rootDomain(baseUrl) ?? ''
   const found = new Map<string, Candidate>()
   const add = (href: string | undefined, score: number) => {
     if (!href) return
@@ -100,13 +141,17 @@ export function logoCandidates(html: string, baseUrl: string): string[] {
     else if (rel.includes('icon')) add(href, isSvg ? 900 : 100 + sizes)
   })
 
-  // The site's own header logo, when marked up as one.
-  $('header img, nav img, [class*="logo" i] img, img[class*="logo" i], img[alt*="logo" i]')
-    .slice(0, 6)
-    .each((_, el) => {
-      const src = $(el).attr('src')
-      add(src, /\.svg(\?|$)/i.test(src ?? '') ? 800 : 700)
-    })
+  // The site's own header logo, when marked up as one. Customer/press strips also have "logo" in a class
+  // (`msh-logos`, `customer-logos`) and would otherwise win: a near-square client SVG passes the aspect
+  // check while the company's own wordmark is too wide.
+  const pageImgs: { src: string; score: number }[] = []
+  $('header img, nav img, [class*="logo" i] img, img[class*="logo" i], img[alt*="logo" i]').each((_, el) => {
+    if (inLogoWall($, el)) return
+    const src = $(el).attr('src')
+    if (!src || altNamesOtherBrand($(el).attr('alt'), name, domain)) return
+    pageImgs.push({ src, score: /\.svg(\?|$)/i.test(src) ? 800 : 700 })
+  })
+  for (const img of pageImgs.slice(0, 6)) add(img.src, img.score)
 
   add('/apple-touch-icon.png', 50)
   return [...found.values()].sort((a, b) => b.score - a.score).map((c) => c.url)
@@ -398,7 +443,7 @@ export async function findLogo(domain: string, website: string | null, opts: Fin
 
   const pages = opts.page ? [opts.page] : null
   if (pages) {
-    const urls = [...new Set([...logoCandidates(pages[0].body, pages[0].url), ...(await manifestIcons(pages[0].body, pages[0].url))])]
+    const urls = [...new Set([...logoCandidates(pages[0].body, pages[0].url, opts.name), ...(await manifestIcons(pages[0].body, pages[0].url))])]
     for (const url of urls.slice(0, MAX_TRIES)) {
       if (consider(await downloadImage(url), 'site')) return found.logo
     }
@@ -408,7 +453,7 @@ export async function findLogo(domain: string, website: string | null, opts: Fin
         if (!isPublicHttpUrl(new URL(home))) continue
         const page = await fetchHtml(home, { retries: 0, timeoutMs: 10_000, allowHttpErrors: true })
         if (page.status >= 400) continue
-        const urls = [...new Set([...logoCandidates(page.body, page.url), ...(await manifestIcons(page.body, page.url))])]
+        const urls = [...new Set([...logoCandidates(page.body, page.url, opts.name), ...(await manifestIcons(page.body, page.url))])]
         for (const url of urls.slice(0, MAX_TRIES)) {
           if (consider(await downloadImage(url), 'site')) return found.logo
         }
@@ -521,6 +566,26 @@ export async function saveCompanyLogo(
   const logo = isPlaceholderDomain(company.domain) ? await findBoardLogo(opts.board ?? null) : await findLogo(company.domain, company.website, { name: company.name, page: opts.page })
   if (!logo) return null
   return saveFoundLogo(db, company.id, company.domain, logo)
+}
+
+/**
+ * Re-runs lookup for a company that already has a logo (a customer mark stored as its own, a stale file).
+ * Replaces the stored file when a mark is found; leaves the existing URL when nothing better comes back.
+ */
+export async function refreshCompanyLogo(
+  db: ServiceClient,
+  company: { id: string; domain: string; website: string | null; name?: string | null; logo_url?: string | null; company_sources?: BoardSource | BoardSource[] | null },
+): Promise<string | null> {
+  const logo = isPlaceholderDomain(company.domain)
+    ? await findBoardLogo(firstSource(company.company_sources))
+    : await findLogo(company.domain, company.website, { name: company.name })
+  if (!logo) return company.logo_url ?? null
+  const url = await storeLogo(db, company.domain, logo)
+  const { error } = await db.from('companies').update({ logo_url: url }).eq('id', company.id)
+  if (error) throw error
+  const oldPath = company.logo_url ? storagePath(company.logo_url) : ''
+  if (oldPath && oldPath !== storagePath(url)) await db.storage.from(LOGO_BUCKET).remove([oldPath])
+  return url
 }
 
 /**

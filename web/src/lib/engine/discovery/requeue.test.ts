@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LISTED_REREAD_AT, LISTED_REREAD_REASONS, REQUEUE_RULES, requeueCandidates, requeueCutoff, requeueListed } from './requeue'
+import { ASIA_REREAD_COUNTRIES, LISTED_REREAD_AT, LISTED_REREAD_REASONS, REQUEUE_RULES, requeueAsia, requeueCandidates, requeueCutoff, requeueListed } from './requeue'
 
 const DAY = 86_400_000
 const now = Date.parse('2026-12-10T00:00:00Z')
@@ -126,5 +126,47 @@ describe('requeueListed', () => {
     expect(wanted('None of the 28 roles has a usable location')).toBe(true)
     expect(wanted('Job source found but no open roles right now')).toBe(false)
     expect(wanted('Recruitment or staffing agency: listings are for other employers')).toBe(false)
+  })
+})
+
+describe('requeueAsia', () => {
+  function fakeDb(due: string[]) {
+    const calls: { op: 'select' | 'update'; patch?: unknown; filters: [string, ...unknown[]][] }[] = []
+    const query = (op: 'select' | 'update', patch?: unknown) => {
+      const call = { op, patch, filters: [] as [string, ...unknown[]][] }
+      calls.push(call)
+      const result = op === 'select' ? { data: due.map((id) => ({ id })), error: null } : { data: null, error: null }
+      const q: Record<string, unknown> = {}
+      for (const name of ['or', 'not', 'lt', 'order', 'limit', 'in']) q[name] = (...args: unknown[]) => (call.filters.push([name, ...args]), q)
+      q.then = (resolve: (v: unknown) => void) => resolve(result)
+      return q
+    }
+    return { db: { from: () => ({ select: () => query('select'), update: (patch: unknown) => query('update', patch) }) } as never, calls }
+  }
+
+  it('puts Hong Kong and China employers, listed or not, back as candidates', async () => {
+    expect(ASIA_REREAD_COUNTRIES).toEqual(expect.arrayContaining(['HK', 'CN', 'TW', 'MO']))
+    const { db, calls } = fakeDb(['a', 'b'])
+    expect(await requeueAsia(db, 4)).toBe(2)
+    const [select, update] = calls
+    expect(select.filters).toContainEqual(['in', 'status', ['candidate', 'rejected']])
+    expect(select.filters).toContainEqual(['lt', 'evaluated_at', LISTED_REREAD_AT])
+    expect(select.filters).toContainEqual(['limit', 4])
+    // Not restricted to listed companies: Cathay, AIA and HKEX were seeded, not found on an exchange list.
+    expect(select.filters.some(([name, arg]) => name === 'eq' && arg === 'listed')).toBe(false)
+    const ors = select.filters.filter(([name]) => name === 'or').map(([, arg]) => arg as string)
+    expect(ors).toHaveLength(2)
+    expect(ors[0]).toContain('review_reason.like.Site unreachable*')
+    expect(ors[1]).toContain('country.in.(HK,MO,CN')
+    expect(ors[1]).toContain('hq_country.in.(HK,MO,CN')
+    expect(ors[1]).toContain('and(discovered_from.eq.industry_seeds,region.eq.other)')
+    expect(update.patch).toEqual({ status: 'candidate', evaluated_at: null, evaluation_claimed_at: null })
+    expect(update.filters).toContainEqual(['in', 'id', ['a', 'b']])
+  })
+
+  it('writes nothing when nothing is due', async () => {
+    const { db, calls } = fakeDb([])
+    expect(await requeueAsia(db)).toBe(0)
+    expect(calls.map((c) => c.op)).toEqual(['select'])
   })
 })

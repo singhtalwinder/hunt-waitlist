@@ -33,7 +33,8 @@
     "models:compare": "tsx --env-file=.env.local scripts/model-compare.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts",
-    "history:check": "tsx --env-file=.env.local scripts/history-check.mts"
+    "history:check": "tsx --env-file=.env.local scripts/history-check.mts",
+    "insights:preview": "tsx --env-file=.env.local scripts/insights-preview.mts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.128",

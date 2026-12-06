@@ -8,7 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { requeueCandidates, reviewCandidate, updateRecipe } from '../actions'
 
 const PAGE_SIZE = 50
-const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'sec', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'wayback', 'workable_search', 'web_search', 'outbound_link', 'ats_probe', 'manual', 'user_submission']
+const SOURCES = ['a16z', 'yc', 'seed', 'industry_seeds', 'wikidata', 'sec', 'jobposting', 'hn_hiring', 'simplify', 'remote_in_tech', 'common_crawl', 'wayback', 'workable_search', 'web_search', 'outbound_link', 'ats_probe', 'manual', 'user_submission']
 const VIEWS = ['review', 'unevaluated', 'rejected'] as const
 const KINDS = ['guess', 'timeout', 'unreadable', 'empty', 'unsupported'] as const
 type View = (typeof VIEWS)[number]

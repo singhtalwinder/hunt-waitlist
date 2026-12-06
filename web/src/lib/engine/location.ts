@@ -141,11 +141,17 @@ const CITIES: [RegExp, string][] = [
   [/\b(seoul|busan|incheon)\b/i, 'KR'],
   [/서울|부산|인천/, 'KR'],
   [/\b(shanghai|beijing|shenzhen|guangzhou|hangzhou)\b/i, 'CN'],
-  [/上海|北京|深圳|广州|杭州/, 'CN'],
-  [/\b(taipei|kaohsiung|taichung)\b/i, 'TW'],
-  [/台北|高雄|台中/, 'TW'],
-  [/\b(kowloon)\b/i, 'HK'],
-  [/香港/, 'HK'],
+  // Mainland cities beyond the first tier: Chinese employers often list only the city, never "China".
+  [/\b(chengdu|wuhan|nanjing|suzhou|tianjin|chongqing|xi['’]?an|xiamen|qingdao|dalian|hefei|zhengzhou|changsha|kunming|wuxi|dongguan|foshan|ningbo|shenyang|jinan|fuzhou|zhuhai|harbin|shijiazhuang|nanchang|guiyang|urumqi|lanzhou|haikou|sanya|zhongshan|huizhou|wenzhou|xuzhou|changzhou|nantong|yantai|taiyuan|nanning|guilin)\b/i, 'CN'],
+  [/上海|北京|深圳|广州|廣州|杭州/, 'CN'],
+  [/成都|武汉|武漢|南京|苏州|蘇州|天津|重庆|重慶|西安|厦门|廈門|青岛|青島|大连|大連|合肥|郑州|鄭州|长沙|長沙|昆明|无锡|無錫|东莞|東莞|佛山|宁波|寧波|沈阳|瀋陽|济南|濟南|福州|珠海/, 'CN'],
+  [/\b(taipei|kaohsiung|taichung|hsinchu|tainan|taoyuan|new taipei)\b/i, 'TW'],
+  [/台北|高雄|台中|新竹|台南|桃園|新北/, 'TW'],
+  // Hong Kong districts, for postings that name the office and not the city. "Central" and "Aberdeen" are left out: both are
+  // places elsewhere.
+  [/\b(kowloon|wan chai|tsim sha tsui|kwun tong|quarry bay|causeway bay|admiralty|sha tin|tsuen wan|lai chi kok|kwai chung|hung hom|mong kok|kowloon bay|cheung sha wan|tseung kwan o|north point|sheung wan|tuen mun|yuen long|tai po|fo tan|lantau|chek lap kok|cyberport|kennedy town|sai ying pun)\b/i, 'HK'],
+  [/香港|九龍|九龙|港島|中環|灣仔|尖沙咀|觀塘|沙田|荃灣|將軍澳|鰂魚涌|銅鑼灣|旺角|葵涌/, 'HK'],
+  [/\b(macau|macao)\b|澳門|澳门/i, 'MO'],
   [/\b(dubai|abu dhabi)\b/i, 'AE'],
   [/\b(riyadh|jeddah)\b/i, 'SA'],
   [/\b(lagos|abuja)\b/i, 'NG'],

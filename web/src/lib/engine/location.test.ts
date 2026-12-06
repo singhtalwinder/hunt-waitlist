@@ -29,6 +29,20 @@ describe('parseLocation', () => {
     ['Wien, Österreich', { countries: ['AT'], regions: ['eu'] }],
     ['東京', { countries: ['JP'], regions: ['other'] }],
     ['台北', { countries: ['TW'], regions: ['other'] }],
+    // Chinese employers list the city or the office, not the country.
+    ['Kunming', { countries: ['CN'], regions: ['other'] }],
+    ['Spring City 66 - Kunming; Residence', { countries: ['CN'] }],
+    ['Chengdu, Sichuan', { countries: ['CN'] }],
+    ["Xi'an", { countries: ['CN'] }],
+    ['成都', { countries: ['CN'] }],
+    ['廣州', { countries: ['CN'] }],
+    ['Wan Chai', { countries: ['HK'], regions: ['other'] }],
+    ['Tsim Sha Tsui, Kowloon', { countries: ['HK'] }],
+    ['Cyberport; Pok Fu Lam', { countries: ['HK'] }],
+    ['中環', { countries: ['HK'] }],
+    ['Taipei; Hsinchu', { countries: ['TW'] }],
+    ['Macau', { countries: ['MO'], regions: ['other'] }],
+    ['澳門', { countries: ['MO'] }],
   ]
   describe('remote areas', () => {
     it('reads "Remote - APAC" as those countries, not as open to everyone', () => {
@@ -99,6 +113,13 @@ describe('parseLocation', () => {
     expect(regionBoost('eu', active)).toBe(4)
     expect(regionBoost('other', active)).toBe(4)
     expect(regionBoost('eu', { us: 50, eu: 40, other: 30 })).toBe(0)
+  })
+
+  it('does not read a place elsewhere as Hong Kong or China', () => {
+    expect(parseLocation('Central').countries).toEqual([])
+    expect(parseLocation('Aberdeen, Scotland').countries).toEqual(['GB'])
+    expect(parseLocation('Aberdeen, SD').countries).toEqual(['US'])
+    expect(parseLocation('Jersey City, NJ').countries).toEqual(['US'])
   })
 
   it('trusts ATS country codes and gives no verdict without any location', () => {

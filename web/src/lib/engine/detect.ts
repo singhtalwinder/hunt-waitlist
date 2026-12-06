@@ -9,7 +9,7 @@ import { runExtractor } from './extract'
 import { CAREERS_LINK, discoverCareersSurface, tryFetch, expandWithSitemap, listingPages, type CareersSurface, type DiscoveredPage } from './discovery/careers'
 import { listingScore } from './discovery/urls'
 import { extractHtmlJobs, extractLinks } from './extract/html'
-import { extractJsonLdJobs } from './extract/jsonld'
+import { employerEvidence, extractJsonLdJobs, jsonLdEmployerNames } from './extract/jsonld'
 import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
 import type { MarketRegion } from './location'
@@ -67,12 +67,17 @@ export interface DetectReport {
   pages: { url: string; html: string }[]
   /** Careers and job-list pages found on the way, for storage next to the recipe. */
   discoveredPages: DiscoveredPage[]
+  /** Set when the site's postings name many other employers: it is a job board, not an employer. `detection` is then null. */
+  notEmployer?: string
 }
 
 /** An HTML job list shorter than this may be only the first page of a longer list. */
 const PARTIAL_LISTING_JOBS = 25
 const MIN_SITEMAP_ADVANTAGE = 20
 const SAMPLE_JOB_PAGES = 3
+/** JobPosting data on the company's own site that names the company as the employer needs no one to confirm whose it is. */
+const JSONLD_OWN_CONFIDENCE = 0.9
+const JSONLD_CONFIDENCE = 0.8
 /**
  * Guessable by company name alone. Workday, Oracle and iCIMS need a tenant/site we can't guess.
  * Workable is omitted: `apply.workable.com` is globally paced, so probing it from evaluation stalls
@@ -184,7 +189,15 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
     for (const p of surface.fetched) if (!pages.some((x) => x.url === p.url)) pages.push({ url: p.url, html: p.body })
   }
   syncPages()
-  const finish = (detection: Detection | null): DetectReport => ({ detection, attempts, pages, discoveredPages: surface.pages })
+  // Set when a page's postings name other employers. Whatever else detection finds on such a site is the board's listings too.
+  let jobBoard: string | null = null
+  const finish = (detection: Detection | null): DetectReport => ({
+    detection: jobBoard ? null : detection,
+    attempts,
+    pages,
+    discoveredPages: surface.pages,
+    ...(jobBoard ? { notEmployer: jobBoard } : {}),
+  })
 
   const currentCareersUrl = () =>
     surface.fetched.find((p) => listingScore(p.url) > 0)?.url ?? surface.fetched.find((p) => CAREERS_LINK.test(p.url))?.url ?? surface.fetched[0]?.url ?? null
@@ -197,8 +210,22 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
     for (const page of candidatePages) {
       const jobs = validateJobs(extractJsonLdJobs(page.body, page.url)).valid.length
       if (jobs > 0) {
-        attempts.push(`jsonld on ${page.url} → ${jobs}`)
-        return { recipe: { method: 'jsonld', url: page.url }, confidence: 0.8, jobsFound: jobs, careersUrl: page.url, evidence: 'JobPosting JSON-LD' }
+        const employers = employerEvidence(jsonLdEmployerNames(page.body), input)
+        if (employers === 'board') {
+          jobBoard = `${page.url}: ${jobs} postings that name many other employers`
+          attempts.push(`jsonld on ${page.url} → ${jobs}, but the postings name other employers: a job board`)
+          return null
+        }
+        // The page is on the company's own site and its postings name the company, so there is no board of someone else's to rule out.
+        const confirmed = employers === 'own' && rootDomain(page.url) === rootDomain(input.domain)
+        attempts.push(`jsonld on ${page.url} → ${jobs}${confirmed ? ' (names this company as the employer)' : ''}`)
+        return {
+          recipe: { method: 'jsonld', url: page.url },
+          confidence: confirmed ? JSONLD_OWN_CONFIDENCE : JSONLD_CONFIDENCE,
+          jobsFound: jobs,
+          careersUrl: page.url,
+          evidence: confirmed ? 'JobPosting JSON-LD naming this company as the employer' : 'JobPosting JSON-LD',
+        }
       }
     }
 
@@ -250,6 +277,7 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   // 3. Structured data or a job list on the pages found so far.
   let htmlFallback: Detection | null = null
   const own = await fromOwnPages(surface.fetched, fromSite)
+  if (jobBoard) return finish(null)
   if (own) {
     // A small HTML list is often just page one. If the sitemap shows far more jobs, keep looking.
     if (own.recipe.method === 'html' && own.jobsFound < PARTIAL_LISTING_JOBS) {
@@ -268,6 +296,7 @@ async function detectSourceBasic(input: DetectInput, options: DetectOptions = {}
   if (added.length) {
     const linked = await bestFingerprint(findAtsFingerprints(added.map((p) => `${p.url}\n${p.body}`).join('\n')), attempts, input)
     const found = await fromOwnPages(added, linked?.jobsFound ? linked : fromSite, !htmlFallback)
+    if (jobBoard) return finish(null)
     if (found) return finish(found)
   }
 
@@ -401,7 +430,8 @@ const AGENT_LLM_CONFIDENCE = 0.4
  */
 export async function detectSource(input: DetectInput, options: DetectOptions = {}): Promise<DetectReport> {
   const report = await detectSourceBasic(input, options)
-  if (!options.allowAgent || !aiConfigured()) return report
+  // A job board has no job list of its own for the agent to find.
+  if (report.notEmployer || !options.allowAgent || !aiConfigured()) return report
   const current = report.detection
   if (current && (isAtsMethod(current.recipe.method) || current.confidence >= AGENT_OWN_SITE_CONFIDENCE)) return report
 

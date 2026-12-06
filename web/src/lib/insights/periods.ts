@@ -162,3 +162,37 @@ export const KIND_PREVIOUS: Record<InsightKind, string> = {
   quarterly: 'the quarter before',
   yearly: 'the year before',
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/**
+ * What a period is compared with. A day is compared with the same weekday a week earlier, because posting
+ * volume swings by weekday; every other kind uses the period right before.
+ */
+export function baselineOf(p: Period): Period {
+  return p.kind === 'daily' ? shiftPeriod(p, 7) : previousPeriod(p)
+}
+
+export function vsPhrase(kind: InsightKind): string {
+  return kind === 'daily' ? 'the same day a week earlier' : KIND_PREVIOUS[kind]
+}
+
+/** "on Sat 5 Dec", "in week 49", "in November 2026", "in Q4 2026", "in 2026"; with a place: "in the US in week 49". */
+export function whenPhrase(p: Period, place = ''): string {
+  const when = (() => {
+    switch (p.kind) {
+      case 'daily':
+        return `on ${WEEKDAYS[p.from.getUTCDay()]} ${dayLabel(p.from)}`
+      case 'weekly':
+        return `in week ${isoWeek(p.from).week}`
+      default:
+        return `in ${p.label}`
+    }
+  })()
+  return place ? `${place} ${when}` : when
+}
+
+/** Minimum sample sizes are written for a week; a day has roughly a seventh as many roles. */
+export function sampleScale(kind: InsightKind): number {
+  return kind === 'daily' ? 0.3 : 1
+}

@@ -9,6 +9,7 @@ import { fetchHibob } from '../ats/hibob'
 import { fetchJazzhr } from '../ats/jazzhr'
 import { fetchJobvite } from '../ats/jobvite'
 import { fetchKeka } from '../ats/keka'
+import { describeSuccessFactors, fetchSuccessFactors, successFactorsConfigFrom } from '../ats/successfactors'
 import { describePaylocity, fetchPaylocity } from '../ats/paylocity'
 import { describeRippling, fetchRippling } from '../ats/rippling'
 import { fetchZohoRecruit } from '../ats/zohorecruit'
@@ -194,6 +195,8 @@ export async function runExtractor(recipe: Recipe, options: { sample?: boolean }
       return fetchPaylocity(requireSlug(recipe))
     case 'keka':
       return fetchKeka(requireSlug(recipe))
+    case 'successfactors':
+      return fetchSuccessFactors(successFactorsConfigFrom(config, recipe.url))
     case 'wantedly':
       return fetchWantedly(requireSlug(recipe))
     case 'green':
@@ -289,6 +292,7 @@ export const DETAIL_DESCRIPTION_METHODS = [
   'jobvite',
   'wantedly',
   'green',
+  'successfactors',
   'icims',
   'breezy',
   'yc',
@@ -325,6 +329,8 @@ export async function describeJob(recipe: Recipe, job: { url: string; external_i
       return describeWantedly(job.url)
     case 'green':
       return describeGreen(job.url)
+    case 'successfactors':
+      return describeSuccessFactors(job.url)
     // These list jobs without descriptions, but every job page carries a JobPosting block.
     case 'icims':
     case 'breezy':

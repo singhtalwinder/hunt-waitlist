@@ -1,14 +1,17 @@
 import { getAllPosts } from '@/lib/blog/posts'
 import { postUrl } from '@/lib/blog/seo'
 import { siteUrl } from '@/lib/env'
+import { listPublishedSummaries } from '@/lib/insights/public'
+import { insightUrl } from '@/lib/insights/seo'
 import { ROLE_GUIDES } from '@/lib/roles/content'
 
 /** https://llmstxt.org: a plain-text map of the site for AI assistants and answer engines. */
-// Built once at deploy time from the markdown in content/blog.
-export const revalidate = false
+// Blog posts are built at deploy time; the insight reports are read hourly.
+export const revalidate = 3600
 
-export function GET() {
+export async function GET() {
   const posts = getAllPosts()
+  const insights = await listPublishedSummaries(30).catch(() => [])
   const body = `# Hunt
 
 > Hunt (${siteUrl()}) matches tech job seekers to the jobs they actually fit. It reads your resume, monitors company career pages and applicant tracking systems directly (so many jobs appear before, or without, a LinkedIn listing), and aims to alert you as soon as a new job that matches you is listed. Hunt is free to try.
@@ -23,6 +26,12 @@ export function GET() {
 
 ${posts.map((p) => `- [${p.title}](${postUrl(p.slug)}): ${p.tldr}`).join('\n')}
 
+## Hiring insights: what Hunt sees in US hiring
+
+Data reports counted from company career pages (US roles, by employer posting date), with the method at ${siteUrl()}/insights/methodology.
+
+${insights.length ? insights.map((r) => `- [${r.title}](${insightUrl(r.kind, r.key)}): ${r.tldr}`).join('\n') : `- [Hiring insights](${siteUrl()}/insights)`}
+
 ## Jobs by role
 
 ${ROLE_GUIDES.map((g) => `- [${g.seoTitle}](${siteUrl()}/jobs/${g.slug}): ${g.description}`).join('\n')}
@@ -35,6 +44,7 @@ The blog is written by Talwinder Singh, founder of Hunt (https://x.com/talwinder
 
 - [Jobs by role](${siteUrl()}/jobs)
 - [Blog index](${siteUrl()}/blog)
+- [Hiring insights](${siteUrl()}/insights)
 - [Sign up](${siteUrl()}/signup)
 - [RSS feed](${siteUrl()}/blog/feed.xml)
 `

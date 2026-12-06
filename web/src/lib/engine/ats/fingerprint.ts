@@ -1,5 +1,6 @@
 import type { AtsMethod, Recipe } from '../types'
 import { parseOracleUrl } from './oracle'
+import { parseSuccessFactorsUrl } from './successfactors'
 import { parseWorkdayUrl } from './workday'
 
 export interface AtsFingerprint {
@@ -70,6 +71,11 @@ const VENDOR_SUBDOMAINS: Partial<Record<AtsMethod, Set<string>>> = {
 // Stops at "&" and "\\" so a link inside HTML-escaped JSON (&quot;) doesn't swallow the rest of the blob.
 const WORKDAY_RE = /https?:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[^\s"'<>&\\]+/gi
 const ORACLE_RE = /https?:\/\/[a-z0-9.-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/[a-zA-Z-]+\/sites\/[A-Za-z0-9_]+/gi
+// SAP SuccessFactors Career Site Builder runs on the employer's own domain, so it is told by its paths: the category
+// list `/go/{Category}/{id}/` and job pages `/job/{Title}/{numeric id}/`. A job link says where the site is, not which
+// list page to read, so the search page stands in for it; either way the board only counts once it has been read.
+const SUCCESSFACTORS_LIST_RE = /https?:\/\/[a-z0-9.-]+\/go\/[^/\s"'<>?#\\&]+\/\d+\/?/gi
+const SUCCESSFACTORS_JOB_RE = /https?:\/\/[a-z0-9.-]+\/job\/[^/\s"'<>\\&]+\/\d{5,}\/?/gi
 
 /** Finds every ATS reference in a blob of HTML or a URL list. Most specific match first. */
 export function findAtsFingerprints(text: string): AtsFingerprint[] {
@@ -99,12 +105,22 @@ export function findAtsFingerprints(text: string): AtsFingerprint[] {
     const key = `oracle:${cfg.host}/${cfg.site}`
     if (!found.has(key)) found.set(key, { method: 'oracle', slug: cfg.site, url: m[0], config: { ...cfg } })
   }
+  const addSuccessFactors = (url: string, listPath?: string) => {
+    const cfg = parseSuccessFactorsUrl(listPath ? `${new URL(url).origin}${listPath}` : url)
+    if (!cfg) return
+    const host = new URL(cfg.origin).hostname
+    const key = `successfactors:${host}`
+    if (!found.has(key)) found.set(key, { method: 'successfactors', slug: host, url: `${cfg.origin}${cfg.listPath}`, config: { ...cfg } })
+  }
+  // List pages first: a job link only adds a site whose list page was not named.
+  for (const m of text.matchAll(SUCCESSFACTORS_LIST_RE)) addSuccessFactors(m[0])
+  for (const m of text.matchAll(SUCCESSFACTORS_JOB_RE)) addSuccessFactors(m[0], '/search/')
   return [...found.values()]
 }
 
 /** The recipe that scrapes the board a fingerprint points at. */
 export function recipeFromFingerprint(fp: AtsFingerprint): Recipe {
-  return fp.method === 'workday' || fp.method === 'oracle'
+  return fp.method === 'workday' || fp.method === 'oracle' || fp.method === 'successfactors'
     ? { method: fp.method, atsSlug: fp.slug, url: fp.url, config: fp.config ?? {} }
     : { method: fp.method, atsSlug: fp.slug, config: fp.config ?? {} }
 }

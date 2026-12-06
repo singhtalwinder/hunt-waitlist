@@ -63,8 +63,7 @@ export function jobPostingToRaw(node: Record<string, unknown>, pageUrl: string):
   })
 }
 
-/** Extracts all JobPosting entries from JSON-LD blocks in an HTML page. */
-export function extractJsonLdJobs(html: string, pageUrl: string): RawJob[] {
+function jobPostingNodes(html: string): Record<string, unknown>[] {
   const $ = cheerio.load(html)
   const nodes: Record<string, unknown>[] = []
   $('script[type="application/ld+json"]').each((_, el) => {
@@ -76,5 +75,44 @@ export function extractJsonLdJobs(html: string, pageUrl: string): RawJob[] {
       // Malformed JSON-LD is common; skip the block rather than failing the page.
     }
   })
-  return nodes.filter(isJobPosting).map((n) => jobPostingToRaw(n, pageUrl))
+  return nodes.filter(isJobPosting)
+}
+
+/** Extracts all JobPosting entries from JSON-LD blocks in an HTML page. */
+export function extractJsonLdJobs(html: string, pageUrl: string): RawJob[] {
+  return jobPostingNodes(html).map((n) => jobPostingToRaw(n, pageUrl))
+}
+
+/** The employer each JobPosting on the page names (`hiringOrganization`), one entry per posting; empty when it names none. */
+export function jsonLdEmployerNames(html: string): string[] {
+  return jobPostingNodes(html).flatMap((n) => {
+    const org = Array.isArray(n.hiringOrganization) ? n.hiringOrganization[0] : n.hiringOrganization
+    const name = typeof org === 'string' ? org : asRecord(org).name
+    const cleaned = cleanText(name, 200)
+    return cleaned ? [cleaned] : []
+  })
+}
+
+export type EmployerEvidence = 'own' | 'board' | 'unknown'
+
+const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/**
+ * Whose postings are these? `own` when most of them name the company the site belongs to, `board` when many different
+ * employers are named and almost none is this company (a job board or aggregator, whose postings aren't the site's own),
+ * `unknown` otherwise: no names given, a few of them, or brand names that differ from the site's. Only a clear picture
+ * either way is acted on; a brand family with a handful of names stays unknown rather than being called a board.
+ */
+export function employerEvidence(names: readonly string[], company: { name: string; domain: string }): EmployerEvidence {
+  if (!names.length) return 'unknown'
+  const label = (company.domain.toLowerCase().replace(/^www\./, '').split('.')[0] ?? '').replace(/[^\p{L}\p{N}]/gu, '')
+  const own = [letters(company.name), label].filter((t) => t.length >= 3)
+  const matches = (name: string) => {
+    const n = letters(name)
+    return n.length >= 3 && own.some((o) => n.includes(o) || o.includes(n))
+  }
+  const share = names.filter(matches).length / names.length
+  if (share >= 0.5) return 'own'
+  const distinct = new Set(names.map(letters)).size
+  return names.length >= 6 && distinct >= 5 && share < 0.3 ? 'board' : 'unknown'
 }

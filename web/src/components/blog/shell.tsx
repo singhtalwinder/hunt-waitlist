@@ -14,6 +14,9 @@ export function BlogHeader() {
           <Link href="/jobs" className="hidden text-sm font-medium text-gray-600 transition-colors hover:text-black sm:inline">
             Jobs by role
           </Link>
+          <Link href="/insights" className="hidden text-sm font-medium text-gray-600 transition-colors hover:text-black sm:inline">
+            Insights
+          </Link>
           <Link href="/blog" className="text-sm font-medium text-gray-600 transition-colors hover:text-black">
             Blog
           </Link>
@@ -40,6 +43,9 @@ export function BlogFooter() {
           <div className="flex items-center gap-6 text-sm text-gray-600">
             <Link href="/jobs" className="transition-colors hover:text-primary">
               Jobs by role
+            </Link>
+            <Link href="/insights" className="transition-colors hover:text-primary">
+              Insights
             </Link>
             <Link href="/blog" className="transition-colors hover:text-primary">
               Blog

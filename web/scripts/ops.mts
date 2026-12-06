@@ -7,6 +7,7 @@
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
  *   npm run ops -- logos-upgrade       replace low-resolution stored logos with larger ones from the site, Wikidata or the App Store
+ *   npm run ops -- logos-refresh <domain>  re-fetch one company's logo (wrong customer mark, stale file)
  *   npm run ops -- cities              (re)compute the normalized `cities` of every non-closed job from its location text
  *   npm run ops -- lineage             link every job to its role lineage (same company, title, location) so re-listings can be told from new roles
  *   npm run ops -- industries [limit]  classify active companies that have no industry yet (from their job titles)
@@ -30,7 +31,7 @@ import { needsBrowser } from '../src/lib/engine/types'
 import { deriveFields, embedPending, enrichPending } from '../src/lib/engine/enrich'
 import { refreshCompanyCountries } from '../src/lib/engine/discovery/countries'
 import { extractPendingJobFacts } from '../src/lib/engine/facts/run'
-import { backfillLogos, upgradeLogos } from '../src/lib/engine/logo'
+import { backfillLogos, refreshCompanyLogo, upgradeLogos } from '../src/lib/engine/logo'
 import { matchCandidate } from '../src/lib/match/match'
 import { selectAll, chunk } from '../src/lib/db/paginate'
 import { citiesFromLocation } from '../src/lib/locations/cities'
@@ -90,6 +91,17 @@ if (command === 'enrich') {
   console.log(await backfillLogos(db, { limit: arg ? Number(arg) : 5000 }))
 } else if (command === 'logos-upgrade') {
   console.log(await upgradeLogos(db))
+} else if (command === 'logos-refresh' && arg) {
+  const { data: company, error } = await db
+    .from('companies')
+    .select('id, domain, website, name, logo_url, company_sources(method, ats_slug)')
+    .eq('domain', arg.toLowerCase())
+    .maybeSingle()
+  if (error) throw error
+  if (!company) throw new Error(`No company ${arg}`)
+  console.log(await refreshCompanyLogo(db, company))
+} else if (command === 'logos-refresh') {
+  throw new Error('logos-refresh needs a domain, e.g. npm run ops -- logos-refresh teikametrics.com')
 } else if (command === 'cities') {
   const jobs = await selectAll<{ id: string; location_raw: string | null; countries: string[] }>(
     (from, to) => db.from('jobs').select('id, location_raw, countries').neq('status', 'closed').order('id').range(from, to),

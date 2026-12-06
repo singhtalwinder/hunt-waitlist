@@ -14,6 +14,8 @@ import { demandBoost, demandedCountries, type MarketDemand } from './country'
 import { candidatePriority, dedupeByLabel, domainLabel } from './links'
 import { industryBoost, type IndustryCounts } from '../industry'
 import { regionBoost, type RegionCounts } from '../location'
+import { applySeedBoards } from './seed-boards'
+import { nextJobPostingBatch } from './jobposting-hosts'
 import { fetchA16z, fetchHnHiring, fetchIndustrySeeds, fetchRemoteInTech, fetchSec, fetchSimplify, fetchWikidata, resolveDomain, type CandidateSource, type SourceCandidate } from './sources'
 
 export type Log = (message: string) => void
@@ -151,6 +153,18 @@ export async function runSourceDiscovery(
   await run('a16z', () => fetchA16z())
   await run('sec', () => nextSecWindow(db), SEC_WINDOW)
   await run('industry_seeds', async () => fetchIndustrySeeds())
+  // Employers that publish schema.org JobPosting data (Web Data Commons): the long tail no company list names.
+  // The countries candidates asked for go first; failing to read demand only loses that ordering.
+  await run('jobposting', async () => nextJobPostingBatch(db, { demanded: demandedCountries(await loadMarketDemand(db).catch(() => new Map())), log }))
+  if (want('industry_seeds')) {
+    // Seeded employers whose board is known but who were already tracked, or rejected, before it was.
+    try {
+      const queued = await applySeedBoards(db)
+      if (queued) log(`industry_seeds: ${queued} employers given their known job board and queued for another look`)
+    } catch (err) {
+      log(`industry_seeds boards: FAILED ${describeError(err).slice(0, 200)}`)
+    }
+  }
   // Leaves the rest of a 90-minute task for the other sources; what the budget skips is read first on a later day.
   await run('wikidata', () => fetchWikidata(log, { maxMs: 40 * 60_000 }))
   await run('simplify', async () => fetchSimplify(await knownBoardKeys(db)))

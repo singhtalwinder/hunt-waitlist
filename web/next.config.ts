@@ -7,6 +7,8 @@ const posthogAssets = posthogHost.replace('.i.posthog.com', '-assets.i.posthog.c
 const nextConfig: NextConfig = {
   serverExternalPackages: ['playwright', 'playwright-core'],
   skipTrailingSlashRedirect: true,
+  // The insight cards read their fonts from disk at request time.
+  outputFileTracingIncludes: { '/og/insights/**': ['./assets/fonts/**'] },
   experimental: {
     serverActions: {
       bodySizeLimit: '6mb',

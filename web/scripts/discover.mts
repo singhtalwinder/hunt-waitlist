@@ -2,7 +2,7 @@
  * Runs discovery and everything after it locally, without Trigger.dev.
  *
  *   npm run discover -- pipeline            sources -> links -> evaluate -> scrape new -> enrich -> embed
- *   npm run discover -- sources [--only a16z,industry_seeds,wikidata,sec,hn_hiring,simplify,remote_in_tech]
+ *   npm run discover -- sources [--only a16z,industry_seeds,wikidata,sec,jobposting,hn_hiring,simplify,remote_in_tech]
  *   npm run discover -- boards [--limit 1000] [--only greenhouse,lever,ashby,workable] [--crawls 2] [--offset 0]
  *                                           every company on the ATS vendors, from Common Crawl
  *                                           --only personio,teamtailor,recruitee,smartrecruiters,pinpoint for Europe
@@ -50,7 +50,7 @@ import { runCommonCrawlArchive, runWaybackStep } from '../src/lib/engine/discove
 import { resolvePlaceholderDomains, reviveBoardOnly, runBoardDiscovery } from '../src/lib/engine/discovery/boards'
 import { runWebSearch } from '../src/lib/engine/discovery/web-search'
 import { runWorkableSearch } from '../src/lib/engine/discovery/workable-search'
-import { requeueCandidates, requeueListed } from '../src/lib/engine/discovery/requeue'
+import { requeueAsia, requeueCandidates, requeueListed } from '../src/lib/engine/discovery/requeue'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '../src/lib/engine/discovery/run'
 import type { CandidateSource } from '../src/lib/engine/discovery/sources'
 import { mapLimit } from '../src/lib/engine/http'
@@ -73,7 +73,7 @@ const started = Date.now()
 const log = (message: string) => console.log(`[${String(Math.round((Date.now() - started) / 1000)).padStart(5)}s] ${message}`)
 
 async function evaluate(limit: number) {
-  if (flag('requeue')) log(`re-queued ${JSON.stringify(await requeueCandidates(db))}, listed ${await requeueListed(db, num('listed', 10))}`)
+  if (flag('requeue')) log(`re-queued ${JSON.stringify(await requeueCandidates(db))}, listed ${await requeueListed(db, num('listed', 10))}, asia ${await requeueAsia(db, num('asia', 15))}`)
   if (flag('recheck-browser') && !flag('no-browser')) {
     const { data, error } = await db
       .from('companies')
@@ -226,7 +226,7 @@ async function report() {
     return n as number
   }
   const bySource: Record<string, Record<string, number>> = {}
-  for (const from of ['seed', 'yc', 'a16z', 'outbound_link', 'hn_hiring', 'simplify', 'remote_in_tech', 'industry_seeds', 'wikidata', 'sec', 'common_crawl', 'wayback', 'workable_search', 'web_search']) {
+  for (const from of ['seed', 'yc', 'a16z', 'outbound_link', 'hn_hiring', 'simplify', 'remote_in_tech', 'industry_seeds', 'wikidata', 'sec', 'jobposting', 'common_crawl', 'wayback', 'workable_search', 'web_search']) {
     const row: Record<string, number> = {}
     for (const status of ['active', 'candidate', 'rejected']) row[status] = await count('companies', (q) => q.eq('discovered_from', from).eq('status', status))
     row.unevaluated = await count('companies', (q) => q.eq('discovered_from', from).eq('status', 'candidate').is('evaluated_at', null))

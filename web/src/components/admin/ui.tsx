@@ -23,6 +23,8 @@ const TONES: Record<string, string> = {
   rejected: 'bg-slate-100 text-slate-500 ring-slate-200',
   paused: 'bg-slate-100 text-slate-600 ring-slate-300',
   closed: 'bg-slate-100 text-slate-500 ring-slate-200',
+  published: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  draft: 'bg-amber-50 text-amber-800 ring-amber-200',
 }
 
 export function Pill({ value, className }: { value: string | null | undefined; className?: string }) {

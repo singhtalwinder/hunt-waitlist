@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commonsThumbUrl, inspectImage, isPublicHttpUrl, itunesArtworkUrl, logoCandidates, logoDevDownloadUrl, rotatingSlice, wikidataWebsiteValues } from './logo'
+import { altNamesOtherBrand, commonsThumbUrl, inspectImage, isPublicHttpUrl, itunesArtworkUrl, logoCandidates, logoDevDownloadUrl, rotatingSlice, wikidataWebsiteValues } from './logo'
 
 describe('logoDevDownloadUrl', () => {
   const answer = (data: Record<string, unknown>) => ({ data: { status: 'ready', url: 'https://img.logo.dev/assets/SEALED', source: { width: 512, height: 512, is_vector: false }, ...data } })
@@ -96,6 +96,34 @@ describe('logoCandidates (more sources)', () => {
     expect(urls[0]).toBe('https://cdn.acme.com/logo.svg')
     expect(urls).toContain('https://acme.com/img/header-logo.png')
     expect(urls.some((u) => u.includes('white'))).toBe(false)
+  })
+
+  it('keeps the header mark and skips a customer logo strip (Disney on Teikametrics)', () => {
+    const html = `<header><a href="/"><img src="/wp-content/uploads/Teikametrics-logo.svg" alt=""></a></header>
+      <div class="infinite-scroll-wrapper"><div class="scroll-content msh-logos">
+        <img src="/wp-content/uploads/brand-Disney.svg" alt="Disney">
+        <img src="/wp-content/uploads/brand-NVIDIA.svg" alt="NVIDIA">
+        <img src="/wp-content/uploads/brand-Dickies.svg" alt="Dickies">
+      </div></div>`
+    const urls = logoCandidates(html, 'https://www.teikametrics.com/', 'Teikametrics')
+    expect(urls).toContain('https://www.teikametrics.com/wp-content/uploads/Teikametrics-logo.svg')
+    expect(urls.some((u) => /disney|nvidia|dickies/i.test(u))).toBe(false)
+  })
+
+  it('skips a single image whose alt names a different company', () => {
+    const html = `<div class="logo"><img src="/img/disney.svg" alt="Disney"></div>`
+    const urls = logoCandidates(html, 'https://teikametrics.com/', 'Teikametrics')
+    expect(urls.some((u) => u.includes('disney'))).toBe(false)
+  })
+})
+
+describe('altNamesOtherBrand', () => {
+  it('treats a client name as someone else, and the company name or a generic alt as not', () => {
+    expect(altNamesOtherBrand('Disney', 'Teikametrics', 'teikametrics.com')).toBe(true)
+    expect(altNamesOtherBrand('Teikametrics', 'Teikametrics', 'teikametrics.com')).toBe(false)
+    expect(altNamesOtherBrand('Teika', 'Teikametrics', 'teikametrics.com')).toBe(false)
+    expect(altNamesOtherBrand('logo', 'Teikametrics', 'teikametrics.com')).toBe(false)
+    expect(altNamesOtherBrand('', 'Teikametrics', 'teikametrics.com')).toBe(false)
   })
 })
 

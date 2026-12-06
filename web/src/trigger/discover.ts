@@ -8,7 +8,7 @@ import { runCommonCrawlArchive, runWaybackStep } from '@/lib/engine/discovery/ar
 import { CORE_BOARD_METHODS, ENTERPRISE_BOARD_METHODS, EUROPE_BOARD_METHODS, MORE_BOARD_METHODS, crawlOffsetFor, resolvePlaceholderDomains, reviveBoardOnly, runBoardDiscovery } from '@/lib/engine/discovery/boards'
 import { runWebSearch } from '@/lib/engine/discovery/web-search'
 import { runWorkableSearch } from '@/lib/engine/discovery/workable-search'
-import { requeueCandidates, requeueListed } from '@/lib/engine/discovery/requeue'
+import { requeueAsia, requeueCandidates, requeueListed } from '@/lib/engine/discovery/requeue'
 import { evaluateQueue, runLinkScan, runSourceDiscovery } from '@/lib/engine/discovery/run'
 import { fetchA16z, ycRegion } from '@/lib/engine/discovery/sources'
 import { rootDomain } from '@/lib/engine/text'
@@ -132,6 +132,12 @@ export const evaluateCandidates = schedules.task({
       return 0
     })
     logger.info('Re-queued listed companies for evaluation', { requeuedListed })
+    // Same for Asian employers and non-Western seeds, which are mostly not on a stock exchange list.
+    const requeuedAsia = await requeueAsia(createServiceClient()).catch((err) => {
+      logger.warn('Could not re-queue Asian companies', { error: String(err?.message ?? err) })
+      return 0
+    })
+    logger.info('Re-queued Asian companies for evaluation', { requeuedAsia })
     const slot = evaluateSlot()
     await evaluateCandidatesNow.batchTrigger(
       Array.from({ length: EVALUATE_WORKERS }, (_, i) => ({

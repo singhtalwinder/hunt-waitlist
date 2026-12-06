@@ -67,6 +67,8 @@ const SOURCE_WEIGHT: Record<string, number> = {
   workable_search: 3,
   // Curated and large-employer lists name real, well-known organisations in every industry.
   industry_seeds: 3,
+  // Publishes its jobs as machine-readable JobPosting data, so a job source is very likely to be found.
+  jobposting: 3,
   wikidata: 2,
   yc: 2,
   a16z: 2,
