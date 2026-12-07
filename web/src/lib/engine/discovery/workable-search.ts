@@ -127,7 +127,8 @@ export interface WorkableSearchOptions {
 
 /**
  * Reads search pages from the saved position until a batch of companies we don't know is waiting, then finds each one's
- * board. The position only moves on once the whole batch was handled, so a run cut short repeats rather than loses it.
+ * board. A run cut short saves the page of the first company it didn't get to, so the next run resumes there: nothing
+ * is lost, and the pages already handled aren't read again (finding a board is slow, so most runs end this way).
  */
 export async function runWorkableSearch(db: ServiceClient, options: WorkableSearchOptions = {}): Promise<WorkableSearchReport | { done: true }> {
   const log = options.log ?? noop
@@ -140,9 +141,12 @@ export async function runWorkableSearch(db: ServiceClient, options: WorkableSear
   const known = await knownBoardKeys(db)
   const report: WorkableSearchReport = { pages: 0, companies: 0, alreadyKnown: 0, boards: { active: 0, attached: 0, rejected: 0, transient: 0 }, candidates: 0, unstarted: 0, finished: false }
   const waiting = new Map<string, WorkableSearchCompany>()
+  /** The page token each waiting company was read from (`null` is the first page). */
+  const pageOf = new Map<string, string | null>()
   const seen = new Set<string>()
   let token = start
   for (;;) {
+    const pageToken = token
     let page: ReturnType<typeof parseWorkableSearch>
     try {
       const params = new URLSearchParams({ query: '', location: '', ...(token ? { pageToken: token } : {}) })
@@ -165,6 +169,7 @@ export async function runWorkableSearch(db: ServiceClient, options: WorkableSear
         continue
       }
       waiting.set(c.id, c)
+      pageOf.set(c.id, pageToken)
     }
     token = page.next
     if (!token) {
@@ -177,9 +182,12 @@ export async function runWorkableSearch(db: ServiceClient, options: WorkableSear
   log(`workable search: ${report.pages} pages, ${report.companies} companies, ${waiting.size} unknown`)
 
   const toAdd: Parameters<typeof addCandidates>[1] = []
+  /** Where the next run resumes if this one doesn't get through the batch: the page of the first company left over. */
+  let resume: { token: string | null } | null = null
   for (const company of waiting.values()) {
     if (options.maxMs && Date.now() - started > options.maxMs) {
       report.unstarted += 1
+      resume ??= { token: pageOf.get(company.id) ?? null }
       continue
     }
     try {
@@ -205,8 +213,9 @@ export async function runWorkableSearch(db: ServiceClient, options: WorkableSear
   }
   report.candidates = await addCandidates(db, toAdd)
 
-  if (!report.unstarted && report.pages) {
-    await saveCursor(db, 'workable_search', report.finished ? { finishedAt: new Date().toISOString() } : { token })
+  if (report.pages) {
+    if (resume) await saveCursor(db, 'workable_search', { token: resume.token })
+    else await saveCursor(db, 'workable_search', report.finished ? { finishedAt: new Date().toISOString() } : { token })
   }
   log(`workable search: ${JSON.stringify(report)}`)
   return report

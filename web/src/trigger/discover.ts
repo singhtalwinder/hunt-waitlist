@@ -354,8 +354,10 @@ export const discoverBoardsArchive = schedules.task({
  */
 export const discoverBoardsWayback = schedules.task({
   id: 'discover-boards-wayback',
-  cron: '0 */2 * * *',
-  machine: 'medium-1x',
+  // Twice a day on a small machine: a run mostly waits on Wayback's slow pages, and the machine is billed while it waits
+  // (every 2 hours on `medium-1x` cost about $1.90 a day).
+  cron: '15 */12 * * *',
+  machine: 'small-1x',
   maxDuration: 5400,
   queue: { concurrencyLimit: 1 },
   run: async () =>
@@ -370,10 +372,12 @@ export const discoverBoardsWayback = schedules.task({
  * Every employer hiring on Workable, from Workable's own job search: each company's board is guessed and proven, or the
  * company becomes a candidate. Paced by Workable's board API, so it works through the list an hour at a time.
  */
-export const discoverWorkableSearch = schedules.task({
+export const discoverWorkableSearch = task({
   id: 'discover-workable-search',
-  cron: '40 * * * *',
-  machine: 'small-1x',
+  // Not on a schedule. Hourly runs cost about $2 a day for about ten new boards each, because a run never saved its place
+  // and re-read the search from the start. Run it by hand (`npm run discover -- workable-search`, or trigger this task) to
+  // work through the list; put a cron back once a run advances and the boards it adds are worth the machine time.
+  machine: 'micro',
   maxDuration: 3600,
   queue: { concurrencyLimit: 1 },
   run: async () =>
