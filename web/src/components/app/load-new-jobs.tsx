@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Check, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { loadNewJobs } from '@/app/app/actions'
+import { loadNewJobs, loadNewJobsStatus } from '@/app/app/actions'
+import type { MatchRunState } from '@/lib/trigger/dispatch'
 import { cn } from '@/lib/utils'
 
 const POLL_MS = 3000
@@ -18,9 +19,13 @@ interface Run {
   baseStamp: string | null
   baseCount: number
   at: number
+  /** The Trigger run, when there is one to ask about (not when matching runs inline). */
+  runId?: string
   doneStamp?: string | null
   added?: number
 }
+
+type Start = () => Promise<{ ok: boolean; message: string; runId?: string }>
 
 function readRun(): Run | null {
   try {
@@ -51,6 +56,7 @@ export function LoadNewJobs({
   count,
   className,
   start: startRun = loadNewJobs,
+  checkRun = loadNewJobsStatus,
   refresh,
   giveUpMs = GIVE_UP_MS,
 }: {
@@ -58,8 +64,9 @@ export function LoadNewJobs({
   /** How many matches the list holds now, so the card can say how many a run added. */
   count: number
   className?: string
-  /** Starts the run. Only the demo page overrides these three, so it can show every outcome without a signed-in user. */
-  start?: () => Promise<{ ok: boolean; message: string }>
+  /** Starts the run, and asks how it is going. Only the demo page overrides these, so it can show every outcome without a signed-in user. */
+  start?: Start
+  checkRun?: (runId: string) => Promise<MatchRunState>
   refresh?: () => void
   giveUpMs?: number
 }) {
@@ -69,6 +76,12 @@ export function LoadNewJobs({
   const [added, setAdded] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const before = useRef<{ lastMatchedAt: string | null; count: number }>({ lastMatchedAt, count })
+  const runId = useRef<string | undefined>(undefined)
+  // What the poll below should see, since it outlives the render that started it.
+  const latest = useRef({ lastMatchedAt, count })
+  useEffect(() => {
+    latest.current = { lastMatchedAt, count }
+  })
 
   // Picks a run up after mount (not in the initial state, so the server-rendered card and first client render agree). It
   // covers a reload during a run, and the empty state turning into the list, which replaces this card with a new one
@@ -85,6 +98,7 @@ export function LoadNewJobs({
       setAdded(found)
     } else if (Date.now() - run.at < giveUpMs) {
       before.current = { lastMatchedAt: run.baseStamp, count: run.baseCount }
+      runId.current = run.runId
       setWaiting(true)
     }
     // Only when the card first appears: after that the run finishing is handled below.
@@ -94,18 +108,44 @@ export function LoadNewJobs({
   useEffect(() => {
     if (!waiting) return
     const started = Date.now()
-    const id = setInterval(() => {
+    let stopped = false
+    let completedPolls = 0
+    const stop = () => {
+      stopped = true
+      clearInterval(id)
+    }
+    const tick = async () => {
       if (Date.now() - started > giveUpMs) {
-        clearInterval(id)
+        stop()
         setWaiting(false)
         setError('Still working on it. Check back in a minute.')
         return
       }
       if (refresh) refresh()
       else router.refresh()
-    }, POLL_MS)
-    return () => clearInterval(id)
-  }, [waiting, router, refresh, giveUpMs])
+      if (!runId.current) return
+      // Ask the run itself, so one that has used up its retries says so now instead of at the end of the timer.
+      const state = await checkRun(runId.current).catch((): MatchRunState => 'running')
+      if (stopped) return
+      if (state === 'failed') {
+        stop()
+        setWaiting(false)
+        setError('Something went wrong looking for new jobs. Try again.')
+        // It will never finish, so a reload must not go on waiting for it.
+        writeRun({ baseStamp: before.current.lastMatchedAt, baseCount: before.current.count, at: 0 })
+      } else if (state === 'done' && ++completedPolls >= 2) {
+        // Completed without moving "last matched": the person changed their profile mid-run, so the results were dropped.
+        // The list has had two refreshes since, so what it holds now is the answer.
+        stop()
+        const found = Math.max(0, latest.current.count - before.current.count)
+        setWaiting(false)
+        setAdded(found)
+        writeRun({ baseStamp: before.current.lastMatchedAt, baseCount: before.current.count, at: Date.now(), doneStamp: latest.current.lastMatchedAt, added: found })
+      }
+    }
+    const id = setInterval(tick, POLL_MS)
+    return stop
+  }, [waiting, router, refresh, checkRun, giveUpMs])
 
   // The run is done once the server reports a newer "last matched" than when we started. The matches are saved before
   // that stamp moves, so by now the list already holds whatever the run found.
@@ -122,10 +162,14 @@ export function LoadNewJobs({
       setError(null)
       setAdded(null)
       before.current = { lastMatchedAt, count }
+      runId.current = undefined
       writeRun({ baseStamp: lastMatchedAt, baseCount: count, at: Date.now() })
-      const res = await startRun().catch(() => ({ ok: false, message: 'We could not start looking. Try again in a moment.' }))
-      if (res.ok) setWaiting(true)
-      else {
+      const res = await startRun().catch(() => ({ ok: false, message: 'We could not start looking. Try again in a moment.', runId: undefined }))
+      if (res.ok) {
+        runId.current = res.runId
+        writeRun({ baseStamp: lastMatchedAt, baseCount: count, at: Date.now(), runId: res.runId })
+        setWaiting(true)
+      } else {
         // It never started, so a reload must not go on waiting for it.
         writeRun({ baseStamp: lastMatchedAt, baseCount: count, at: 0 })
         setError(res.message)

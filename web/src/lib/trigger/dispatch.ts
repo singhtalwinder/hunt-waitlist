@@ -1,4 +1,4 @@
-import { tasks } from '@trigger.dev/sdk'
+import { runs, tasks } from '@trigger.dev/sdk'
 import { parseResume } from '@/lib/candidate/parse'
 import { needsBrowser } from '@/lib/engine/types'
 import { matchCandidate, type MatchOptions } from '@/lib/match/match'
@@ -46,6 +46,33 @@ export function matchTriggerOptions(candidateId: string, { reason, force = false
 export async function dispatchMatch(candidateId: string, options: DispatchMatchOptions) {
   if (runInline()) return matchCandidate(createServiceClient(), candidateId, { reason: options.reason })
   return tasks.trigger<typeof matchCandidateTask>('match-candidate', { candidateId, reason: options.reason }, matchTriggerOptions(candidateId, options))
+}
+
+export type MatchRunState = 'running' | 'done' | 'failed'
+
+/**
+ * Where a match run stands, for a person watching "Load new jobs". `FAILED` only shows once every retry is used up (a
+ * retry waiting its turn is still running), so "failed" means it is not going to finish. A status we don't know yet is
+ * treated as still running, so a new Trigger status can't be mistaken for a failure.
+ */
+export function matchRunState(status: string): MatchRunState {
+  if (status === 'COMPLETED') return 'done'
+  if (['FAILED', 'CRASHED', 'SYSTEM_FAILURE', 'TIMED_OUT', 'CANCELED', 'EXPIRED'].includes(status)) return 'failed'
+  return 'running'
+}
+
+/**
+ * Reads a run for the person who started it. A run that is not theirs (the id is a guess, or from someone else) is
+ * reported as failed without saying anything about it, and a lookup that errors is "running" so the next poll tries again.
+ */
+export async function readMatchRun(candidateId: string, runId: string): Promise<MatchRunState> {
+  try {
+    const run = await runs.retrieve(runId)
+    if (!run.tags?.includes(`candidate:${candidateId}`)) return 'failed'
+    return matchRunState(run.status)
+  } catch {
+    return 'running'
+  }
 }
 
 /** Keyed on the file so a double-submit parses once but a new upload always parses. */

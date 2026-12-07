@@ -14,7 +14,7 @@ import { searchJobTitles } from '@/lib/candidate/titles'
 import { requestContext } from '@/lib/analytics/context'
 import { track } from '@/lib/analytics/track'
 import { createServiceClient } from '@/lib/supabase/service'
-import { dispatchMatch, runInline } from '@/lib/trigger/dispatch'
+import { dispatchMatch, readMatchRun, runInline, type MatchRunState } from '@/lib/trigger/dispatch'
 
 export type ActionResult = { ok: boolean; message: string }
 
@@ -169,27 +169,37 @@ export async function retryMatch(): Promise<ActionResult> {
  * The "Load new jobs" button on the matches page. Matching no longer runs on a schedule, so this is how someone who is
  * logged in gets what has been posted since their last run (it only scores jobs they have no match for yet).
  */
-export async function loadNewJobs(): Promise<ActionResult> {
+export async function loadNewJobs(): Promise<ActionResult & { runId?: string }> {
   const { candidate } = await currentCandidate()
   if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }
   try {
-    await enqueueMatch(candidate.id, { reason: 'nightly' })
+    const runId = await enqueueMatch(candidate.id, { reason: 'nightly' })
+    return { ok: true, message: 'Looking for new jobs', runId: runId ?? undefined }
   } catch (err) {
     console.error('load new jobs failed', { candidateId: candidate.id, err })
     return { ok: false, message: 'We could not start looking. Try again in a moment.' }
   }
-  return { ok: true, message: 'Looking for new jobs' }
 }
 
-/** Trigger enqueue is fast and must complete; inline matching is the slow path and belongs in `after()`. */
-async function enqueueMatch(candidateId: string, options: { reason: 'onboarding' | 'profile' | 'nightly'; force?: boolean }) {
+/** How a "Load new jobs" run is going, so the button can say it failed instead of waiting out its timer. */
+export async function loadNewJobsStatus(runId: string): Promise<MatchRunState> {
+  const { candidate } = await currentCandidate()
+  return readMatchRun(candidate.id, runId)
+}
+
+/**
+ * Trigger enqueue is fast and must complete; inline matching is the slow path and belongs in `after()`. Returns the
+ * Trigger run id, or null when the work runs inline (there is no run to ask about).
+ */
+async function enqueueMatch(candidateId: string, options: { reason: 'onboarding' | 'profile' | 'nightly'; force?: boolean }): Promise<string | null> {
   if (runInline()) {
     after(() =>
       dispatchMatch(candidateId, options).catch((err) => console.error('inline match failed', { candidateId, err })),
     )
-    return
+    return null
   }
-  await dispatchMatch(candidateId, options)
+  const handle = await dispatchMatch(candidateId, options)
+  return 'id' in handle ? handle.id : null
 }
 
 /** Turns the 9am/6pm new-match emails on or off. They are on by default. */
@@ -242,15 +252,6 @@ export async function deleteAccount(confirmation: string): Promise<ActionResult>
   const { createClient } = await import('@/lib/supabase/server')
   await (await createClient()).auth.signOut()
   redirect('/?deleted=1')
-}
-
-export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<ActionResult> {
-  if (frequency !== 'weekly' && frequency !== 'off') return { ok: false, message: 'Invalid value' }
-  const { candidate } = await currentCandidate()
-  const { error } = await createServiceClient().from('candidates').update({ email_frequency: frequency }).eq('id', candidate.id)
-  if (error) return { ok: false, message: error.message }
-  refresh()
-  return { ok: true, message: frequency === 'off' ? 'Weekly email turned off' : 'Weekly email turned on' }
 }
 
 const suggestSchema = z.object({

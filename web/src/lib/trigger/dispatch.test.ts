@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchTriggerOptions } from './dispatch'
+import { matchRunState, matchTriggerOptions } from './dispatch'
 
 const ID = '11111111-1111-1111-1111-111111111111'
 
@@ -44,5 +44,19 @@ describe('matchTriggerOptions', () => {
       delay: '30s',
       mode: 'trailing',
     })
+  })
+})
+
+describe('matchRunState', () => {
+  it('is done only once the run completed', () => {
+    expect(matchRunState('COMPLETED')).toBe('done')
+  })
+
+  it('is failed once the run is out of retries or was stopped', () => {
+    for (const status of ['FAILED', 'CRASHED', 'SYSTEM_FAILURE', 'TIMED_OUT', 'CANCELED', 'EXPIRED']) expect(matchRunState(status)).toBe('failed')
+  })
+
+  it('keeps waiting while queued, running, or between retries, and on a status it does not know', () => {
+    for (const status of ['QUEUED', 'DEQUEUED', 'EXECUTING', 'WAITING', 'DELAYED', 'PENDING_VERSION', 'SOMETHING_NEW']) expect(matchRunState(status)).toBe('running')
   })
 })

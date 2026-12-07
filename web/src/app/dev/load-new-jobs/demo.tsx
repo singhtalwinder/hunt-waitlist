@@ -6,13 +6,14 @@ import { MatchCard, type MatchCardData } from '@/components/app/match-card'
 import { MatchDetail } from '@/components/app/match-detail'
 import { useArrivals } from '@/components/app/use-arrivals'
 
-type Outcome = 'finds' | 'nothing' | 'slow' | 'fails' | 'stuck'
+type Outcome = 'finds' | 'nothing' | 'slow' | 'fails' | 'broke' | 'stuck'
 
 const OUTCOMES: Array<{ id: Outcome; label: string; hint: string }> = [
   { id: 'finds', label: 'Finds new jobs', hint: 'Finishes after 6s with 3 new matches' },
   { id: 'nothing', label: 'Nothing new', hint: 'Finishes after 4s with no new matches' },
   { id: 'slow', label: 'Slow run', hint: 'Finishes after 20s' },
   { id: 'fails', label: 'Fails to start', hint: 'The request itself fails' },
+  { id: 'broke', label: 'Run fails', hint: 'Starts fine, then the run dies after 8s (out of retries)' },
   { id: 'stuck', label: 'Never finishes', hint: 'Gives up after 15s (3 minutes for real)' },
 ]
 
@@ -76,17 +77,22 @@ function Demo({ outcome, startEmpty }: { outcome: Outcome; startEmpty: boolean }
   // What the server would hold: a finished run only shows up on the page at its next poll, like the real thing.
   const ready = useRef<{ add: MatchCardData[] } | null>(null)
   const batches = useRef(0)
+  const startedAt = useRef(0)
 
   const start = useCallback(async () => {
     if (outcome === 'fails') return { ok: false, message: 'We could not start looking. Try again in a moment.' }
-    if (outcome !== 'stuck') {
+    startedAt.current = Date.now()
+    if (outcome !== 'stuck' && outcome !== 'broke') {
       const ms = outcome === 'slow' ? 20_000 : outcome === 'nothing' ? 4000 : 6000
       setTimeout(() => {
         ready.current = { add: outcome === 'nothing' ? [] : arrivalsFor(batches.current++) }
       }, ms)
     }
-    return { ok: true, message: 'Looking for new jobs' }
+    return { ok: true, message: 'Looking for new jobs', runId: 'demo-run' }
   }, [outcome])
+
+  // What Trigger would say about the run: only the failing scenario ever reports anything but "running".
+  const check = useCallback(async () => (outcome === 'broke' && Date.now() - startedAt.current > 8000 ? ('failed' as const) : ('running' as const)), [outcome])
 
   const poll = useCallback(() => {
     const done = ready.current
@@ -99,7 +105,7 @@ function Demo({ outcome, startEmpty }: { outcome: Outcome; startEmpty: boolean }
   const { arrivals, list, onMove } = useArrivals(matches.map((m) => m.id), 'demo')
   const unseen = matches.filter((m) => m.isNew).length
   const selected = matches.find((m) => m.id === selectedId) ?? matches[0] ?? null
-  const loadNew = <LoadNewJobs lastMatchedAt={lastMatchedAt} count={matches.length} start={start} refresh={poll} giveUpMs={15_000} />
+  const loadNew = <LoadNewJobs lastMatchedAt={lastMatchedAt} count={matches.length} start={start} checkRun={check} refresh={poll} giveUpMs={15_000} />
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5">
