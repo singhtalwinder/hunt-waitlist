@@ -165,8 +165,24 @@ export async function retryMatch(): Promise<ActionResult> {
   return { ok: true, message: 'Matching again' }
 }
 
+/**
+ * The "Load new jobs" button on the matches page. Matching no longer runs on a schedule, so this is how someone who is
+ * logged in gets what has been posted since their last run (it only scores jobs they have no match for yet).
+ */
+export async function loadNewJobs(): Promise<ActionResult> {
+  const { candidate } = await currentCandidate()
+  if (!candidate.onboarding_completed_at) return { ok: false, message: 'Finish setting up your profile first.' }
+  try {
+    await enqueueMatch(candidate.id, { reason: 'nightly' })
+  } catch (err) {
+    console.error('load new jobs failed', { candidateId: candidate.id, err })
+    return { ok: false, message: 'We could not start looking. Try again in a moment.' }
+  }
+  return { ok: true, message: 'Looking for new jobs' }
+}
+
 /** Trigger enqueue is fast and must complete; inline matching is the slow path and belongs in `after()`. */
-async function enqueueMatch(candidateId: string, options: { reason: 'onboarding' | 'profile'; force?: boolean }) {
+async function enqueueMatch(candidateId: string, options: { reason: 'onboarding' | 'profile' | 'nightly'; force?: boolean }) {
   if (runInline()) {
     after(() =>
       dispatchMatch(candidateId, options).catch((err) => console.error('inline match failed', { candidateId, err })),

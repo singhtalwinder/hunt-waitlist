@@ -37,6 +37,8 @@ export function matchTriggerOptions(candidateId: string, { reason, force = false
   if (reason === 'profile') {
     return { debounce: { key: `match:${candidateId}`, delay: '30s' as const, mode: 'trailing' as const }, tags }
   }
+  // "Load new jobs": a double click, or two tabs, in the same minute is one run.
+  if (reason === 'nightly') return { idempotencyKey: `load-new-jobs:${candidateId}:${Math.floor(now / 60_000)}`, idempotencyKeyTTL: '2m' as const, tags }
   return { tags }
 }
 

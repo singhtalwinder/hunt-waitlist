@@ -5,6 +5,7 @@ import { sendMatchAlert } from '@/lib/digest/alert'
 import { dueForAlert } from '@/lib/digest/alert-due'
 import { emailConfigured } from '@/lib/email/send'
 import { createServiceClient } from '@/lib/supabase/service'
+import { matchBeforeEmail } from './match'
 
 export const sendMatchAlertTask = schemaTask({
   id: 'send-match-alert',
@@ -13,6 +14,8 @@ export const sendMatchAlertTask = schemaTask({
   maxDuration: 60,
   retry: { maxAttempts: 3, minTimeoutInMs: 30_000, maxTimeoutInMs: 300_000, factor: 3 },
   run: async ({ candidateId, slot }) => {
+    // Matching only happens when someone asks or right before this email, so find what is new before deciding whether to send.
+    await matchBeforeEmail(candidateId, `alert:${candidateId}:${slot}`)
     const result = await sendMatchAlert(createServiceClient(), candidateId, slot)
     // A Resend failure retries; the idempotency key keeps a retry from double-sending, and nothing is marked as sent.
     if (result.status === 'failed') throw new Error(`Match alert failed: ${result.reason}`)
@@ -23,8 +26,8 @@ export const sendMatchAlertTask = schemaTask({
 
 /**
  * Hourly at :05: email the new-matches alert to everyone for whom it is 9am or 6pm where they live (their home country,
- * since we store no timezone). The email itself says nothing unless matches appeared since their last one. Matching runs
- * every 6 hours on its own schedule; this only decides when the results are announced.
+ * since we store no timezone). Each send matches that person first (see `matchBeforeEmail`), and the email itself says
+ * nothing unless matches appeared since their last one. There is no other scheduled matching.
  */
 export const matchAlerts = schedules.task({
   id: 'match-alerts',

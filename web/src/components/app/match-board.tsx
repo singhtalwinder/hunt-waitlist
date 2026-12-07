@@ -152,6 +152,7 @@ export function MatchBoard({
   counts,
   unseenCount,
   stillMatching,
+  loadNew,
   empty,
 }: {
   heading: React.ReactNode
@@ -163,6 +164,8 @@ export function MatchBoard({
   counts: { saved: number; applied: number }
   unseenCount: number
   stillMatching: React.ReactNode
+  /** The "Load new jobs" row, shown first in the list (the "For you" tab only). */
+  loadNew?: React.ReactNode
   empty: React.ReactNode
 }) {
   const [query, setQuery] = useState(initialQuery)
@@ -327,6 +330,7 @@ export function MatchBoard({
       ) : visible.length ? (
         <div className="lg:grid lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
           <div className={cn('min-h-0 lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:overscroll-x-none lg:touch-pan-y lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden', reading && 'hidden lg:block')}>
+            {loadNew && <div className="mb-2">{loadNew}</div>}
             <div role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="space-y-2 outline-none">
               {visible.map((m, i) => (
                 <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />

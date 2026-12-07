@@ -4,6 +4,7 @@ import { selectAll } from '@/lib/db/paginate'
 import { isoWeek, sendDigest } from '@/lib/digest/digest'
 import { emailConfigured } from '@/lib/email/send'
 import { createServiceClient } from '@/lib/supabase/service'
+import { matchBeforeEmail } from './match'
 
 export const sendDigestTask = schemaTask({
   id: 'send-digest',
@@ -12,6 +13,8 @@ export const sendDigestTask = schemaTask({
   maxDuration: 60,
   retry: { maxAttempts: 3, minTimeoutInMs: 30_000, maxTimeoutInMs: 300_000, factor: 3 },
   run: async ({ candidateId, week }) => {
+    // The digest lists matches, and nothing matches on a schedule any more, so bring them up to date first.
+    await matchBeforeEmail(candidateId, `digest:${candidateId}:${week}`)
     const result = await sendDigest(createServiceClient(), candidateId, week)
     // A Resend failure should retry; sendDigest records it and returns 'failed'.
     if (result.status === 'failed') throw new Error(`Digest failed: ${result.reason}`)

@@ -29,6 +29,15 @@ describe('matchTriggerOptions', () => {
     expect(matchTriggerOptions(ID, { reason: 'onboarding' })).not.toHaveProperty('debounce')
   })
 
+  it('treats "Load new jobs" clicks in the same minute as one run', () => {
+    const now = Date.parse('2026-12-04T09:00:00Z')
+    const first = matchTriggerOptions(ID, { reason: 'nightly' }, now)
+    expect(first.idempotencyKey).toBe(`load-new-jobs:${ID}:${Math.floor(now / 60_000)}`)
+    expect(matchTriggerOptions(ID, { reason: 'nightly' }, now + 59_000).idempotencyKey).toBe(first.idempotencyKey)
+    expect(matchTriggerOptions(ID, { reason: 'nightly' }, now + 60_000).idempotencyKey).not.toBe(first.idempotencyKey)
+    expect(first).not.toHaveProperty('debounce')
+  })
+
   it('debounces profile edits so a burst of saves becomes one run', () => {
     expect(matchTriggerOptions(ID, { reason: 'profile' }).debounce).toEqual({
       key: `match:${ID}`,

@@ -36,7 +36,7 @@ export async function afterSubmissionProcessed(db: ServiceClient, result: Submis
 
   if (!result.candidateId) return
   try {
-    // The new jobs have to be scraped and embedded first, so this runs later; the 6-hourly run is the backstop.
+    // The new jobs have to be scraped and embedded first, so this runs later. If it misses, "Load new jobs" or the next email's match picks them up.
     await tasks.trigger<typeof matchCandidateTask>(
       'match-candidate',
       { candidateId: result.candidateId, reason: 'manual' },

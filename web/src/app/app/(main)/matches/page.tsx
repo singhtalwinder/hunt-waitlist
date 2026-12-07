@@ -5,6 +5,7 @@ import { MatchBoard, type MatchTab } from '@/components/app/match-board'
 import { TrackOnce } from '@/components/app/track-once'
 import type { MatchCardData } from '@/components/app/match-card'
 import { AddEmployer } from '@/components/app/add-employer'
+import { LoadNewJobs } from '@/components/app/load-new-jobs'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
 import { MatchProgressView } from '@/components/app/match-progress'
@@ -223,6 +224,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         counts={{ saved: count('saved'), applied: count('applied') }}
         unseenCount={unseenCount}
         stillMatching={stillMatching ? <MatchStatus stalled={matchStalled} /> : null}
+        loadNew={tab === 'new' ? <LoadNewJobs lastMatchedAt={candidate.last_matched_at} /> : null}
         empty={
           <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center sm:py-10">
             <div className="mx-auto max-w-sm">
@@ -232,8 +234,9 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
                   ? 'Matches you mark will show up here.'
                   : reasons.length
                     ? 'Your preferences are narrowing things down.'
-                    : 'New jobs arrive daily and we check them all for you.'}
+                    : 'New jobs arrive daily. Load them to see what fits.'}
               </p>
+              {tab === 'new' && <LoadNewJobs lastMatchedAt={candidate.last_matched_at} className="mx-auto mt-5 max-w-sm text-left" />}
               {reasons.length > 0 && (
                 <ul className="mt-5 space-y-2 text-left">
                   {reasons.map((r, i) => (
