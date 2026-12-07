@@ -112,7 +112,19 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     }
   }
 
+  // When a saved profile clears the unseen matches to score them again, a role that comes back is the same role: it keeps
+  // when it was first matched and whether they had looked at it. Otherwise every profile save made all of them "new"
+  // again, and the next match email announced the same roles a second time.
+  const returning = new Map<string, { created_at: string; shown_at: string | null }>()
   if (options.reason === 'profile') {
+    const old = await selectAll<{ created_at: string; shown_at: string | null; jobs: unknown }>(
+      (from, to) => db.from('matches').select('created_at, shown_at, jobs(company_id, title)').eq('candidate_id', candidateId).eq('state', 'new').range(from, to),
+      20_000,
+    )
+    for (const m of old) {
+      const j = (Array.isArray(m.jobs) ? m.jobs[0] : m.jobs) as { company_id: string; title: string } | null | undefined
+      if (j) returning.set(dedupeKey(j), { created_at: m.created_at, shown_at: m.shown_at })
+    }
     const { error: delError } = await db.from('matches').delete().eq('candidate_id', candidateId).eq('state', 'new')
     if (delError) throw delError
   }
@@ -289,6 +301,7 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
     return {
       candidate_id: candidateId,
       job_id: job.id,
+      ...returning.get(dedupeKey(job)),
       score: Math.max(0, Math.min(100, pick.score)),
       verdict: pick.verdict,
       explanation: pick.explanation,

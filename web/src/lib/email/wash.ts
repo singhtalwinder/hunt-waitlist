@@ -35,17 +35,30 @@ export function logoSources(company: { logo_url?: string | null; domain?: string
   return urls
 }
 
-/** A company logo as a 96px PNG on white, or null when there is none or it can't be fetched. */
+/** True when nothing in the image is meaningfully darker than white: a pale or white mark on a white page. */
+async function isBlank(png: Buffer): Promise<boolean> {
+  const { channels } = await sharp(png).removeAlpha().stats()
+  return channels.every((c) => c.min >= 235)
+}
+
+/**
+ * A company logo as a 96px PNG on white, or null when there is none or it can't be fetched. A white or very pale mark
+ * on a transparent background would vanish on white, so that one is set on a dark ground instead.
+ */
 export async function logoPng(url: string | null | undefined): Promise<Buffer | null> {
   if (!url) return null
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'follow' })
     if (!res.ok) return null
-    return await sharp(Buffer.from(await res.arrayBuffer()), { density: 300 })
-      .resize(96, 96, { fit: 'contain', background: '#ffffff' })
-      .flatten({ background: '#ffffff' })
+    const fitted = await sharp(Buffer.from(await res.arrayBuffer()), { density: 300 })
+      .resize(96, 96, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .ensureAlpha()
       .png()
       .toBuffer()
+    const onWhite = await sharp(fitted).flatten({ background: '#ffffff' }).png().toBuffer()
+    if (!(await isBlank(onWhite))) return onWhite
+    const onDark = await sharp(fitted).flatten({ background: '#374151' }).png().toBuffer()
+    return (await isBlank(onDark)) ? onWhite : onDark
   } catch {
     return null
   }
@@ -60,19 +73,95 @@ export async function firstLogoPng(urls: string[]): Promise<Buffer | null> {
   return null
 }
 
-/** A logo blurred to a soft colour wash: enough to hint at the brand, nothing to read. A grey tile when there is no logo. */
+/** Pixels this close to white count as background, whatever the logo's own padding looks like. */
+const PAPER = 240
+
+/**
+ * A logo blurred to a soft colour wash: enough to hint at the brand, nothing to read. A grey tile when there is no logo.
+ *
+ * Most logos are dark ink on a white square, and blurring that as it stands averages the ink into the white until the
+ * tile is nearly blank. So only the ink is blurred: the logo is cropped to what is drawn, enlarged to fill the tile, and
+ * the white is treated as transparent, so the mark's own colour (or grey, for a black logo) is what carries through.
+ */
 export async function blurredLogoPng(logo: Buffer | null): Promise<Buffer> {
   const OUT = 88 // 2x of the 44px tile
-  const WORK = 352 // blur at 4x so the falloff is smooth, then downscale with a proper filter
-  const TILE = '#f9fafb'
-  const canvas = { width: WORK, height: WORK, channels: 3 as const, background: TILE }
-  if (!logo) return sharp({ create: { ...canvas, background: '#f3f4f6' } }).resize(OUT).png().toBuffer()
-  // Smaller than the canvas, so the colour has room to bleed softly into the tile instead of being clipped at the edges.
-  const mark = await sharp(logo).resize(Math.round(WORK * 0.82), Math.round(WORK * 0.82), { kernel: 'lanczos3' }).png().toBuffer()
-  const placed = await sharp({ create: canvas }).composite([{ input: mark, gravity: 'centre' }]).png().toBuffer()
-  const blurred = await sharp(placed).blur(42).modulate({ saturation: 1.6, brightness: 0.97 }).png().toBuffer()
-  // A light veil keeps it airy and takes the harshest contrast out, so it reads as a glow and not a smudge.
-  const veil = await sharp({ create: { width: WORK, height: WORK, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0.04 } } }).png().toBuffer()
-  const veiled = await sharp(blurred).composite([{ input: veil }]).png().toBuffer()
-  return sharp(veiled).resize(OUT, OUT, { kernel: 'lanczos3' }).png().toBuffer()
+  const WORK = 176 // blur at 2x the output so the falloff is smooth, then downscale with a proper filter
+  const SIGMA = 9
+  const FILL = Math.round(WORK * 0.78) // room around the mark for the colour to bleed into instead of being clipped
+  const tile = { r: 249, g: 250, b: 251 }
+  const grey = () => sharp({ create: { width: OUT, height: OUT, channels: 3, background: '#f3f4f6' } }).png().toBuffer()
+  if (!logo) return grey()
+
+  const src = await sharp(logo).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width: w, height: h } = src.info
+  let x0 = w
+  let y0 = h
+  let x1 = -1
+  let y1 = -1
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 3
+      if (Math.min(src.data[i], src.data[i + 1], src.data[i + 2]) < PAPER) {
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+    }
+  }
+  if (x1 < 0) return grey() // nothing drawn
+
+  // Crop to the ink and scale it up to fill the tile (without distorting it), centred on a transparent-equivalent canvas.
+  const crop = await sharp(logo)
+    .removeAlpha()
+    .extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 })
+    .resize(FILL, FILL, { fit: 'inside', kernel: 'lanczos3' })
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const cw = crop.info.width
+  const ch = crop.info.height
+  const left = Math.floor((WORK - cw) / 2)
+  const top = Math.floor((WORK - ch) / 2)
+
+  // Colour weighted by how much ink there is (premultiplied), and the ink amount on its own, each blurred the same.
+  const premult = Buffer.alloc(WORK * WORK * 3)
+  const ink = Buffer.alloc(WORK * WORK)
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const i = (y * cw + x) * 3
+      const r = crop.data[i]
+      const g = crop.data[i + 1]
+      const b = crop.data[i + 2]
+      // 0 for paper, 1 for anything clearly drawn. A pale colour keeps some weight, so it still shows as a tint.
+      const a = Math.max(0, Math.min(1, (255 - Math.min(r, g, b) - 6) / 90))
+      const o = (top + y) * WORK + left + x
+      ink[o] = Math.round(a * 255)
+      premult[o * 3] = Math.round(r * a)
+      premult[o * 3 + 1] = Math.round(g * a)
+      premult[o * 3 + 2] = Math.round(b * a)
+    }
+  }
+  const soften = (data: Buffer, channels: 1 | 3) =>
+    sharp(data, { raw: { width: WORK, height: WORK, channels } })
+      .blur(SIGMA)
+      .resize(OUT, OUT, { kernel: 'lanczos3' })
+      .toColourspace(channels === 1 ? 'b-w' : 'srgb') // a one-channel input would otherwise come back as three
+      .raw()
+      .toBuffer()
+  const [colour, amount] = await Promise.all([soften(premult, 3), soften(ink, 1)])
+
+  // Let the strongest part of the wash be clearly there however thin or pale the logo was, then lay it on the tile.
+  let peak = 1
+  for (let p = 0; p < amount.length; p++) if (amount[p] > peak) peak = amount[p]
+  const gain = Math.min(0.88 / (peak / 255), 6)
+  const out = Buffer.alloc(OUT * OUT * 3)
+  for (let p = 0; p < OUT * OUT; p++) {
+    const a = amount[p] / 255
+    const cover = Math.min(0.88, a * gain)
+    for (let k = 0; k < 3; k++) {
+      const paint = a > 0.001 ? Math.min(255, colour[p * 3 + k] / a) : 255
+      out[p * 3 + k] = Math.round((k === 0 ? tile.r : k === 1 ? tile.g : tile.b) * (1 - cover) + paint * cover)
+    }
+  }
+  return sharp(out, { raw: { width: OUT, height: OUT, channels: 3 } }).modulate({ saturation: 1.25 }).png().toBuffer()
 }

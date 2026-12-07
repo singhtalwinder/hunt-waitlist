@@ -7,10 +7,11 @@ import { cachedTitleProfiles } from '@/lib/engine/titles/label'
 import { familyFromProfile, titleKey } from '@/lib/engine/title-profile'
 import { visibleVerdicts, type Explanation } from '@/lib/match/score'
 import type { ServiceClient } from '@/lib/supabase/service'
-import { renderMatchTeaser, type TeaserItem } from './teaser'
+import { pickCards, renderMatchTeaser, type TeaserItem } from './teaser'
 import { unsubscribeUrl } from './unsubscribe'
 
-const TOP = 3
+/** How many of the best matches are looked at when choosing the three cards. */
+const CONSIDER = 12
 
 /**
  * The shape of the match query below, typed here and not taken from the generated database types: `companies.industry`
@@ -111,12 +112,13 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
   const rows = (data ?? []) as unknown as AlertRow[]
   if (!rows.length) return { status: 'none' }
 
-  const top = rows.slice(0, TOP)
+  // A few more than are shown, so that when the best ones read alike (the company is hidden) there are others to pick from.
+  const considered = rows.slice(0, CONSIDER)
   const labelled = await cachedTitleProfiles(
     db,
-    top.map((m) => m.jobs.title),
+    considered.map((m) => m.jobs.title),
   ).catch(() => new Map())
-  const items: TeaserItem[] = top.map((m) => {
+  const candidates: TeaserItem[] = considered.map((m) => {
     const j = m.jobs
     const x = m.explanation ?? {}
     const reading = labelled.get(titleKey(j.title))
@@ -143,6 +145,7 @@ export async function buildMatchAlert(db: ServiceClient, candidateId: string, op
       sinceIsPosted: !!j.posted_at,
     }
   })
+  const items = pickCards(candidates)
   const total = count ?? rows.length
   const unsubscribe = unsubscribeUrl(candidateId)
   const email = renderMatchTeaser({

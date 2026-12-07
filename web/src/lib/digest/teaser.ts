@@ -127,6 +127,32 @@ export function clueFor(item: TeaserItem) {
   return { title, company, details: [place, mode, payLabel(item.salary)].filter((d): d is string => !!d) }
 }
 
+/**
+ * The cards to show, best first, with no two that read the same. The company and title are hidden, so two roles at one
+ * employer (or one role in two cities) would otherwise come out as the same card twice. Different companies are
+ * preferred; a second role at the same company only fills a gap if it reads differently.
+ */
+export function pickCards(items: TeaserItem[], n = MAX_CARDS): TeaserItem[] {
+  const keyOf = (i: TeaserItem) => {
+    const c = clueFor(i)
+    return [c.title, c.company, ...c.details].join('|').toLowerCase()
+  }
+  const chosen = new Set<TeaserItem>()
+  const seen = new Set<string>()
+  const companies = new Set<string>()
+  for (const sameCompanyOk of [false, true]) {
+    for (const item of items) {
+      if (chosen.size >= n) break
+      const key = keyOf(item)
+      if (chosen.has(item) || seen.has(key) || (!sameCompanyOk && companies.has(item.companyId))) continue
+      chosen.add(item)
+      seen.add(key)
+      companies.add(item.companyId)
+    }
+  }
+  return items.filter((i) => chosen.has(i))
+}
+
 export function renderMatchTeaser(input: {
   name: string | null
   /** Best first. */

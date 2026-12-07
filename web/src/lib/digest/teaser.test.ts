@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alertFooter } from './alert'
-import { clueFor, leaks, payLabel, reasonsFor, renderMatchTeaser, type TeaserItem } from './teaser'
+import { clueFor, leaks, payLabel, pickCards, reasonsFor, renderMatchTeaser, type TeaserItem } from './teaser'
 
 const NOW = new Date('2026-12-01T12:00:00Z')
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 864e5)
@@ -155,5 +155,26 @@ describe('renderMatchTeaser', () => {
     expect(text).toContain(`Unsubscribe: ${UNSUB}`)
     expect(html).not.toContain('<script>')
     expect(html).toContain('&amp; more')
+  })
+})
+
+describe('pickCards', () => {
+  const co = (n: number) => `${n}${n}111111-1111-4111-8111-111111111111`
+
+  it('never shows two cards that read the same', () => {
+    // Same employer, same role, two cities: with the company and title hidden these are one card twice.
+    const a = item({ companyId: co(1), title: 'Operations Director', score: 90 })
+    const b = item({ companyId: co(1), title: 'Operations Director (Austin)', score: 89 })
+    const c = item({ companyId: co(2), title: 'Head of Growth', family: 'marketing', industry: 'retail_ecommerce', score: 80 })
+    expect(pickCards([a, b, c])).toEqual([a, c])
+  })
+
+  it('prefers different companies, keeps best-first order, and takes another role at a company only if it reads differently', () => {
+    const a = item({ companyId: co(1), score: 95 })
+    const a2 = item({ companyId: co(1), title: 'Head of Product', family: 'product', score: 94 })
+    const b = item({ companyId: co(2), family: 'marketing', score: 90 })
+    const d = item({ companyId: co(3), family: 'finance', score: 85 })
+    expect(pickCards([a, a2, b, d])).toEqual([a, b, d])
+    expect(pickCards([a, a2, b])).toEqual([a, a2, b])
   })
 })
