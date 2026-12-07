@@ -2,7 +2,7 @@ import { ScrapeError } from '../errors'
 import { fetchJson, httpFetch } from '../http'
 import { cleanText, htmlToText, toIsoDate } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { asArray, asRecord, joinNonEmpty, str, uniqueCodes } from './shared'
+import { asArray, asRecord, joinNonEmpty, notModifiedResult, str, uniqueCodes } from './shared'
 
 const API = 'https://boards-api.greenhouse.io/v1/boards'
 
@@ -24,10 +24,11 @@ export function parseGreenhouse(data: unknown): RawJob[] {
   })
 }
 
-export async function fetchGreenhouse(slug: string): Promise<ExtractResult> {
+export async function fetchGreenhouse(slug: string, etag?: string): Promise<ExtractResult> {
   try {
-    const { data, raw } = await fetchJson(`${API}/${encodeURIComponent(slug)}/jobs?content=true`)
-    return { jobs: parseGreenhouse(data), snapshot: raw, snapshotType: 'json', complete: true }
+    const res = await fetchJson(`${API}/${encodeURIComponent(slug)}/jobs?content=true`, { ifNoneMatch: etag })
+    if (res.notModified) return notModifiedResult(res.etag)
+    return { jobs: parseGreenhouse(res.data), snapshot: res.raw, snapshotType: 'json', complete: true, etag: res.etag }
   } catch (err) {
     if (err instanceof ScrapeError && err.status === 404) {
       throw new ScrapeError('config', `Greenhouse board "${slug}" not found`, { status: 404 })

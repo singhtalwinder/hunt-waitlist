@@ -2,7 +2,7 @@ import { ScrapeError } from '../errors'
 import { fetchJson } from '../http'
 import { cleanText, htmlToText, toIsoDate } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { asArray, asRecord, joinNonEmpty, str, uniqueCodes, workplaceFrom } from './shared'
+import { asArray, asRecord, joinNonEmpty, notModifiedResult, str, uniqueCodes, workplaceFrom } from './shared'
 
 const EMPLOYMENT: Record<string, string> = {
   FullTime: 'full_time',
@@ -52,14 +52,15 @@ export function parseAshby(data: unknown): RawJob[] {
     })
 }
 
-export async function fetchAshby(slug: string): Promise<ExtractResult> {
+export async function fetchAshby(slug: string, etag?: string): Promise<ExtractResult> {
   const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`
   try {
-    const { data, raw } = await fetchJson(url)
-    if (!Array.isArray(asRecord(data).jobs)) {
+    const res = await fetchJson(url, { ifNoneMatch: etag })
+    if (res.notModified) return notModifiedResult(res.etag)
+    if (!Array.isArray(asRecord(res.data).jobs)) {
       throw new ScrapeError('schema_invalid', 'Ashby response missing jobs array')
     }
-    return { jobs: parseAshby(data), snapshot: raw, snapshotType: 'json', complete: true }
+    return { jobs: parseAshby(res.data), snapshot: res.raw, snapshotType: 'json', complete: true, etag: res.etag }
   } catch (err) {
     if (err instanceof ScrapeError && err.status === 404) {
       throw new ScrapeError('config', `Ashby board "${slug}" not found`, { status: 404 })

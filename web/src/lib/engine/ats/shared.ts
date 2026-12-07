@@ -1,4 +1,11 @@
+import type { ExtractResult } from '../types'
+
 export type Json = Record<string, unknown>
+
+/** What an extractor returns when the board's server said `304 Not Modified`: nothing to read, nothing changed. */
+export function notModifiedResult(etag: string | undefined): ExtractResult {
+  return { jobs: [], snapshot: '', snapshotType: 'json', complete: true, pageUnchanged: true, etag }
+}
 
 export function asRecord(value: unknown): Json {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {}

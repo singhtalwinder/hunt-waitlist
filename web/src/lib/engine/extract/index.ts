@@ -147,16 +147,20 @@ function dedupeByUrl(jobs: ExtractResult['jobs']): ExtractResult['jobs'] {
 /** Pages a sampling caller reads from a board that would otherwise take hundreds of requests (20 jobs each). */
 const SAMPLE_REQUESTS = 5
 
-/** Runs the recipe's extractor. Throws ScrapeError on failure; never returns invalid shapes. */
-export async function runExtractor(recipe: Recipe, options: { sample?: boolean } = {}): Promise<ExtractResult> {
+/**
+ * Runs the recipe's extractor. Throws ScrapeError on failure; never returns invalid shapes. `etag` is the one the last
+ * full read returned; boards that honour it answer "not modified" with `pageUnchanged` set and no jobs (see
+ * `ETAG_METHODS` in `list-state.ts`). Every other method ignores it.
+ */
+export async function runExtractor(recipe: Recipe, options: { sample?: boolean; etag?: string } = {}): Promise<ExtractResult> {
   const config = recipe.config ?? {}
   switch (recipe.method) {
     case 'greenhouse':
-      return fetchGreenhouse(requireSlug(recipe))
+      return fetchGreenhouse(requireSlug(recipe), options.etag)
     case 'lever':
-      return fetchLever(requireSlug(recipe), config)
+      return fetchLever(requireSlug(recipe), config, options.etag)
     case 'ashby':
-      return fetchAshby(requireSlug(recipe))
+      return fetchAshby(requireSlug(recipe), options.etag)
     case 'workable':
       return fetchWorkable(requireSlug(recipe))
     case 'smartrecruiters':
@@ -170,11 +174,11 @@ export async function runExtractor(recipe: Recipe, options: { sample?: boolean }
     case 'icims':
       return fetchIcims(requireSlug(recipe))
     case 'personio':
-      return fetchPersonio(requireSlug(recipe))
+      return fetchPersonio(requireSlug(recipe), options.etag)
     case 'teamtailor':
-      return fetchTeamtailor(requireSlug(recipe))
+      return fetchTeamtailor(requireSlug(recipe), options.etag)
     case 'breezy':
-      return fetchBreezy(requireSlug(recipe))
+      return fetchBreezy(requireSlug(recipe), options.etag)
     case 'pinpoint':
       return fetchPinpoint(requireSlug(recipe))
     case 'bamboohr':

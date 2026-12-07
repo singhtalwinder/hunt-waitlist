@@ -2,7 +2,7 @@ import { ScrapeError } from '../errors'
 import { fetchJson } from '../http'
 import { cleanText, htmlToText, toIsoDate, toInt } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { asArray, asRecord, joinNonEmpty, str, uniqueCodes, workplaceFrom } from './shared'
+import { asArray, asRecord, joinNonEmpty, notModifiedResult, str, uniqueCodes, workplaceFrom } from './shared'
 
 function leverDescription(j: Record<string, unknown>): string | null {
   const parts = [str(j.descriptionPlain) ?? htmlToText(str(j.description))]
@@ -41,12 +41,13 @@ export function parseLever(data: unknown): RawJob[] {
   })
 }
 
-export async function fetchLever(slug: string, config: Record<string, unknown> = {}): Promise<ExtractResult> {
+export async function fetchLever(slug: string, config: Record<string, unknown> = {}, etag?: string): Promise<ExtractResult> {
   const host = config.region === 'eu' ? 'https://api.eu.lever.co' : 'https://api.lever.co'
   try {
-    const { data, raw } = await fetchJson(`${host}/v0/postings/${encodeURIComponent(slug)}?mode=json`)
-    if (!Array.isArray(data)) throw new ScrapeError('schema_invalid', 'Lever response was not an array')
-    return { jobs: parseLever(data), snapshot: raw, snapshotType: 'json', complete: true }
+    const res = await fetchJson(`${host}/v0/postings/${encodeURIComponent(slug)}?mode=json`, { ifNoneMatch: etag })
+    if (res.notModified) return notModifiedResult(res.etag)
+    if (!Array.isArray(res.data)) throw new ScrapeError('schema_invalid', 'Lever response was not an array')
+    return { jobs: parseLever(res.data), snapshot: res.raw, snapshotType: 'json', complete: true, etag: res.etag }
   } catch (err) {
     if (err instanceof ScrapeError && err.status === 404) {
       throw new ScrapeError('config', `Lever site "${slug}" not found`, { status: 404 })

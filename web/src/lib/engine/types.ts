@@ -147,8 +147,13 @@ export interface ExtractResult {
   finalUrl?: string
   /** `llm` pages: a fingerprint of what the model reads, kept so an unchanged page isn't read again. */
   pageHash?: string
-  /** The page is what the model read last time. Nothing was extracted; the stored jobs stand as they are. */
+  /**
+   * Nothing changed since the last read, so nothing was extracted and the stored jobs stand as they are: an `llm` page
+   * the model read last time, or a board whose server answered `304 Not Modified` to the stored `etag`.
+   */
   pageUnchanged?: boolean
+  /** The list response's `ETag`, kept so the next scrape can ask whether it changed (see `list-state.ts`). */
+  etag?: string
   /** A rule recipe that reproduces this model read, to scrape with from now on. */
   learned?: Recipe
 }

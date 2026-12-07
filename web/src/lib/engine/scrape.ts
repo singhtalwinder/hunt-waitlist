@@ -5,7 +5,8 @@ import type { ServiceClient } from '@/lib/supabase/service'
 import { jobRow, planDiff, resultHash, type DiffPlan, type ExistingJob } from './diff'
 import { ScrapeError, toScrapeError, type ErrorClass } from './errors'
 import { runExtractor } from './extract'
-import { nextHealth, scrapeIntervalHours, type Health, type Outcome } from './health'
+import { nextHealth, quietIntervalHours, scrapeIntervalHours, type Health, type Outcome } from './health'
+import { bodyUnchanged, etagToSend, listKey, nextListState, readListState, withListState, withoutListState, type ListState } from './list-state'
 import {
   agedJobs,
   buildScrapeEvents,
@@ -55,7 +56,8 @@ export function recipeFromSource(source: Pick<CompanySource, 'method' | 'ats_slu
     method: source.method as SourceMethod,
     atsSlug: source.ats_slug,
     url: source.url,
-    config: (source.config as Record<string, unknown> | null) ?? {},
+    // The stored read state (`list-state.ts`) is bookkeeping, not part of the recipe.
+    config: withoutListState((source.config as Record<string, unknown> | null) ?? {}),
   }
 }
 
@@ -202,10 +204,27 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
   let jobsFound = 0
   let aged: ExtractedJob[] = []
   let contentHash: string | null = null
+  // What the last full read looked like, and whether this scrape took the shortcut (the server said "not modified",
+  // or the body is the one already diffed). Rendered pages (`browser`, `llm`) have their own page hash instead.
+  let previousListState: ListState | null = null
+  let stateKey = ''
+  let skipped = false
 
   try {
     if (!source) throw new ScrapeError('config', 'Company has no scrape recipe')
-    extracted = await withTimeout(runExtractor(recipeFromSource(source)), EXTRACT_TIMEOUT_MS)
+    const recipe = recipeFromSource(source)
+    const tracksState = !needsBrowser(method)
+    if (tracksState) {
+      stateKey = listKey(recipe)
+      previousListState = readListState(source.config, stateKey)
+    }
+    extracted = await withTimeout(runExtractor(recipe, { etag: etagToSend(method, previousListState, Date.now()) }), EXTRACT_TIMEOUT_MS)
+    if (tracksState) {
+      if (!extracted.pageUnchanged && bodyUnchanged(method, previousListState, extracted, Date.now())) {
+        extracted = { ...extracted, jobs: [], pageUnchanged: true }
+      }
+      skipped = !!extracted.pageUnchanged
+    }
     const { valid, invalid } = validateJobs(extracted.jobs)
     const scrapedAt = Date.now()
     const fresh = valid.filter((job) => isFreshJob(job.postedAt, scrapedAt))
@@ -239,7 +258,8 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
     const stale = new Set(staleIds)
     for (const job of existing) if (stale.has(job.id)) job.status = 'closed'
     if (extracted.pageUnchanged) {
-      // The model would read exactly what it read last time, so what it found then is still the list.
+      // Same page the model read last time, or a board that answered "not modified" or sent the body already diffed:
+      // what was found then is still the list. The jobs are only marked seen; nothing is struck, written or reopened.
       const live = existing.filter((job) => job.status !== 'closed')
       plan = {
         status: 'unchanged',
@@ -301,11 +321,29 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
       : status === 'suspect_empty' || status === 'sanity_drop'
         ? { kind: 'soft', reason: status }
         : { kind: 'ok' }
+  // The new read state, only after a scrape that went well (a soft or failed one keeps the old state, so the next one
+  // reads the board in full). Its streak of unchanged scrapes stretches the interval of a board that never changes.
+  const newListState: ListState | null =
+    source && extracted && !needsBrowser(method) && (status === 'success' || status === 'unchanged')
+      ? nextListState({
+          key: stateKey,
+          previous: previousListState,
+          method,
+          skipped,
+          unchanged: status === 'unchanged',
+          read: skipped ? null : extracted,
+          now: Date.now(),
+        })
+      : null
   const transition = nextHealth(
     {
       health: company.health as Health,
       consecutiveFailures: company.consecutive_failures,
-      intervalHours: scrapeIntervalHours(company.scrape_interval_hours, company.in_demand, needsBrowser(method)),
+      intervalHours: quietIntervalHours(
+        scrapeIntervalHours(company.scrape_interval_hours, company.in_demand, needsBrowser(method)),
+        newListState?.streak ?? 0,
+        { stored: company.scrape_interval_hours, inDemand: company.in_demand },
+      ),
     },
     outcome,
   )
@@ -344,7 +382,9 @@ export async function scrapeCompany(db: ServiceClient, companyId: string, option
         ? { method: extracted.learned.method, url: extracted.learned.url, config: JSON.parse(JSON.stringify(extracted.learned.config ?? {})) }
         : extracted?.pageHash
           ? { config: { ...((source.config as Record<string, unknown> | null) ?? {}), pageHash: extracted.pageHash } }
-          : {}
+          : newListState
+            ? { config: JSON.parse(JSON.stringify(withListState(source.config, newListState))) }
+            : {}
     await db
       .from('company_sources')
       .update(ok ? { last_success_at: now.toISOString(), failures: 0, ...learned } : { failures: source.failures + 1 })

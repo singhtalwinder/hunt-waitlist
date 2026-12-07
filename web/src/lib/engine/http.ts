@@ -17,6 +17,11 @@ export interface FetchOptions {
   maxRateLimitRetries?: number
   /** Return non-2xx responses instead of throwing (used by verify-delist and probing). */
   allowHttpErrors?: boolean
+  /**
+   * The `ETag` the last full read returned. Sent as `If-None-Match`; a `304 Not Modified` then comes back as a normal
+   * response (status 304, empty body) instead of an error, so the caller can skip the work.
+   */
+  ifNoneMatch?: string
 }
 
 export interface FetchResponse {
@@ -24,6 +29,8 @@ export interface FetchResponse {
   url: string
   body: string
   contentType: string
+  /** The response's `ETag`, to send back as `ifNoneMatch` next time. */
+  etag?: string
   /** Each `Set-Cookie` header the response carried, for callers that keep a session. */
   setCookie?: string[]
 }
@@ -203,10 +210,14 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
         const init: RequestInit = {
           method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
           redirect: 'follow',
+          // With `If-None-Match` set, `fetch` adds `Cache-Control: no-cache` by itself, which Lever's CDN answers with a
+          // full 200 instead of a 304. Asking to revalidate sends `max-age=0` instead, which every board we checked honours.
+          ...(options.ifNoneMatch ? { cache: 'no-cache' as const } : {}),
           headers: {
             'User-Agent': USER_AGENT,
             'Accept-Language': 'en-US,en;q=0.9',
             ...(isJsonBody ? { 'Content-Type': 'application/json' } : {}),
+            ...(options.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : {}),
             ...options.headers,
           },
           body:
@@ -225,8 +236,10 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
           body,
           contentType: res.headers.get('content-type') ?? '',
           setCookie: res.headers.getSetCookie?.() ?? [],
+          etag: res.headers.get('etag') ?? undefined,
         }
-        if (!res.ok && !options.allowHttpErrors) {
+        const notModified = res.status === 304 && !!options.ifNoneMatch
+        if (!res.ok && !notModified && !options.allowHttpErrors) {
           const retryAfterMs = retryWaitMs(res.headers.get('retry-after'), host)
           if (res.status === 429 && retryAfterMs && retryAfterMs <= maxInlineWait && rateLimitTries < max429) {
             rateLimitTries += 1
@@ -252,13 +265,22 @@ export async function httpFetch(url: string, options: FetchOptions = {}): Promis
   return pace ? paced(pace.key, pace.spec, run) : run()
 }
 
-export async function fetchJson<T = unknown>(url: string, options: FetchOptions = {}): Promise<{ data: T; raw: string }> {
+export interface JsonResponse<T> {
+  data: T
+  raw: string
+  etag?: string
+  /** The server answered `304` to `ifNoneMatch`: `data` is empty and nothing changed since that ETag. */
+  notModified?: boolean
+}
+
+export async function fetchJson<T = unknown>(url: string, options: FetchOptions = {}): Promise<JsonResponse<T>> {
   const res = await httpFetch(url, {
     ...options,
     headers: { Accept: 'application/json', ...options.headers },
   })
+  if (res.status === 304 && options.ifNoneMatch) return { data: undefined as T, raw: '', etag: res.etag ?? options.ifNoneMatch, notModified: true }
   try {
-    return { data: JSON.parse(res.body) as T, raw: res.body }
+    return { data: JSON.parse(res.body) as T, raw: res.body, etag: res.etag }
   } catch (err) {
     throw new ScrapeError('schema_invalid', `Expected JSON from ${new URL(url).host}`, { cause: err })
   }

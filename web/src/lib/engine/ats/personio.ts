@@ -3,7 +3,7 @@ import { ScrapeError } from '../errors'
 import { httpFetch } from '../http'
 import { cleanText, htmlToText, toIsoDate, toInt } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { joinNonEmpty } from './shared'
+import { joinNonEmpty, notModifiedResult } from './shared'
 
 /** Personio serves every tenant's public feed as XML, on .de for most and .com for the rest. */
 const HOSTS = ['jobs.personio.de', 'jobs.personio.com']
@@ -49,14 +49,15 @@ export function parsePersonio(xml: string, slug: string, host = HOSTS[0]): RawJo
     })
 }
 
-export async function fetchPersonio(slug: string): Promise<ExtractResult> {
+export async function fetchPersonio(slug: string, etag?: string): Promise<ExtractResult> {
   const id = encodeURIComponent(slug)
   let lastError: unknown
   for (const host of HOSTS) {
     try {
-      const res = await httpFetch(`https://${id}.${host}/xml`, { headers: { Accept: 'application/xml,text/xml,*/*' } })
+      const res = await httpFetch(`https://${id}.${host}/xml`, { headers: { Accept: 'application/xml,text/xml,*/*' }, ifNoneMatch: etag })
+      if (res.status === 304 && etag) return notModifiedResult(res.etag ?? etag)
       if (!/<workzag-jobs[\s>]/.test(res.body)) throw new ScrapeError('schema_invalid', 'Personio response is not a job feed')
-      return { jobs: parsePersonio(res.body, id, host), snapshot: res.body, snapshotType: 'json', complete: true }
+      return { jobs: parsePersonio(res.body, id, host), snapshot: res.body, snapshotType: 'json', complete: true, etag: res.etag }
     } catch (err) {
       lastError = err
       // A tenant lives on one host: try the other only when this one doesn't know it. Outages and blocks are real failures.

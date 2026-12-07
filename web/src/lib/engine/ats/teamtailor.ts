@@ -3,7 +3,7 @@ import { ScrapeError } from '../errors'
 import { httpFetch } from '../http'
 import { cleanText, htmlToText, toIsoDate } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { joinNonEmpty, uniqueCodes } from './shared'
+import { joinNonEmpty, notModifiedResult, uniqueCodes } from './shared'
 
 /** Teamtailor publishes every tenant's open jobs as an RSS feed with a location extension. */
 export function parseTeamtailor(xml: string): RawJob[] {
@@ -36,11 +36,15 @@ export function parseTeamtailor(xml: string): RawJob[] {
     })
 }
 
-export async function fetchTeamtailor(slug: string): Promise<ExtractResult> {
+export async function fetchTeamtailor(slug: string, etag?: string): Promise<ExtractResult> {
   try {
-    const res = await httpFetch(`https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`, { headers: { Accept: 'application/rss+xml,application/xml,*/*' } })
+    const res = await httpFetch(`https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`, {
+      headers: { Accept: 'application/rss+xml,application/xml,*/*' },
+      ifNoneMatch: etag,
+    })
+    if (res.status === 304 && etag) return notModifiedResult(res.etag ?? etag)
     if (!/<rss[\s>]/.test(res.body)) throw new ScrapeError('schema_invalid', 'Teamtailor response is not an RSS feed')
-    return { jobs: parseTeamtailor(res.body), snapshot: res.body, snapshotType: 'json', complete: true }
+    return { jobs: parseTeamtailor(res.body), snapshot: res.body, snapshotType: 'json', complete: true, etag: res.etag }
   } catch (err) {
     if (err instanceof ScrapeError && err.status === 404) {
       throw new ScrapeError('config', `Teamtailor company "${slug}" not found`, { status: 404 })

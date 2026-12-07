@@ -7,7 +7,11 @@ Everything is one Next.js app in [`web/`](web): the marketing site, the candidat
 ## How it works
 
 1. **Companies.** Thousands of employers worldwide (most in the US, UK and Europe) across every industry, each with a *recipe*: how to fetch its jobs (an ATS API such as Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Workday, Oracle Recruiting, Eightfold, SAP SuccessFactors Career Site Builder, iCIMS, Personio, Teamtailor, Breezy, Pinpoint or BambooHR; the careers sites of Apple, Google and Amazon; or JSON-LD, sitemap, HTML, headless browser, or LLM extraction).
-2. **Scraping.** `scrape-due` runs every 15 minutes, leases companies whose next scrape is due, and fans them out in batches. ATS companies scrape every 12–24 hours on small machines; browser and LLM recipes run on a separate low-concurrency queue.
+2. **Scraping.** `scrape-due` runs every 15 minutes, leases companies whose next scrape is due, and fans them out in batches. ATS companies scrape every 12–24 hours on small machines; browser and LLM recipes run on a separate low-concurrency queue. No ATS offers a way to be told about changes on a board we don't own (their webhooks belong to the employer's own account), so the scraper asks cheaply instead, using what the last full read left in `company_sources.config.listState` (`web/src/lib/engine/list-state.ts`):
+   - **`ETag`.** Greenhouse, Lever, Ashby, Breezy, Personio and Teamtailor honour `If-None-Match`; a `304` skips the download and the parse. Other vendors send no validator or were not checked.
+   - **Body hash.** For single-response JSON/XML boards without an `ETag` (Workable, Pinpoint, BambooHR, Gem, Rippling, HiBob, Keka), the same body as last time skips the diff against the database. Recruitee is left out because its body differs between identical requests.
+   - **Never a delist.** A shortcut only marks the stored jobs as seen: nothing is struck, written or reopened. A full read is forced every 72 hours, and any scrape that isn't a clean success leaves the stored state alone.
+   - **Quiet boards slow down.** After 4 unchanged scrapes in a row a board is checked half as often, after 12 a quarter as often (a wanted board goes 6 h → 12 h and no further, the rest 24 h → 48 h → 72 h). One change snaps it back. An interval an admin set by hand is left alone.
 3. **Robustness.** One broken site never breaks a run:
    - every failure is classified (network, 4xx, 5xx, blocked, empty, invalid, config) and recorded as data, not thrown;
    - only network and 5xx errors retry;

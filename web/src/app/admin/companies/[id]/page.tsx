@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { ActionForm } from '@/components/admin/action-form'
 import { ago, PageHeader, Pill, Table, Td } from '@/components/admin/ui'
 import { Input } from '@/components/ui/input'
+import { withoutListState } from '@/lib/engine/list-state'
 import { SNAPSHOT_BUCKET } from '@/lib/engine/snapshot'
 import { SOURCE_METHODS } from '@/lib/engine/types'
 import { companyWebsite } from '@/lib/companies/identity'
@@ -147,7 +148,11 @@ export default async function CompanyPage({ params, searchParams }: PageProps<'/
               <Input name="url" defaultValue={source?.url ?? ''} placeholder="Page URL (for html, jsonld, browser, llm)" className="h-8" />
               <textarea
                 name="config"
-                defaultValue={source?.config && Object.keys(source.config).length ? JSON.stringify(source.config) : ''}
+                defaultValue={
+                  source?.config && Object.keys(withoutListState(source.config as Record<string, unknown>)).length
+                    ? JSON.stringify(withoutListState(source.config as Record<string, unknown>))
+                    : ''
+                }
                 placeholder='Config JSON, e.g. {"region":"eu"}'
                 className="min-h-14 rounded-md border border-slate-200 p-2 font-mono text-xs"
               />

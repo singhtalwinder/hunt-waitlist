@@ -2,7 +2,7 @@ import { ScrapeError } from '../errors'
 import { fetchJson } from '../http'
 import { cleanText, toIsoDate } from '../text'
 import { emptyJob, type ExtractResult, type RawJob } from '../types'
-import { asArray, asRecord, joinNonEmpty, str, uniqueCodes } from './shared'
+import { asArray, asRecord, joinNonEmpty, notModifiedResult, str, uniqueCodes } from './shared'
 
 /** Breezy HR's public list has no descriptions; they are fetched from each job page when needed. */
 export function parseBreezy(data: unknown): RawJob[] {
@@ -24,11 +24,12 @@ export function parseBreezy(data: unknown): RawJob[] {
   })
 }
 
-export async function fetchBreezy(slug: string): Promise<ExtractResult> {
+export async function fetchBreezy(slug: string, etag?: string): Promise<ExtractResult> {
   try {
-    const { data, raw } = await fetchJson(`https://${encodeURIComponent(slug)}.breezy.hr/json`)
-    if (!Array.isArray(data)) throw new ScrapeError('schema_invalid', 'Breezy response is not a job list')
-    return { jobs: parseBreezy(data), snapshot: raw, snapshotType: 'json', complete: true }
+    const res = await fetchJson(`https://${encodeURIComponent(slug)}.breezy.hr/json`, { ifNoneMatch: etag })
+    if (res.notModified) return notModifiedResult(res.etag)
+    if (!Array.isArray(res.data)) throw new ScrapeError('schema_invalid', 'Breezy response is not a job list')
+    return { jobs: parseBreezy(res.data), snapshot: res.raw, snapshotType: 'json', complete: true, etag: res.etag }
   } catch (err) {
     if (err instanceof ScrapeError && err.status === 404) {
       throw new ScrapeError('config', `Breezy company "${slug}" not found`, { status: 404 })

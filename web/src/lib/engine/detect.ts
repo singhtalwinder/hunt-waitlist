@@ -12,6 +12,7 @@ import { extractHtmlJobs, extractLinks } from './extract/html'
 import { employerEvidence, extractJsonLdJobs, jsonLdEmployerNames } from './extract/jsonld'
 import { extractJobsWithLlm } from './extract/llm'
 import { mapLimit } from './http'
+import { withoutListState } from './list-state'
 import type { MarketRegion } from './location'
 import { rootDomain } from './text'
 import { checkBoardBelongs } from './discovery/board-check'
@@ -501,7 +502,7 @@ export async function saveDetection(
     current.method !== next.method ||
     current.ats_slug !== next.ats_slug ||
     current.url !== next.url ||
-    JSON.stringify(current.config ?? {}) !== JSON.stringify(next.config)
+    JSON.stringify(withoutListState((current.config ?? {}) as Record<string, unknown>)) !== JSON.stringify(next.config)
 
   const { error } = await db.from('company_sources').upsert(
     {

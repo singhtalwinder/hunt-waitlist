@@ -53,6 +53,25 @@ export function scrapeIntervalHours(stored: number, inDemand: boolean | null, re
   return rendered ? stored : IN_DEMAND_INTERVAL_HOURS
 }
 
+/** Scrapes in a row that found a board unchanged before it is checked half as often, and before a quarter as often. */
+export const QUIET_STREAK_HALF = 4
+export const QUIET_STREAK_QUARTER = 12
+/** The longest a board that is wanted is left between reads, however quiet it is. Others may go to `QUIET_INTERVAL_HOURS`. */
+export const MAX_WANTED_QUIET_HOURS = 12
+
+/**
+ * Stretches the interval of a board that keeps coming back unchanged, and snaps back to `base` the moment it changes
+ * (the streak resets). An interval an admin set by hand is left alone, as is a board with fewer than four quiet scrapes.
+ * Never shorter than `base` and never longer than the cap, so a wanted board (6 h) goes to 12 h and stays there, and a
+ * normal one (24 h) to 48 h, then 72 h.
+ */
+export function quietIntervalHours(base: number, streak: number, opts: { stored: number; inDemand: boolean | null }): number {
+  if (opts.stored !== DEFAULT_INTERVAL_HOURS || streak < QUIET_STREAK_HALF) return base
+  const factor = streak >= QUIET_STREAK_QUARTER ? 4 : 2
+  const cap = opts.inDemand ? MAX_WANTED_QUIET_HOURS : QUIET_INTERVAL_HOURS
+  return Math.max(base, Math.min(base * factor, cap))
+}
+
 /** Exponential backoff in hours: 2, 4, 8, 16 … capped at a week. */
 export function backoffHours(failures: number): number {
   return Math.min(MAX_BACKOFF_HOURS, 2 ** Math.max(1, failures))
