@@ -51,10 +51,10 @@ export default async function SettingsPage({ searchParams }: PageProps<'/app/set
       <Card title="Email" i={1}>
         <div className="flex items-start justify-between gap-4 sm:gap-6">
           <div>
-            <p className="font-medium text-gray-900">Weekly matches</p>
-            <p className="mt-1 text-sm text-gray-500">Every Monday: the new roles we think you&apos;d genuinely get. If nothing fits, we say so.</p>
+            <p className="font-medium text-gray-900">New match emails</p>
+            <p className="mt-1 text-sm text-gray-500">When new roles fit, at most twice a day, at 9am and 6pm your time. We only email when there is something new.</p>
           </div>
-          <EmailToggle frequency={candidate.email_frequency === 'off' ? 'off' : 'weekly'} />
+          <EmailToggle alertsOn={candidate.notify_when_matches} />
         </div>
       </Card>
 

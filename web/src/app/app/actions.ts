@@ -254,15 +254,6 @@ export async function deleteAccount(confirmation: string): Promise<ActionResult>
   redirect('/?deleted=1')
 }
 
-export async function setEmailFrequency(frequency: 'weekly' | 'off'): Promise<ActionResult> {
-  if (frequency !== 'weekly' && frequency !== 'off') return { ok: false, message: 'Invalid value' }
-  const { candidate } = await currentCandidate()
-  const { error } = await createServiceClient().from('candidates').update({ email_frequency: frequency }).eq('id', candidate.id)
-  if (error) return { ok: false, message: error.message }
-  refresh()
-  return { ok: true, message: frequency === 'off' ? 'Weekly email turned off' : 'Weekly email turned on' }
-}
-
 const suggestSchema = z.object({
   profile: resumeProfileSchema,
   preferences: preferencesSchema.pick({ direction: true, strengths: true, track: true, avoid: true, targetRoles: true, notes: true, careerChange: true }),

@@ -1,15 +1,14 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { deleteAccount, setEmailFrequency } from '@/app/app/actions'
+import { deleteAccount, setMatchAlert } from '@/app/app/actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
-export function EmailToggle({ frequency }: { frequency: 'weekly' | 'off' }) {
-  const [value, setValue] = useState(frequency)
+export function EmailToggle({ alertsOn }: { alertsOn: boolean }) {
+  const [on, setOn] = useState(alertsOn)
   const [pending, start] = useTransition()
-  const on = value === 'weekly'
   return (
     <button
       type="button"
@@ -17,11 +16,11 @@ export function EmailToggle({ frequency }: { frequency: 'weekly' | 'off' }) {
       aria-checked={on}
       disabled={pending}
       onClick={() => {
-        const next = on ? 'off' : 'weekly'
-        setValue(next)
+        const next = !on
+        setOn(next)
         start(async () => {
-          const res = await setEmailFrequency(next)
-          if (!res.ok) setValue(on ? 'weekly' : 'off')
+          const res = await setMatchAlert(next)
+          if (!res.ok) setOn(on)
         })
       }}
       className={cn('relative h-6 w-11 shrink-0 rounded-full transition-colors', on ? 'bg-primary' : 'bg-gray-300')}
