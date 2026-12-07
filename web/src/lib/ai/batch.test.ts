@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { decodeAnswer, isOutOfCredit, jsonSchemaFor, parseState, structuredRequest } from './batch'
+import { decodeAnswer, decodeEmbeddingAnswer, isOutOfCredit, jsonSchemaFor, parseState, structuredRequest } from './batch'
 
 describe('parseState', () => {
   it('reads the REST and SDK spellings', () => {
@@ -39,6 +39,24 @@ describe('decodeAnswer', () => {
   })
   it('skips an entry that carries no key, since it cannot be matched to a posting', () => {
     expect(decodeAnswer({ response: {} })).toBeNull()
+  })
+})
+
+describe('decodeEmbeddingAnswer', () => {
+  it('returns the vector and its input tokens against its key', () => {
+    const answer = decodeEmbeddingAnswer({ metadata: { key: 'job-1' }, response: { embedding: { values: [0.1, -0.2, 0.3] }, usageMetadata: { promptTokenCount: 812 } } })
+    expect(answer).toEqual({ key: 'job-1', values: [0.1, -0.2, 0.3], tokens: 812, error: null })
+  })
+  it('reports a provider error against its key', () => {
+    expect(decodeEmbeddingAnswer({ metadata: { key: 'job-2' }, error: { message: 'bad input' } })).toEqual({ key: 'job-2', values: null, tokens: 0, error: 'bad input' })
+  })
+  it('does not accept an empty or malformed vector as an embedding', () => {
+    expect(decodeEmbeddingAnswer({ metadata: { key: 'a' }, response: { embedding: { values: [] } } })?.values).toBeNull()
+    expect(decodeEmbeddingAnswer({ metadata: { key: 'b' }, response: { embedding: { values: ['x', 1] } } })?.values).toBeNull()
+    expect(decodeEmbeddingAnswer({ metadata: { key: 'c' }, response: {} })?.error).toBe('no embedding')
+  })
+  it('skips an entry that carries no key, since it cannot be matched to a job', () => {
+    expect(decodeEmbeddingAnswer({ response: { embedding: { values: [1] } } })).toBeNull()
   })
 })
 

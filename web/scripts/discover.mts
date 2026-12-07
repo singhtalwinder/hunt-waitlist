@@ -45,7 +45,8 @@
  */
 import { chunk, IN_FILTER_CHUNK, selectAll } from '../src/lib/db/paginate'
 import { closeBrowser } from '../src/lib/engine/browser'
-import { embedPending, enrichPending } from '../src/lib/engine/enrich'
+import { enrichPending } from '../src/lib/engine/enrich'
+import { embedPending } from '../src/lib/engine/embeddings'
 import { runCommonCrawlArchive, runWaybackStep } from '../src/lib/engine/discovery/archive'
 import { resolvePlaceholderDomains, reviveBoardOnly, runBoardDiscovery } from '../src/lib/engine/discovery/boards'
 import { runWebSearch } from '../src/lib/engine/discovery/web-search'

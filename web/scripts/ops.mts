@@ -1,8 +1,10 @@
 /**
  * One-off operations against the linked database, without waiting for a schedule.
- *   npm run ops -- enrich              enrich (and embed, if AI is configured) every pending job
+ *   npm run ops -- enrich              enrich every pending job, and send the ones a candidate could be shown for embedding
+ *                                      through the Batch API (half price; vectors are stored by the next run or by `collect-embeddings`)
  *   ENRICH_MAX_MS=1500000 npm run ops -- enrich
  *                                      same, but stop after the time budget (used by CI)
+ *   npm run ops -- embed [limit]       embed those jobs now, one request at a time at full price (default 1000)
  *   npm run ops -- match <email>       re-run matching for one user
  *   npm run ops -- scrape              write jobs for every due / never-scraped company
  *   npm run ops -- logos [limit]       store a logo for companies with open roles and no logo yet
@@ -19,6 +21,7 @@
  *   npm run ops -- languages          rewrite job_facts.languages as plain language names ("fluent English" → english); phrases naming no language are dropped
  *   npm run ops -- titles [limit]      label job titles the word rules cannot place (title_profiles); 1000 per batch (the API row cap), repeats until `limit` (default 5000)
  */
+import { aiConfigured } from '../src/lib/ai/models'
 import { closeBrowser } from '../src/lib/engine/browser'
 import { profileFromTitle, storedFamily } from '../src/lib/engine/title-profile'
 import { labelPendingTitles } from '../src/lib/engine/titles/label'
@@ -28,7 +31,9 @@ import { mapLimit } from '../src/lib/engine/http'
 import { classifyIndustry } from '../src/lib/engine/industry'
 import { scrapeCompany } from '../src/lib/engine/scrape'
 import { needsBrowser } from '../src/lib/engine/types'
-import { deriveFields, embedPending, enrichPending } from '../src/lib/engine/enrich'
+import { deriveFields, enrichPending } from '../src/lib/engine/enrich'
+import { loadEmbedFilters } from '../src/lib/engine/embed-filter'
+import { collectEmbeddingBatches, embedDailyCap, embedPending, submitEmbeddingBatches } from '../src/lib/engine/embeddings'
 import { refreshCompanyCountries } from '../src/lib/engine/discovery/countries'
 import { extractPendingJobFacts } from '../src/lib/engine/facts/run'
 import { backfillLogos, refreshCompanyLogo, upgradeLogos } from '../src/lib/engine/logo'
@@ -45,16 +50,23 @@ if (command === 'enrich') {
   const batch = 1500
   const maxMs = Number(process.env.ENRICH_MAX_MS) || 0
   const started = Date.now()
+  if (aiConfigured()) {
+    const collected = await collectEmbeddingBatches(db, { deadlineMs: 300_000 })
+    console.log(`embedding batches: checked ${collected.checked} · still running ${collected.stillRunning} · stored ${collected.stored} · released ${collected.released}`)
+  }
+  const filters = aiConfigured() ? await loadEmbedFilters(db) : null
   for (;;) {
     const stats = await enrichPending(db, batch)
-    const embedded = await embedPending(db, batch, { onError: console.warn })
-    console.log(`enriched ${stats.enriched} · described ${stats.described} · skipped ${stats.skipped} · failed ${stats.failed} · embedded ${embedded}`)
-    if (stats.enriched + stats.failed === 0 && embedded === 0) break
+    const sent = filters ? await submitEmbeddingBatches(db, { limit: batch, dailyCap: embedDailyCap(), filters }) : null
+    console.log(`enriched ${stats.enriched} · described ${stats.described} · skipped ${stats.skipped} · failed ${stats.failed} · sent for embedding ${sent?.submitted ?? 0}`)
+    if (stats.enriched + stats.failed === 0 && !sent?.submitted) break
     if (maxMs && Date.now() - started >= maxMs) {
       console.log(`stopping after ${maxMs}ms with work remaining`)
       break
     }
   }
+} else if (command === 'embed') {
+  console.log(`embedded ${await embedPending(db, Number(arg) || 1000, { onError: console.warn })}`)
 } else if (command === 'match' && arg) {
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 })
   const user = users.users.find((u) => u.email?.toLowerCase() === arg.toLowerCase())

@@ -1,10 +1,9 @@
-import { aiConfigured, embedTexts, toPgVector } from '@/lib/ai/models'
 import { chunk, selectIn } from '@/lib/db/paginate'
 import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { extractSalary, extractSkills } from './classify'
-import { loadDemand, reachFilter } from './demand'
+import { embeddingText, embeddingTextHash } from './embedding-text'
 import { profileFromTitle, storedFamily } from './title-profile'
 import { describeJob, DETAIL_DESCRIPTION_METHODS, listingOmitsDescription } from './extract'
 import { mapLimit } from './http'
@@ -16,9 +15,8 @@ import type { Workplace } from './types'
 
 const DESCRIBE_PER_RUN = 400
 const DESCRIBE_CONCURRENCY = 6
-const EMBED_BATCH = 100
 const JOB_ENRICH_COLUMNS =
-  'id, company_id, url, external_id, title, description, location_raw, countries, workplace, employment_type, salary_min, salary_max, salary_currency, enriched_at'
+  'id, company_id, url, external_id, title, description, location_raw, countries, workplace, employment_type, salary_min, salary_max, salary_currency, enriched_at, embedding_hash'
 
 interface JobForEnrich {
   id: string
@@ -35,6 +33,9 @@ interface JobForEnrich {
   salary_max: number | null
   salary_currency: string | null
   enriched_at?: string | null
+  /** Hash of the text the stored vector was built from; null when there is no vector or it predates the hash. */
+  embedding_hash?: string | null
+  skills?: string[]
 }
 
 type DescribeAttempt = 'unattempted' | 'failed' | 'ok'
@@ -112,19 +113,6 @@ export function deriveFields(job: JobForEnrich, company: CompanyPlace | string |
     enriched_at: new Date().toISOString(),
     enrich_error: null,
   }
-}
-
-export function embeddingText(job: { title: string; description: string | null; location_raw: string | null; skills?: string[]; seniority?: string | null; role_family?: string | null }, companyName: string): string {
-  return [
-    `${job.title} at ${companyName}`,
-    job.seniority && `Seniority: ${job.seniority}`,
-    job.role_family && `Field: ${job.role_family.replace('_', ' ')}`,
-    job.location_raw && `Location: ${job.location_raw}`,
-    job.skills?.length && `Skills: ${job.skills.join(', ')}`,
-    (job.description ?? '').slice(0, 3000),
-  ]
-    .filter(Boolean)
-    .join('\n')
 }
 
 export interface EnrichStats {
@@ -237,11 +225,13 @@ export async function enrichPending(db: ServiceClient, limit = 1000, options: { 
   stats.described = describe.described
 
   const companyIds = [...new Set(jobs.map((j) => j.company_id))]
-  const companies = await selectIn<{ id: string; region: string | null; country: string | null; hq_country: string | null }>(
+  const companies = await selectIn<{ id: string; name: string; region: string | null; country: string | null; hq_country: string | null }>(
     companyIds,
-    (part) => db.from('companies').select('id, region, country, hq_country').in('id', part),
+    (part) => db.from('companies').select('id, name, region, country, hq_country').in('id', part),
   )
   const placeByCompany = new Map(companies.map((c) => [c.id, { region: c.region, country: c.country, hq_country: c.hq_country }]))
+  const nameByCompany = new Map(companies.map((c) => [c.id, c.name]))
+  const touched: string[] = []
 
   await mapLimit(jobs, 10, async (job) => {
     const method = describe.sourceByCompany.get(job.company_id)?.method
@@ -255,6 +245,13 @@ export async function enrichPending(db: ServiceClient, limit = 1000, options: { 
     }
     try {
       const fields = deriveFields(job, placeByCompany.get(job.company_id) ?? null)
+      // A re-enriched posting keeps its vector when the text the vector comes from is the same (a changed salary or
+      // department does not change it); otherwise the vector is stale and is cleared so the posting is embedded again.
+      const text = embeddingText(
+        { title: job.title, description: job.description, location_raw: job.location_raw, skills: fields.skills, seniority: fields.seniority, role_family: fields.role_family },
+        nameByCompany.get(job.company_id) ?? '',
+      )
+      const sameText = !!job.embedding_hash && job.embedding_hash === embeddingTextHash(text)
       const { error: updateError } = await db
         .from('jobs')
         .update({
@@ -262,72 +259,20 @@ export async function enrichPending(db: ServiceClient, limit = 1000, options: { 
           description: job.description,
           location_raw: job.location_raw,
           countries: fields.countries,
-          // Clear any stale vector: the text it was built from may have changed.
-          embedding: null,
+          ...(sameText ? {} : { embedding: null, embedding_hash: null }),
         })
         .eq('id', job.id)
       if (updateError) throw updateError
       await saveCities(db, job.id, citiesFromLocation(job.location_raw, fields.countries ?? []))
+      touched.push(job.id)
       stats.enriched += 1
     } catch (err) {
       stats.failed += 1
       await db.from('jobs').update({ enrich_error: String((err as Error).message ?? err).slice(0, 500), enriched_at: new Date().toISOString() }).eq('id', job.id)
     }
   })
+  // A posting still waiting in an embedding batch was sent with its old text. Dropping the claim makes the batch's vector
+  // for it be thrown away, and the posting is sent again with the new text if it needs a vector.
+  for (const part of chunk(touched, 100)) await db.from('job_embedding_claims').delete().in('job_id', part)
   return stats
-}
-
-type JobToEmbed = { id: string; title: string; description: string | null; location_raw: string | null; skills: string[]; seniority: string | null; role_family: string | null; companies: unknown }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-/**
- * Embeds one batch. Transient failures (rate limits, timeouts) retry with backoff; a batch that keeps
- * failing is split so a single bad row can't block the others, and a row that still fails is skipped.
- */
-async function embedBatch(db: ServiceClient, batch: JobToEmbed[], onError?: (message: string) => void): Promise<number> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const vectors = await embedTexts(batch.map((j) => embeddingText(j, (j.companies as { name: string } | null)?.name ?? '')))
-      let embedded = 0
-      await mapLimit(batch, 10, async (job, i) => {
-        const { error } = await db.from('jobs').update({ embedding: toPgVector(vectors[i]) }).eq('id', job.id)
-        if (!error) embedded += 1
-      })
-      return embedded
-    } catch (err) {
-      if (attempt < 2) await sleep(2000 * 3 ** attempt)
-      else onError?.(`embed batch of ${batch.length} failed: ${String((err as Error).message ?? err).slice(0, 200)}`)
-    }
-  }
-  if (batch.length === 1) return 0
-  const mid = Math.ceil(batch.length / 2)
-  return (await embedBatch(db, batch.slice(0, mid), onError)) + (await embedBatch(db, batch.slice(mid), onError))
-}
-
-/**
- * Embeds enriched, matchable jobs that don't have a vector yet, only where a candidate could be shown them (see
- * `loadDemand`) unless `countries` is passed (`null` for every job). A country someone newly picks is caught up by the
- * next runs, newest jobs first. If the candidates can't be read, every job is embedded, as before. Never throws on a
- * provider failure.
- */
-export async function embedPending(
-  db: ServiceClient,
-  limit = 1000,
-  options: { concurrency?: number; onError?: (message: string) => void; countries?: readonly string[] | null } = {},
-): Promise<number> {
-  if (!aiConfigured()) return 0
-  const countries = options.countries === undefined ? await loadDemand(db).then((d) => (d ? [...d.keys()] : null)) : options.countries
-  let query = db
-    .from('jobs')
-    .select('id, title, description, location_raw, skills, seniority, role_family, companies(name)')
-    .eq('status', 'active')
-    .eq('in_region', true)
-    .not('enriched_at', 'is', null)
-    .is('embedding', null)
-  if (countries) query = query.or(reachFilter(countries))
-  const { data, error } = await query.order('first_seen_at', { ascending: false }).limit(limit)
-  if (error) throw error
-  const results = await mapLimit(chunk((data ?? []) as JobToEmbed[], EMBED_BATCH), options.concurrency ?? 3, (batch) => embedBatch(db, batch, options.onError))
-  return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0)
 }

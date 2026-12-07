@@ -30,6 +30,7 @@
     "facts:review": "tsx --env-file=.env.local scripts/facts-review.mts",
     "guesses:confirm": "tsx --env-file=.env.local scripts/confirm-guesses.mts",
     "facts:batch": "tsx --env-file=.env.local scripts/facts-batch.mts",
+    "embed:batch": "tsx --env-file=.env.local scripts/embed-batch.mts",
     "models:compare": "tsx --env-file=.env.local scripts/model-compare.mts",
     "blog:diagrams": "tsx scripts/blog-diagrams.mts",
     "geo:map": "tsx scripts/world-map.mts",

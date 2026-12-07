@@ -479,6 +479,25 @@ export type Database = {
         }
         Relationships: []
       }
+      embedding_batches: {
+        Row: {
+          created_at: string
+          name: string
+          size: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          name: string
+          size: number
+        }
+        Update: {
+          created_at?: string
+          name?: string
+          size?: number
+        }
+        Relationships: []
+      }
       employer_submissions: {
         Row: {
           candidate_id: string | null
@@ -703,6 +722,43 @@ export type Database = {
           },
         ]
       }
+      job_embedding_claims: {
+        Row: {
+          batch: string
+          claimed_at: string
+          job_id: string
+          text_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch: string
+          claimed_at?: string
+          job_id: string
+          text_hash: string
+        }
+        Update: {
+          batch?: string
+          claimed_at?: string
+          job_id?: string
+          text_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_embedding_claims_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_embedding_claims_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_facts: {
         Row: {
           clearance: string | null
@@ -837,6 +893,7 @@ export type Database = {
           department: string | null
           description: string | null
           embedding: string | null
+          embedding_hash: string | null
           employment_type: string | null
           enrich_error: string | null
           enriched_at: string | null
@@ -876,6 +933,7 @@ export type Database = {
           department?: string | null
           description?: string | null
           embedding?: string | null
+          embedding_hash?: string | null
           employment_type?: string | null
           enrich_error?: string | null
           enriched_at?: string | null
@@ -914,6 +972,7 @@ export type Database = {
           department?: string | null
           description?: string | null
           embedding?: string | null
+          embedding_hash?: string | null
           employment_type?: string | null
           enrich_error?: string | null
           enriched_at?: string | null
@@ -1597,6 +1656,19 @@ export type Database = {
           n: number
           role_family: string
           value: string
+        }[]
+      }
+      jobs_needing_embedding: {
+        Args: { p_candidates?: Json; p_limit?: number }
+        Returns: {
+          company_name: string
+          description: string
+          id: string
+          location_raw: string
+          role_family: string
+          seniority: string
+          skills: string[]
+          title: string
         }[]
       }
       jobs_needing_facts: {

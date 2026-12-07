@@ -166,6 +166,88 @@ export async function cancelBatch(name: string): Promise<void> {
   await call(`${name}:cancel`, { method: 'POST', body: {} })
 }
 
+export interface EmbeddingItem {
+  /** Your id for this text. Comes back with its vector. */
+  key: string
+  text: string
+}
+
+export interface EmbeddingAnswer {
+  key: string
+  /** Not normalised: truncated vectors must be re-normalised before use. Null when the provider could not embed this text. */
+  values: number[] | null
+  tokens: number
+  error: string | null
+}
+
+export interface EmbeddingBatchStatus {
+  name: string
+  state: BatchState
+  /** Present once `state` is `succeeded`. */
+  answers: EmbeddingAnswer[]
+}
+
+/**
+ * Submits texts for embedding as one batch (half price, answered within hours; in practice minutes). The endpoint wants
+ * the same snake_case names as the other batch calls. Inline requests, so keep one batch under about 20 MB.
+ */
+export async function createEmbeddingBatch(
+  model: string,
+  displayName: string,
+  items: EmbeddingItem[],
+  options: { taskType?: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY'; dimensions: number },
+): Promise<string> {
+  if (!items.length) throw new Error('A batch needs at least one text')
+  const op = await call(`models/${model}:asyncBatchEmbedContent`, {
+    method: 'POST',
+    body: {
+      batch: {
+        display_name: displayName.slice(0, 120),
+        input_config: {
+          requests: {
+            requests: items.map((item) => ({
+              request: {
+                model: `models/${model}`,
+                content: { parts: [{ text: item.text }] },
+                task_type: options.taskType ?? 'RETRIEVAL_DOCUMENT',
+                output_dimensionality: options.dimensions,
+              },
+              metadata: { key: item.key },
+            })),
+          },
+        },
+      },
+    },
+  })
+  const name = typeof op.name === 'string' ? op.name : null
+  if (!name) throw new Error(`Embedding batch was created but no name came back: ${JSON.stringify(op).slice(0, 300)}`)
+  return name
+}
+
+/** Reads one entry of an embedding batch's answers. Exported for tests. */
+export function decodeEmbeddingAnswer(entry: unknown): EmbeddingAnswer | null {
+  const e = entry as {
+    metadata?: { key?: string }
+    response?: { embedding?: { values?: unknown }; usageMetadata?: { promptTokenCount?: number } }
+    error?: { message?: string }
+  } | null
+  const key = e?.metadata?.key
+  if (!key) return null
+  const values = e?.response?.embedding?.values
+  if (e?.error || !Array.isArray(values) || !values.length || !values.every((v) => typeof v === 'number')) {
+    return { key, values: null, tokens: 0, error: e?.error?.message ?? 'no embedding' }
+  }
+  return { key, values: values as number[], tokens: e?.response?.usageMetadata?.promptTokenCount ?? 0, error: null }
+}
+
+export async function getEmbeddingBatch(name: string): Promise<EmbeddingBatchStatus> {
+  const op = await call(name)
+  const metadata = (op.metadata ?? {}) as Record<string, unknown>
+  const state = parseState(metadata.state ?? op.state)
+  const answers = state === 'succeeded' ? inlinedResponses(op).map(decodeEmbeddingAnswer).filter((a): a is EmbeddingAnswer => a !== null) : []
+  return { name, state, answers }
+}
+
 /** JSON Schema for `responseJsonSchema`, from the same zod schema the synchronous path validates with. */
 export function jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {
   const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { target: 'draft-7' }) as Record<string, unknown>

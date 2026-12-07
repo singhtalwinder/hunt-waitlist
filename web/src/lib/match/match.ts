@@ -4,6 +4,8 @@ import { refreshCandidateEmbedding } from '@/lib/candidate/parse'
 import { candidateCurrency } from '@/lib/candidate/profile'
 import { formatSalary, getRates, type Rates } from '@/lib/currency'
 import { chunk, selectAll } from '@/lib/db/paginate'
+import { embedFilterFor } from '@/lib/engine/embed-filter'
+import { embedPending } from '@/lib/engine/embeddings'
 import { extractFactsForJobs } from '@/lib/engine/facts/run'
 import { ensureCompanyLogos } from '@/lib/engine/logo'
 import type { Insert } from '@/lib/db/types'
@@ -29,8 +31,19 @@ const POOL = 300
 const POOL_FALLBACK = 120
 /** Most jobs kept after the rules, and every one of them is judged by the model. */
 const SHORTLIST = 80
-/** Postings read on demand per run (best matches first). Each is read once and kept, so later runs find them done. */
-const READ_ON_DEMAND = 120
+/**
+ * Postings read per run (best matches first). Nothing reads postings ahead of time, so this is the whole cost of reading
+ * them. Each is read once and kept, so later runs find them done. A survivor beyond this is not read: it passes the rules
+ * as unknown and the model judges it from its description alone.
+ */
+const READ_ON_DEMAND = 60
+/**
+ * Jobs embedded on the spot when someone onboards or changes their profile. The scheduled embedder only embeds jobs some
+ * candidate's filters let through, so a field or country nobody picked before has nothing embedded yet. This embeds the
+ * newest jobs that pass this person's filters (a minute's work) so their first list is not empty; the scheduled batches
+ * embed the rest, and the next scheduled match run picks those up.
+ */
+const CATCH_UP_EMBEDS = 300
 const READ_BUDGET_MS = 90_000
 /** Postings per request when loading jobs, to keep the URL short. */
 const FETCH_CHUNK = 60
@@ -75,6 +88,12 @@ export async function matchCandidate(db: ServiceClient, candidateId: string, opt
   if (!ctx) return result
   const { profile, prefs, matchPrefs, families, seniorities, who } = ctx
   record({ stage: 'search' })
+  if (options.reason !== 'nightly' && aiConfigured()) {
+    await embedPending(db, CATCH_UP_EMBEDS, { filters: [embedFilterFor(c, ctx)] }).catch((err) => {
+      console.error('catch-up embedding failed; matching with what is embedded', { candidateId, err })
+      return 0
+    })
+  }
   const rates = await getRates()
   const currency = candidateCurrency(prefs)
 

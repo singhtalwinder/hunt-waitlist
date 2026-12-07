@@ -1,4 +1,4 @@
-import { logger, schedules, schemaTask } from '@trigger.dev/sdk'
+import { logger, schedules, schemaTask, task } from '@trigger.dev/sdk'
 import { z } from 'zod'
 import { aiConfigured, fastModelId } from '@/lib/ai/models'
 import { loadMarketDemand } from '@/lib/engine/discovery/run'
@@ -9,20 +9,22 @@ import { createServiceClient } from '@/lib/supabase/service'
 const BATCH = 600
 const FOLLOWUPS = 250
 
-/** Most postings the background reader may claim in a rolling day. Matching reads shortlisted postings regardless. */
+/** Most postings one manual batch may claim in a rolling day. Matching reads shortlisted postings regardless. */
 function dailyCap(): number {
   const n = Number(process.env.JOB_FACTS_DAILY_CAP)
   return Number.isFinite(n) && n >= 0 ? n : 5000
 }
 
 /**
- * Reads new postings ahead of time, through the Batch API (half price; answers within hours). Only postings in
- * countries that candidates picked are read, newest first, up to a daily cap. Nothing else needs them early: matching
- * reads whatever it shortlists on demand. If the market data can't be read, nothing is sent rather than everything.
+ * Not scheduled: postings are read when matching shortlists them, and only then. The hourly reader that used to run
+ * this read thousands of postings a day ahead of time that no candidate was ever shortlisted for.
+ *
+ * Start it from the dashboard to read a backlog cheaply, through the Batch API (half price; answers within hours). Only
+ * postings in countries that candidates picked are read, newest first, up to a daily cap. If the market data can't be
+ * read, nothing is sent rather than everything.
  */
-export const submitJobFactsTask = schedules.task({
+export const submitJobFactsTask = task({
   id: 'submit-job-facts',
-  cron: '10 * * * *',
   machine: 'small-1x',
   maxDuration: 120,
   run: async () => {
@@ -40,7 +42,10 @@ export const submitJobFactsTask = schedules.task({
   },
 })
 
-/** Collects the answers of finished batches. Cheap: it only asks Google for status and writes what came back. */
+/**
+ * Collects the answers of finished batches. Cheap: it only asks Google for status and writes what came back. It does
+ * nothing once no batch is out, so it can stay scheduled while manual batches are possible.
+ */
 export const collectJobFactsTask = schedules.task({
   id: 'collect-job-facts',
   cron: '*/10 * * * *',

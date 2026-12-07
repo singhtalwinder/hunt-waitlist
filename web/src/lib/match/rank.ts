@@ -18,7 +18,11 @@ import {
 import type { Explanation, Verdict } from './score'
 
 export const RANK_CHUNK = 10
-/** After scores land, only this many jobs get a written explanation — the ones the person actually sees first. */
+/**
+ * After scores land, only this many strong matches get a written explanation — the ones the person actually sees first.
+ * The explanation is the one call on the stronger (pricier) model, so it is spent where it matters most; every other
+ * match keeps its score and verdict and shows the rule-based explanation.
+ */
 export const MAX_EXPLAINED = 10
 
 export interface RankJob {
@@ -146,14 +150,14 @@ export function isRetryableLlmError(err: unknown): boolean {
 }
 
 /**
- * Highest-scoring jobs that a person will actually see. Skips are stored, never shown, so they don't take an
- * explanation slot. Ties break on id so the set is stable across runs.
+ * Highest-scoring strong matches. Skips are stored, never shown, and stretches are shown with the rule-based
+ * explanation, so neither takes an explanation slot. Ties break on id so the set is stable across runs.
  */
 export function pickJobsToExplain<T extends { id: string }>(jobs: readonly T[], scores: Map<string, JobScore>, limit = MAX_EXPLAINED): Array<T & JobScore> {
   return jobs
     .flatMap((job) => {
       const scored = scores.get(job.id)
-      return scored && scored.verdict !== 'skip' ? [{ ...job, ...scored }] : []
+      return scored && scored.verdict === 'strong' ? [{ ...job, ...scored }] : []
     })
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, limit)

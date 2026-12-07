@@ -5,21 +5,22 @@ const job = (id: string) => ({ id, title: id })
 const score = (over: Partial<JobScore> & { score: number }): JobScore => ({ verdict: 'strong', ...over })
 
 describe('pickJobsToExplain', () => {
-  it('returns the highest-scoring visible jobs, not the original order', () => {
+  it('returns the highest-scoring strong jobs, not the original order', () => {
     const scores = new Map<string, JobScore>([
-      ['a', score({ score: 61, verdict: 'stretch' })],
+      ['a', score({ score: 61 })],
       ['b', score({ score: 91 })],
       ['c', score({ score: 74 })],
     ])
     expect(pickJobsToExplain([job('a'), job('b'), job('c')], scores).map((j) => j.id)).toEqual(['b', 'c', 'a'])
   })
 
-  it('does not spend explanation slots on skips', () => {
+  it('does not spend explanation slots on skips or stretches', () => {
     const scores = new Map<string, JobScore>([
       ['skip-high', score({ score: 95, verdict: 'skip' })],
+      ['stretch-high', score({ score: 85, verdict: 'stretch' })],
       ['ok', score({ score: 70 })],
     ])
-    expect(pickJobsToExplain([job('skip-high'), job('ok')], scores).map((j) => j.id)).toEqual(['ok'])
+    expect(pickJobsToExplain([job('skip-high'), job('stretch-high'), job('ok')], scores).map((j) => j.id)).toEqual(['ok'])
   })
 
   it('caps at the limit and ignores jobs the score pass missed', () => {
