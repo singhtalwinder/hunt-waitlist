@@ -224,7 +224,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
         counts={{ saved: count('saved'), applied: count('applied') }}
         unseenCount={unseenCount}
         stillMatching={stillMatching ? <MatchStatus stalled={matchStalled} /> : null}
-        loadNew={tab === 'new' ? <LoadNewJobs lastMatchedAt={candidate.last_matched_at} /> : null}
+        loadNew={tab === 'new' ? <LoadNewJobs lastMatchedAt={candidate.last_matched_at} count={available.length} /> : null}
         empty={
           <div className="fade-up rounded-2xl border border-gray-200 bg-white px-6 py-8 text-center sm:py-10">
             <div className="mx-auto max-w-sm">
@@ -236,7 +236,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
                     ? 'Your preferences are narrowing things down.'
                     : 'New jobs arrive daily. Load them to see what fits.'}
               </p>
-              {tab === 'new' && <LoadNewJobs lastMatchedAt={candidate.last_matched_at} className="mx-auto mt-5 max-w-sm text-left" />}
+              {tab === 'new' && <LoadNewJobs lastMatchedAt={candidate.last_matched_at} count={available.length} className="mx-auto mt-5 max-w-sm text-left" />}
               {reasons.length > 0 && (
                 <ul className="mt-5 space-y-2 text-left">
                   {reasons.map((r, i) => (

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } fr
 import { setMatchState } from '@/app/app/actions'
 import { LEAVE_MS, MatchCard, prefersReducedMotion, type MatchCardData } from '@/components/app/match-card'
 import { MatchDetail } from '@/components/app/match-detail'
+import { useArrivals } from '@/components/app/use-arrivals'
 import {
   applyMatchQuery,
   clearFilters,
@@ -170,9 +171,13 @@ export function MatchBoard({
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [open, setOpen] = useState<MenuId | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => initialSelectedId ?? applyMatchQuery(matches, initialQuery)[0]?.id ?? null,
-  )
+  // null means "whichever card is on top", so when a "Load new jobs" run puts a better match first, the outline and the
+  // detail pane move to it. A card the person picked further down stays put. (The address bar always names the open job,
+  // so one that is also the top card on load counts as "on top".)
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const top = applyMatchQuery(matches, initialQuery)[0]?.id ?? null
+    return initialSelectedId && initialSelectedId !== top ? initialSelectedId : null
+  })
   const [reading, setReading] = useState(!!initialSelectedId)
   const [pendingId, setPendingId] = useState<string | null>(null)
   const pane = useRef<HTMLDivElement>(null)
@@ -192,6 +197,7 @@ export function MatchBoard({
     document.cookie = `${NEW_MATCHES_COOKIE}=${merged.join(',')}; path=/; max-age=28800; SameSite=Lax`
   }, [matches])
 
+  const { arrivals, list: listRef, onMove: calm } = useArrivals(useMemo(() => matches.map((m) => m.id), [matches]), tab)
   const visible = useMemo(() => applyMatchQuery(matches, query), [matches, query])
   const present = visible.filter((m) => (states[m.id] ?? m.state) === m.state)
   const firstPresentId = present[0]?.id ?? null
@@ -214,7 +220,8 @@ export function MatchBoard({
   const update = (next: MatchQuery) => setQuery(next)
 
   const select = (id: string) => {
-    setSelectedId(id)
+    // On a phone the open listing replaces the list, so it must not change under someone who is reading it.
+    setSelectedId(id === firstPresentId && window.matchMedia(SPLIT_MQ).matches ? null : id)
     setReading(true)
   }
 
@@ -331,9 +338,9 @@ export function MatchBoard({
         <div className="lg:grid lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(17.5rem,22rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden">
           <div className={cn('min-h-0 lg:h-full lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:overscroll-x-none lg:touch-pan-y lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden', reading && 'hidden lg:block')}>
             {loadNew && <div className="mb-2">{loadNew}</div>}
-            <div role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="space-y-2 outline-none">
+            <div ref={listRef} onPointerMove={calm} role="listbox" aria-label="Matches" aria-activedescendant={selected ? `match-${selected.id}` : undefined} tabIndex={0} onKeyDown={onListKey} className="group/list space-y-2 outline-none">
               {visible.map((m, i) => (
-                <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} onSelect={() => select(m.id)} />
+                <MatchCard key={m.id} match={m} index={i} selected={m.id === resolvedId} state={states[m.id] ?? m.state} arrival={arrivals.get(m.id)} onSelect={() => select(m.id)} />
               ))}
             </div>
             {lockedCount > 0 && (

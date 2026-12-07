@@ -1,6 +1,7 @@
 'use client'
 
 import { ArrowUpRight, Bookmark, Check, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { capture } from '@/components/app/track-once'
 import { cn } from '@/lib/utils'
 
@@ -71,26 +72,59 @@ export function MatchCard({
   selected,
   state,
   onSelect,
+  arrival,
 }: {
   match: MatchCardData
   index?: number
   selected: boolean
   state: MatchCardData['state']
   onSelect: () => void
+  /** Set when this card landed after the list was already on screen: its place in the batch, so they ease in one by one. */
+  arrival?: number
 }) {
   const leaving = state !== match.state
   const { job } = match
   const strong = match.verdict === 'strong'
 
+  // A card that arrives into a visible list opens up from nothing (making room for itself, so the ones below slide down
+  // instead of jumping), rises and fades in, a beat after the one before it. Decided once, when the card first mounts.
+  const [order] = useState(arrival)
+  const [entered, setEntered] = useState(order === undefined || prefersReducedMotion())
+  const [settling, setSettling] = useState(!entered)
+  useEffect(() => {
+    if (entered) return
+    // Two frames, so the closed state is painted before the open one and the transition has something to run from.
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setEntered(true))
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+  }, [entered])
+  const arriving = order !== undefined && settling
+
   return (
     <div
-      style={{ '--i': Math.min(index, 8) } as React.CSSProperties}
+      style={
+        {
+          '--i': Math.min(index, 8),
+          transitionDelay: arriving && entered ? `${(order ?? 0) * 70}ms` : undefined,
+        } as React.CSSProperties
+      }
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows') setSettling(false)
+      }}
       className={cn(
-        'fade-up grid transition-[grid-template-rows,opacity,margin-bottom] duration-500 ease-[var(--ease-in-out-soft)]',
-        leaving ? 'mb-0 grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+        'grid transition-[grid-template-rows,opacity,margin-bottom,transform]',
+        order === undefined && 'fade-up',
+        arriving ? 'duration-[450ms] ease-[var(--ease-out-expo)]' : 'duration-500 ease-[var(--ease-in-out-soft)]',
+        leaving || !entered ? 'mb-0 grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+        !entered && '-translate-y-3 scale-[0.98]',
       )}
     >
-      <div className={cn('min-h-0', leaving && 'overflow-hidden')}>
+      <div className={cn('min-h-0', (leaving || arriving) && 'overflow-hidden')}>
         <article
           id={`match-${match.id}`}
           role="option"
@@ -105,7 +139,7 @@ export function MatchCard({
           }}
           className={cn(
             'cursor-pointer overflow-hidden rounded-xl border bg-white p-3.5 outline-none transition-[border-color,box-shadow,background-color] sm:p-4',
-            selected ? 'border-gray-900 shadow-sm' : 'border-gray-200 hover:border-gray-300',
+            selected ? 'border-gray-900 shadow-sm' : 'border-gray-200 hover:border-gray-300 group-data-[quiet]/list:hover:border-gray-200',
           )}
         >
           <div className="flex items-start gap-3">
