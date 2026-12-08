@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, readPreferences, type ResumeProfile } from '@/lib/candidate/profile'
-import { applyTimezoneScore, avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, inWantedCountries, passesHardFilters, scopeRegionsFor, skillOverlap, timezoneScoreDelta, titleFitsTargets, verdictFor, visibleVerdicts, type MatchableJob } from './score'
+import { adjacentSeniorities, applyCareerChange, applyTrack, defaultPreferences, emptyProfile, normalizeLocationPreferences, readPreferences, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
+import { applyTimezoneScore, avoidedIndustries, dedupeJobs, dedupeKey, heuristicExplanation, inWantedCountries, locationBlockers, passesHardFilters, scopeRegionsFor, skillOverlap, timezoneScoreDelta, titleFitsTargets, realWorkplace, verdictFor, visibleVerdicts, withFacts, yearsScoreDelta, type MatchableJob } from './score'
+import { resumeEvidence } from './fit'
 import { candidateSignals } from './signals'
 
 const job = (over: Partial<MatchableJob> = {}): MatchableJob => ({
@@ -28,6 +29,32 @@ const profile: ResumeProfile = {
   skills: ['Go', 'Postgresql', 'Docker', 'AWS'],
 }
 const prefs = { ...defaultPreferences(profile), regions: ['uk' as const, 'eu' as const] }
+/** Preferences for someone who lives in `home`, with every way of working open. */
+const located = (home: string, over: Partial<Preferences> = {}): Preferences => ({
+  ...normalizeLocationPreferences({ ...prefs, homeCountry: home, ...over }, { location: null, experience: [] }),
+  regions: ['us', 'uk', 'eu', 'other'],
+})
+
+describe('what a listing really is', () => {
+  it('believes "Hybrid" over a feed that calls the job remote, unless the listing also says remote', () => {
+    expect(realWorkplace({ workplace: 'remote', location_raw: 'Hybrid - Dublin', title: 'Engineer' })).toBe('hybrid')
+    expect(realWorkplace({ workplace: 'remote', location_raw: 'Hybrid or Remote - Dublin', title: 'Engineer' })).toBe('remote')
+    expect(realWorkplace({ workplace: 'remote', location_raw: 'Dublin', title: 'Engineer' })).toBe('remote')
+    expect(realWorkplace({ workplace: 'onsite', location_raw: 'Hybrid', title: 'Engineer' })).toBe('onsite')
+  })
+  it('keeps a hybrid office job out of a search for remote work abroad', () => {
+    const remoteUs = { ...prefs, workCountries: ['US'], workplaces: ['remote' as const] }
+    const dublin = job({ workplace: 'remote', location_raw: 'Hybrid - Dublin', countries: ['IE'], remote_scope: null })
+    expect(passesHardFilters(withFacts(dublin), remoteUs)).toBe(false)
+  })
+  it('drops a job that requires a licence the resume does not show, but only when there is a resume to read', () => {
+    const p = { ...profile, headline: 'Finance manager', summary: 'Budgeting and reporting for a county. '.repeat(10), skills: ['Budgeting', 'Excel'] }
+    const who = candidateSignals({ languages: [], homeCountry: null, sponsorship: null, evidence: resumeEvidence(p) })
+    const cpa = job({ role_family: 'engineering', job_facts: { languages: [], timezone_limit: null, visa_sponsorship: null, required_skills: ['CPA', 'US GAAP'] } })
+    expect(passesHardFilters(cpa, prefs, undefined, who)).toBe(false)
+    expect(passesHardFilters(cpa, prefs, undefined, candidateSignals({ languages: [], homeCountry: null, sponsorship: null, evidence: 'finance' }))).toBe(true)
+  })
+})
 
 describe('passesHardFilters', () => {
   it('passes a job that fits', () => expect(passesHardFilters(job(), prefs)).toBe(true))
@@ -61,7 +88,7 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ employment_type: 'contract' }), { ...prefs, avoid: ['contract'] })).toBe(false)
   })
   it('keeps on-site and hybrid roles to the countries they want, and drops ones that named none', () => {
-    const uk = { ...prefs, workCountries: ['GB'] }
+    const uk = located('GB')
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['DE'] }), uk)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'hybrid', countries: ['DE'] }), uk)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), uk)).toBe(true)
@@ -70,18 +97,21 @@ describe('passesHardFilters', () => {
     expect(passesHardFilters(job({ workplace: 'unknown', countries: [] }), uk)).toBe(false)
   })
   it('places remote roles by what they are open to', () => {
-    const us = { ...prefs, workCountries: ['US'] }
+    const us = located('US')
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'global', countries: [] }), us)).toBe(true)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'us', countries: ['US'] }), us)).toBe(true)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), us)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'other', countries: ['BR'] }), us)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'other', countries: [] }), us)).toBe(false)
     expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: [] }), us)).toBe(true)
+    // "Remote - Vietnam" is for people in Vietnam, even with no region on it.
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: ['VN'] }), us)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: ['US', 'VN'] }), us)).toBe(true)
     // Europe-wide listings include the UK.
-    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), { ...prefs, workCountries: ['GB'] })).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: 'eu', countries: [] }), located('GB'))).toBe(true)
   })
   it('matches jobs outside the US, UK and Europe by country', () => {
-    const india = { ...prefs, regions: ['other' as const], workCountries: ['IN'] }
+    const india = located('IN')
     expect(passesHardFilters(job({ regions: ['other'], workplace: 'onsite', countries: ['IN'] }), india)).toBe(true)
     expect(passesHardFilters(job({ regions: ['other'], workplace: 'onsite', countries: ['BR'] }), india)).toBe(false)
     expect(passesHardFilters(job({ regions: ['other'], workplace: 'remote', remote_scope: 'other', countries: ['IN'] }), india)).toBe(true)
@@ -318,7 +348,8 @@ describe('preferences', () => {
     expect(stay.workCountries).toEqual(['GB'])
     expect(stay.regions).toEqual(['uk'])
     const abroad = readPreferences({ regions: ['us'], workplaces: ['onsite'], seniorities: [], roleFamilies: [], strictness: 'strict', homeCountry: 'GB', relocation: 'international' })
-    expect(abroad.workCountries).toEqual([])
+    // Moving abroad is for them to name; until they do, the country they live in is the search.
+    expect(abroad.workCountries).toEqual(['GB'])
   })
   it('searches the rest of the world when the countries wanted are outside the US, UK and Europe', () => {
     const prefs = readPreferences({ workCountries: ['HK', 'IN'], workplaces: ['remote'], seniorities: [], roleFamilies: [], strictness: 'strict' })
@@ -380,5 +411,82 @@ describe('crypto and gambling dealbreakers', () => {
     expect(passesHardFilters(withText('Join our crypto exchange. Crypto custody, crypto trading, DeFi products.'), p)).toBe(false)
     expect(passesHardFilters(withText('Build things.', 'Backend Engineer, Web3 Platform'), p)).toBe(false)
     expect(passesHardFilters(withText('Our online casino and sportsbook serve millions; the casino games team is growing.'), p)).toBe(false)
+  })
+})
+
+describe('where they can work', () => {
+  it('keeps office jobs to where they live and would move, and remote jobs to the countries they name', () => {
+    const p = located('US', { relocation: 'international', relocateCountries: ['CA'], remoteCountries: ['GB'] })
+    expect(p.workCountries.sort()).toEqual(['CA', 'GB', 'US'])
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['CA'] }), p)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'onsite', countries: ['GB'] }), p)).toBe(false)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: ['GB'] }), p)).toBe(true)
+    expect(passesHardFilters(job({ workplace: 'remote', remote_scope: null, countries: ['CA'] }), p)).toBe(false)
+  })
+  it('drops what they did not ask for: no office answers for a remote-only search, no remote list for an office-only one', () => {
+    const remoteOnly = normalizeLocationPreferences({ ...prefs, homeCountry: 'US', workplaces: ['remote'], relocation: 'international', relocateCountries: ['CA'], remoteCountries: ['GB'] }, { location: null, experience: [] })
+    expect(remoteOnly.relocation).toBeNull()
+    expect(remoteOnly.relocateCountries).toEqual([])
+    expect(remoteOnly.workCountries).toEqual(['GB'])
+    const officeOnly = normalizeLocationPreferences({ ...prefs, homeCountry: 'US', workplaces: ['hybrid'], remoteCountries: ['GB'] }, { location: null, experience: [] })
+    expect(officeOnly.remoteCountries).toEqual([])
+    expect(officeOnly.workCountries).toEqual(['US'])
+  })
+  it('reads the one country list saved before remote and office were asked apart', () => {
+    const old = readPreferences({ workCountries: ['US', 'CA'], homeCountry: 'US', workplaces: ['remote', 'onsite'], seniorities: [], roleFamilies: [], strictness: 'strict' })
+    expect(old.remoteCountries).toEqual(['US', 'CA'])
+    expect(old.relocateCountries).toEqual(['CA'])
+    expect(old.relocation).toBe('international')
+    expect(old.workCountries.sort()).toEqual(['CA', 'US'])
+  })
+  it('does not let a stale fresh-graduate flag outlive a role', () => {
+    const exp = [{ title: 'Analyst', company: 'Acme', start: '2022', end: null, highlights: [] }]
+    expect(normalizeLocationPreferences({ ...prefs, freshGraduate: true }, { location: null, experience: exp }).freshGraduate).toBe(false)
+    expect(normalizeLocationPreferences({ ...prefs, freshGraduate: true }, { location: null, experience: [] }).freshGraduate).toBe(true)
+  })
+})
+
+describe('office jobs away from where they live', () => {
+  const p = located('US')
+  const far = job({ workplace: 'onsite', countries: ['US'], location_raw: 'Las Vegas, NV' })
+  const who = (relocation: string | null) => candidateSignals({ languages: [], homeCountry: 'US', sponsorship: null, location: 'Ayer, MA', relocation })
+  it('are hidden when they will not move, a stretch when they never said, and fine when they would move', () => {
+    expect(passesHardFilters(far, p, undefined, who('no'))).toBe(false)
+    expect(passesHardFilters(far, p, undefined, who(null))).toBe(true)
+    expect(locationBlockers(far, who(null))).toHaveLength(1)
+    expect(locationBlockers(far, who('no'))).toHaveLength(0)
+    expect(passesHardFilters(far, p, undefined, who('country'))).toBe(true)
+    expect(locationBlockers(far, who('country'))).toHaveLength(0)
+  })
+})
+
+describe('time zones only cap a remote job', () => {
+  const hk = candidateSignals({ languages: [], homeCountry: 'HK', sponsorship: null })
+  it('keeps it in the list but says it is not a strong fit, and lets a near zone through', () => {
+    const us = job({ workplace: 'remote', countries: ['US'], remote_scope: 'us' })
+    expect(passesHardFilters(us, located('HK', { remoteCountries: ['US'] }), undefined, hk)).toBe(true)
+    expect(locationBlockers(us, hk)[0]).toMatch(/hours/)
+    expect(locationBlockers(job({ workplace: 'remote', countries: ['SG'] }), hk)).toEqual([])
+    expect(locationBlockers(job({ workplace: 'remote', countries: [] }), hk)).toEqual([])
+  })
+})
+
+describe('years of experience', () => {
+  const who = { yearsExperience: 5 }
+  const asks = (years: number) => ({ job_facts: { years_min: years } }) as Pick<MatchableJob, 'job_facts'>
+  it('is free within a year, then costs more the further over it asks', () => {
+    expect(yearsScoreDelta(asks(5), who)).toBe(0)
+    expect(yearsScoreDelta(asks(6), who)).toBe(0)
+    expect(yearsScoreDelta(asks(7), who)).toBeLessThan(0)
+    expect(yearsScoreDelta(asks(8), who)).toBeLessThan(yearsScoreDelta(asks(7), who))
+    expect(yearsScoreDelta(asks(8), { yearsExperience: null })).toBe(0)
+  })
+  it('hides a job only when it asks far more, and sooner in strict mode', () => {
+    const sig = candidateSignals({ languages: [], homeCountry: 'US', sponsorship: null, yearsExperience: 5 })
+    const asking = (n: number) => job({ job_facts: { languages: [], timezone_limit: null, visa_sponsorship: null, years_min: n } })
+    expect(passesHardFilters(asking(8), prefs, undefined, sig)).toBe(true)
+    expect(passesHardFilters(asking(9), prefs, undefined, sig)).toBe(false)
+    expect(passesHardFilters(asking(7), { ...prefs, strictness: 'strict' }, undefined, sig)).toBe(false)
+    expect(passesHardFilters(asking(6), { ...prefs, strictness: 'strict' }, undefined, sig)).toBe(true)
   })
 })

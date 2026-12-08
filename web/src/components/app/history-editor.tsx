@@ -43,6 +43,33 @@ function AddButton({ onClick, children }: { onClick: () => void; children: React
   )
 }
 
+/**
+ * Work history is required, and this is the one way around it. Picking it again, or adding a role, goes back to a normal
+ * history. Fresh graduates are matched on their education and what they are aiming for.
+ */
+export function FreshGraduateBar({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return on ? (
+    <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+      <p className="text-sm font-medium text-green-900">You&apos;re a fresh graduate</p>
+      <p className="mt-1 text-sm text-green-800">We&apos;ll look for entry-level roles that fit your education and what you&apos;re aiming for.</p>
+      <button type="button" onClick={() => onChange(false)} className="mt-2 text-sm font-medium text-primary hover:underline">
+        I have work history to add
+      </button>
+    </div>
+  ) : (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50/60 p-4">
+      <p className="text-sm text-gray-600">No work history yet?</p>
+      <button
+        type="button"
+        onClick={() => onChange(true)}
+        className="rounded-full border border-gray-300 bg-white px-4 py-1.5 text-sm font-medium text-gray-800 transition-colors hover:border-primary hover:text-primary"
+      >
+        I&apos;m a fresh graduate
+      </button>
+    </div>
+  )
+}
+
 export function ExperienceEditor({
   experience,
   onExperience,

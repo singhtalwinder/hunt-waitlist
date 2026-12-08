@@ -20,6 +20,36 @@ export function fastProviderOptions(modelId: string = fastModelId()): { google: 
   return /^gemini-(3|4)/.test(modelId) ? { google: { thinkingConfig: { thinkingLevel: 'minimal' } } } : { google: {} }
 }
 
+/**
+ * The model for the work done once per company while discovering and evaluating it (board check, page reading, the
+ * discovery agent, industry). That volume scales with the number of companies, not users, so it gets its own switch:
+ * `AI_MODEL_EVAL` falls back to `AI_MODEL_FAST` when unset.
+ */
+export function evalModelId(): string {
+  return process.env.AI_MODEL_EVAL ?? fastModelId()
+}
+
+export function evalModel(modelId: string = evalModelId()) {
+  return google(modelId)
+}
+
+/** Minimal thinking for the evaluation model. `AI_EVAL_THINKING=default` leaves the model's own default, to measure what thinking costs. */
+export function evalProviderOptions(modelId: string = evalModelId()): ReturnType<typeof fastProviderOptions> {
+  return process.env.AI_EVAL_THINKING === 'default' ? { google: {} } : fastProviderOptions(modelId)
+}
+
+/**
+ * Thinking level for the match judge and explanations. Unset leaves the model's own setting, which is what production uses:
+ * the judge is the most important call in the product and there are few candidates, so it keeps full thinking.
+ * Gemini 3.8 Flash thinks by default, does not accept `minimal`, and bills thinking as output. `AI_SMART_THINKING=low`
+ * cut judge cost about 60% in testing ($1.62 to $0.62 per 1,000 jobs) with verdicts that agreed as often as two default
+ * runs agree with each other, so it suits experiments (`match:preview`, `match:grade`). Also accepts `medium` and `high`.
+ */
+export function smartProviderOptions(): { google: { thinkingConfig?: { thinkingLevel: 'low' | 'medium' | 'high' } } } {
+  const level = process.env.AI_SMART_THINKING
+  return level === 'low' || level === 'medium' || level === 'high' ? { google: { thinkingConfig: { thinkingLevel: level } } } : { google: {} }
+}
+
 interface Price {
   /** USD per million input tokens. */
   in: number

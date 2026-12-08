@@ -1,12 +1,13 @@
 /**
  * Candidate-versus-posting checks that come from what a job says in its text (`job_facts`): the languages it
  * requires, the time zone a remote role is tied to, and whether it sponsors visas. Remote hours also come from the
- * countries the listing names, so a San Francisco role is not shown to someone in Hong Kong even when the posting
+ * countries the listing names, so a San Francisco role is not a strong match for someone in Hong Kong even when the posting
  * never wrote "Pacific time". A posting that doesn't say anything never excludes anyone: an unknown is not a mismatch.
  */
 import type { TitleProfile } from '@/lib/engine/title-profile'
 import { canonicalLanguage, canonicalLanguages, languagesIn } from '@/lib/languages'
 import { timezoneFor } from '@/lib/time/local'
+import { placesIn } from './place'
 
 /** The slice of `job_facts` matching reads. */
 export interface JobSignals {
@@ -19,12 +20,19 @@ export interface JobSignals {
   confidence?: string | null
   /** Minimum years the posting asks for. Missing until the job has been read. */
   years_min?: number | null
+  /** The most years the posting asks for, when it gives a range. */
+  years_max?: number | null
   /** Must-have skills from the posting. Empty until the job has been read. */
   required_skills?: string[] | null
   clearance?: string | null
   travel?: string | null
   on_call?: boolean | null
   manages_people?: boolean | null
+  nice_skills?: string[] | null
+  /** Lowest education the posting asks for: high_school, vocational, bachelors, masters or phd. */
+  education?: string | null
+  /** The reader's one-paragraph summary of the posting. */
+  summary?: string | null
 }
 
 export interface CandidateSignals {
@@ -38,6 +46,12 @@ export interface CandidateSignals {
   yearsExperience: number | null
   /** Canonical skill names from the resume. Used to gate specialist craft a posting requires. */
   skills?: string[]
+  /** The states or provinces where they live, when we can place where they said. Empty turns the on-site location check off. */
+  homePlaces?: string[]
+  /** Whether they would move for an office job. null: they never said. */
+  relocation?: 'no' | 'country' | 'international' | null
+  /** Lowercased resume text (skills, titles, achievements, degrees) that required credentials and skills are looked up in. */
+  evidence?: string
   /** Role families matching is considering for this person. */
   families?: string[]
   /** How each title they aim for reads (rules, or the model's label). Missing means "read them from the words". */
@@ -177,14 +191,11 @@ export function clockGap(a: [number, number], b: [number, number]): number {
   return Math.min(linear, zoneGap(a, [b[0] + 24, b[1] + 24]), zoneGap([a[0] + 24, a[1] + 24], b))
 }
 
-/** A posting that names required hours (US Eastern, CET) is hidden beyond this; there is too little overlap to work. */
-export const MAX_ZONE_GAP_HOURS = 4
-
 /**
- * A remote role whose *location* implies hours this far from the candidate is not worth showing: San Francisco or
- * New York vs Hong Kong, for example. Closer gaps still show, with the score reduced in `timezoneScoreDelta`.
+ * A remote role counts as in their time zone within this many hours. Further out it is still shown, but never as a strong
+ * match, and its score drops with each hour (`timezoneScoreDelta`).
  */
-export const MAX_LOCATION_ZONE_GAP_HOURS = 8
+export const SAME_ZONE_GAP_HOURS = 2
 
 /** Points taken off the match score for each hour of clock gap. Same zone is unchanged. */
 export const ZONE_SCORE_PER_HOUR = 5
@@ -249,6 +260,11 @@ export function candidateSignals(
     sponsorship: string | null
     yearsExperience?: number | null
     skills?: readonly string[] | null
+    evidence?: string | null
+    /** Where they said they live ("Ayer, MA"), or their resume's location. */
+    location?: string | null
+    /** Whether they said they would move: 'country' or 'international' means on-site jobs elsewhere in the country are fine. */
+    relocation?: string | null
     families?: readonly string[] | null
     targetProfiles?: readonly TitleProfile[] | null
   },
@@ -262,6 +278,9 @@ export function candidateSignals(
     utcRange: candidateUtcRange(home, now),
     yearsExperience: input.yearsExperience ?? null,
     skills: input.skills ? [...input.skills] : undefined,
+    evidence: input.evidence ?? undefined,
+    homePlaces: home && input.location ? placesIn(input.location, home) : [],
+    relocation: input.relocation === 'no' || input.relocation === 'country' || input.relocation === 'international' ? input.relocation : null,
     families: input.families ? [...input.families] : undefined,
     targetProfiles: input.targetProfiles ? [...input.targetProfiles] : undefined,
   }
@@ -289,18 +308,11 @@ export function missingLanguages(required: readonly string[] | null | undefined,
 
 type SignalJob = ZoneJob & { job_facts?: JobSignals | null }
 
-/** Whether what the posting says about languages, hours and visas rules this candidate out. */
-export function passesSignals(job: SignalJob, who: CandidateSignals | undefined, now = new Date()): boolean {
+/** Whether what the posting says about languages and visas rules this candidate out. Hours never do: a far time zone only keeps a remote job from being a strong match. */
+export function passesSignals(job: SignalJob, who: CandidateSignals | undefined): boolean {
   if (!who) return true
   const facts = job.job_facts
   if (facts && missingLanguages(facts.languages, who.languages).length) return false
-
-  // On-site and hybrid hours are wherever they would move. Remote hours have to overlap with where they live.
-  const gap = locationZoneGap(job, who, now)
-  if (gap != null) {
-    const explicit = parseTimezoneLimit(facts?.timezone_limit)
-    if (explicit ? gap > MAX_ZONE_GAP_HOURS : gap >= MAX_LOCATION_ZONE_GAP_HOURS) return false
-  }
 
   // An explicit "no sponsorship" rules out someone who needs it, unless the job is in the country they live in. A
   // remote role that names no country says nothing about where the person would work, so it is left to the ranker.

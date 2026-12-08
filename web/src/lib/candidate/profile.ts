@@ -99,9 +99,9 @@ export const COMPANY_TYPES = [
 ] as const
 
 export const RELOCATION = [
-  { id: 'no', label: 'No, I need a role near me or remote' },
-  { id: 'country', label: 'Yes, within my country' },
-  { id: 'international', label: "Yes, I'd move abroad for the right role" },
+  { id: 'no', label: "No, I'd stay in my city or region" },
+  { id: 'country', label: 'Yes, anywhere in my country' },
+  { id: 'international', label: 'Yes, to another country' },
 ] as const
 
 export const SPONSORSHIP = [
@@ -200,8 +200,20 @@ export type ResumeProfile = z.infer<typeof resumeProfileSchema>
 export const preferencesSchema = z.object({
   /** Derived from `workCountries` when read (see readPreferences); never asked for. Which of our markets they search. */
   regions: z.array(z.enum(REGIONS)).min(1),
-  /** ISO codes of the countries they want to work in. Empty means anywhere we cover. This, not where they live, filters jobs. */
+  /**
+   * Every country whose jobs they could be shown: where they live and would move to (if they want an office) plus the
+   * countries whose remote jobs they want. Derived from those answers on save and read (see deriveWorkCountries), so
+   * the job search and the "which countries to prepare" demand keep reading one list.
+   */
   workCountries: z.array(z.string().trim().min(2).max(5)).default([]),
+  /** City, region or state they live in. Tells a job near them from one that means moving (on-site and hybrid only). */
+  homePlace: z.string().trim().max(120).nullable().default(null),
+  /** Other countries they would move to, when `relocation` is 'international'. */
+  relocateCountries: z.array(z.string().trim().min(2).max(5)).default([]),
+  /** Countries whose remote jobs they want to see. Empty means their own country. */
+  remoteCountries: z.array(z.string().trim().min(2).max(5)).default([]),
+  /** No work history yet. The only way past the work-history step without adding a role. */
+  freshGraduate: z.boolean().default(false),
   workplaces: z.array(z.enum(WORKPLACE_PREFS)).min(1),
   seniorities: z.array(z.enum(SENIORITIES)),
   roleFamilies: z.array(z.enum(ROLE_FAMILIES)),
@@ -223,7 +235,7 @@ export const preferencesSchema = z.object({
   companyTypes: z.array(z.enum(ids(COMPANY_TYPES))).default([]),
   /** ISO country they live in, or 'OTHER'. Needed to tell a local role from one that means moving. */
   homeCountry: z.string().trim().max(5).nullable().default(null),
-  /** Superseded by `workCountries`. Kept so saved data still reads; migrated in readPreferences. */
+  /** Whether they would move for an on-site or hybrid job: no (stay in their region), country, or international. */
   relocation: z.enum(ids(RELOCATION)).nullable().default(null),
   sponsorship: z.enum(ids(SPONSORSHIP)).nullable().default(null),
   /** Empty means any. */
@@ -267,7 +279,11 @@ export function defaultPreferences(profile?: ResumeProfile | null): Preferences 
     careerChange: null,
     companyTypes: [],
     homeCountry: null,
+    homePlace: null,
     workCountries: [],
+    relocateCountries: [],
+    remoteCountries: [],
+    freshGraduate: false,
     relocation: null,
     sponsorship: null,
     employmentTypes: [],
@@ -427,6 +443,59 @@ export function hasProfileContent(profile: ResumeProfile | null | undefined): pr
   return !!profile && !!(profile.headline.trim() || profile.summary.trim() || profile.experience.length || profile.education.length || profile.skills.length)
 }
 
+type LocationPrefs = Pick<Preferences, 'workplaces' | 'homeCountry' | 'relocation' | 'relocateCountries' | 'remoteCountries'>
+const upper = (list: readonly string[]) => [...new Set(list.map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))]
+
+export const wantsRemote = (p: Pick<Preferences, 'workplaces'>) => p.workplaces.includes('remote')
+/** Hybrid is an office job as far as where they can live goes. */
+export const wantsOffice = (p: Pick<Preferences, 'workplaces'>) => p.workplaces.some((w) => w !== 'remote')
+const homeIso = (p: Pick<Preferences, 'homeCountry'>) => (p.homeCountry && p.homeCountry !== 'OTHER' ? p.homeCountry.toUpperCase() : null)
+
+/** Countries whose on-site and hybrid jobs they could take: where they live, plus where they would move. */
+export function officeCountries(p: LocationPrefs): string[] {
+  if (!wantsOffice(p)) return []
+  const home = homeIso(p)
+  return upper([...(home ? [home] : []), ...(p.relocation === 'international' ? p.relocateCountries : [])])
+}
+
+/** Countries whose remote jobs they want. They name them; if they didn't, it is their own country. */
+export function remoteCountriesFor(p: LocationPrefs): string[] {
+  if (!wantsRemote(p)) return []
+  const named = upper(p.remoteCountries)
+  const home = homeIso(p)
+  return named.length ? named : home ? [home] : []
+}
+
+/** Every country either kind of job could come from. This is what the job search and demand read. */
+export const deriveWorkCountries = (p: LocationPrefs): string[] => [...new Set([...officeCountries(p), ...remoteCountriesFor(p)])]
+
+/** Markets are where we collect jobs, not a setting. They follow from the countries wanted; with none we search them all. */
+function marketsFor(countries: readonly string[]): Preferences['regions'] {
+  const markets = [...new Set(countries.map(regionForCountry).filter((r): r is (typeof REGIONS)[number] => !!r))]
+  return markets.length ? markets : [...REGIONS]
+}
+
+/**
+ * Makes what the onboarding and profile screens collected consistent before it is saved: answers that only apply to
+ * a kind of job are dropped when they don't want it, the derived country list is rebuilt, and "fresh graduate" does not
+ * outlive the first role someone adds.
+ */
+export function normalizeLocationPreferences(prefs: Preferences, profile: Pick<ResumeProfile, 'location' | 'experience'>): Preferences {
+  const office = wantsOffice(prefs)
+  const home = homeIso(prefs)
+  const next: Preferences = {
+    ...prefs,
+    homePlace: (prefs.homePlace ?? profile.location ?? '').trim() || null,
+    relocation: office ? prefs.relocation : null,
+    relocateCountries: office && prefs.relocation === 'international' ? upper(prefs.relocateCountries).filter((c) => c !== home) : [],
+    remoteCountries: wantsRemote(prefs) ? upper(prefs.remoteCountries) : [],
+    freshGraduate: prefs.freshGraduate && profile.experience.length === 0,
+  }
+  next.workCountries = deriveWorkCountries(next)
+  next.regions = marketsFor(next.workCountries)
+  return next
+}
+
 export function readPreferences(value: unknown, profile?: ResumeProfile | null): Preferences {
   const base = defaultPreferences(profile)
   if (!value || typeof value !== 'object') return base
@@ -436,16 +505,23 @@ export function readPreferences(value: unknown, profile?: ResumeProfile | null):
   if (!(value as { targetRoles?: unknown }).targetRoles && typeof legacy === 'string' && legacy.trim()) merged.targetRoles = [legacy.trim()]
   if (Array.isArray(merged.targetRoles)) merged.targetRoles = [...new Set(merged.targetRoles.map((t) => String(t).trim()).filter((t) => t && !isNotATitle(t)))]
   if (Array.isArray(merged.avoid)) merged.avoid = merged.avoid.filter((id) => AVOID.some((o) => o.id === id))
+  const raw = value as { workCountries?: unknown; remoteCountries?: unknown; relocateCountries?: unknown }
+  const home = merged.homeCountry && merged.homeCountry !== 'OTHER' ? merged.homeCountry.toUpperCase() : null
+  const clean = (list: unknown): string[] => (Array.isArray(list) ? [...new Set(list.map((c) => String(c).trim().toUpperCase()).filter(Boolean))] : [])
   // Before "where you want to work" was its own question, not relocating meant working where you live.
-  if (!Array.isArray((value as { workCountries?: unknown }).workCountries)) {
-    const home = merged.homeCountry
-    merged.workCountries = (merged.relocation === 'no' || merged.relocation === 'country') && home && home !== 'OTHER' ? [home] : []
-  }
-  if (Array.isArray(merged.workCountries)) merged.workCountries = [...new Set(merged.workCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))]
+  if (!Array.isArray(raw.workCountries)) merged.workCountries = (merged.relocation === 'no' || merged.relocation === 'country') && home ? [home] : []
+  merged.workCountries = clean(merged.workCountries)
+  // Before remote and on-site were asked separately there was one list. It was where they'd take a remote job, and the
+  // ones other than home were places they'd move to.
+  merged.remoteCountries = Array.isArray(raw.remoteCountries) ? clean(raw.remoteCountries) : merged.workCountries
+  if (!Array.isArray(raw.relocateCountries)) merged.relocateCountries = merged.workCountries.filter((c) => c !== home)
+  else merged.relocateCountries = clean(raw.relocateCountries)
+  if (!merged.relocation && merged.relocateCountries.length && !Array.isArray(raw.relocateCountries)) merged.relocation = 'international'
+  if (typeof merged.homePlace === 'string') merged.homePlace = merged.homePlace.trim() || null
+  merged.workCountries = deriveWorkCountries(merged)
   // Markets are where we collect jobs, not a setting. They follow from the countries wanted; with none picked we
   // search them all (the country filter then keeps out on-site jobs elsewhere).
-  const markets = [...new Set((merged.workCountries ?? []).map(regionForCountry).filter((r): r is (typeof REGIONS)[number] => !!r))]
-  merged.regions = markets.length ? markets : [...REGIONS]
+  merged.regions = marketsFor(merged.workCountries)
   const parsed = preferencesSchema.safeParse(merged)
   return parsed.success ? parsed.data : base
 }
@@ -506,6 +582,8 @@ export function candidateTitles(profile: ResumeProfile, prefs: Pick<Preferences,
 export function wantedRoleFamilies(profile: ResumeProfile, prefs: Preferences, labelled?: ReadonlyMap<string, TitleProfile>): RoleFamily[] {
   const fromTargets = familiesFromRoleTitles(prefs.targetRoles, labelled)
   if (prefs.careerChange === 'switch' && fromTargets.length) return fromTargets
+  // Families guessed from the resume are a default, not a choice: a product leader who once shipped code is not after engineering roles.
+  if (!prefs.roleFamilies.length && fromTargets.length) return fromTargets
   const listed = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
   const fromHistory = listed.length ? [] : familiesFromRoleTitles(profile.experience.map((e) => e.title), labelled)
   const seen = new Set<RoleFamily>()

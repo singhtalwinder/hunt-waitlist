@@ -9,11 +9,13 @@ import { LoadNewJobs } from '@/components/app/load-new-jobs'
 import { MatchAlertButton } from '@/components/app/match-alert-button'
 import { MatchStatus } from '@/components/app/match-status'
 import { MatchProgressView } from '@/components/app/match-progress'
+import { ThinProfileNotice } from '@/components/app/thin-profile-notice'
 import { PageExit } from '@/components/motion/page-transition'
 import { requireUser } from '@/lib/auth'
 import { FREE_MATCH_LIMIT, hasFullAccess } from '@/lib/billing/stripe'
 import { readPreferences, readProfile } from '@/lib/candidate/profile'
 import { requireOnboardedCandidate } from '@/lib/candidate/server'
+import { isThinProfile } from '@/lib/match/fit'
 import { loadSubmissions } from '@/lib/candidate/submissions-server'
 import { onActualMatchesShown } from '@/lib/digest/match-feedback-send'
 import { formatSalary, getRates } from '@/lib/currency'
@@ -214,6 +216,7 @@ export default async function MatchesPage({ searchParams }: PageProps<'/app/matc
           <div>
             <h1 className="font-hunt text-2xl font-bold text-black sm:text-3xl">{welcome ? "You're in." : 'Your matches'}</h1>
             <p className="mt-1 text-gray-600">{subtitle}</p>
+            {tab === 'new' && isThinProfile(readProfile(candidate.parsed_profile) ?? { experience: [], skills: [] }, prefs) && <ThinProfileNotice />}
           </div>
         }
         tab={tab}

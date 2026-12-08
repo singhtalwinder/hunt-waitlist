@@ -5,9 +5,11 @@
 import { aiConfigured } from '@/lib/ai/models'
 import { candidateTitles, readPreferences, readProfile, wantedRoleFamilies, wantedSeniorities, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import { chunk } from '@/lib/db/paginate'
+import { yearsFromHistory } from '@/lib/candidate/history'
 import { profileFromTitle, titleKey, type TitleProfile } from '@/lib/engine/title-profile'
 import { resolveTitleProfiles } from '@/lib/engine/titles/label'
 import type { ServiceClient } from '@/lib/supabase/service'
+import { isThinProfile, resumeEvidence } from './fit'
 import type { MatchableJob } from './score'
 import { candidateSignals, type CandidateSignals, type JobSignals } from './signals'
 
@@ -19,6 +21,8 @@ export interface CandidateContext {
   families: Preferences['roleFamilies']
   seniorities: Preferences['seniorities']
   who: CandidateSignals
+  /** No work history, almost no skills and no role they are aiming for (no resume, nothing filled in): too little to call anything a strong match. */
+  thin: boolean
 }
 
 /**
@@ -37,16 +41,32 @@ export async function prepareCandidate(
   const readings = await resolveTitleProfiles(db, candidateTitles(profile, prefs), { label: options.label && aiConfigured() }).catch(() => new Map<string, TitleProfile>())
   const families = wantedRoleFamilies(profile, prefs, readings)
   const seniorities = wantedSeniorities(prefs)
+  const evidence = resumeEvidence(profile)
+  // No resume, so no years on it: add up the work history they typed. A fresh graduate has none by definition.
+  const yearsExperience = profile.yearsExperience ?? (prefs.freshGraduate && !profile.experience.length ? 0 : yearsFromHistory(profile.experience))
   const who = candidateSignals({
-    languages: profile.languages,
+    // Someone who listed no language is taken to speak English only, so a posting that needs Dutch or Japanese is not theirs.
+    languages: profile.languages.length ? profile.languages : ['English'],
     homeCountry: prefs.homeCountry,
     sponsorship: prefs.sponsorship,
-    yearsExperience: profile.yearsExperience,
+    yearsExperience,
     skills: profile.skills,
+    evidence,
+    location: prefs.homePlace ?? profile.location,
+    relocation: prefs.relocation,
     families,
     targetProfiles: prefs.targetRoles.map((t) => readings.get(titleKey(t)) ?? profileFromTitle(t)),
   })
-  return { profile, prefs, matchPrefs: { ...prefs, roleFamilies: families, seniorities }, families, seniorities, who }
+  const thin = isThinProfile(profile, prefs)
+  return {
+    profile,
+    prefs,
+    matchPrefs: { ...prefs, roleFamilies: families, seniorities },
+    families,
+    seniorities,
+    who,
+    thin,
+  }
 }
 
 /** The model's label for each job's title where the rules could not place it. A cache read only, never a model call. */
@@ -58,7 +78,7 @@ export async function withTitleProfiles<T extends MatchableJob>(db: ServiceClien
 export const JOB_COLUMNS_PLAIN =
   'id, title, company_id, role_family, seniority, skills, regions, countries, remote_scope, workplace, employment_type, salary_min, salary_max, salary_currency, location_raw, description, companies(name, industry)'
 
-export const FACT_COLUMNS = 'languages, timezone_limit, visa_sponsorship, role_family, seniority, years_min, required_skills, clearance, travel, on_call, manages_people, confidence'
+export const FACT_COLUMNS = 'languages, timezone_limit, visa_sponsorship, role_family, seniority, years_min, years_max, required_skills, nice_skills, education, summary, clearance, travel, on_call, manages_people, confidence'
 
 export const JOB_COLUMNS = `${JOB_COLUMNS_PLAIN}, job_facts(${FACT_COLUMNS})`
 

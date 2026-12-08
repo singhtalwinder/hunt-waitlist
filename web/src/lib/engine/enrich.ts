@@ -1,6 +1,8 @@
 import { chunk, selectIn } from '@/lib/db/paginate'
 import type { CompanySource, Update } from '@/lib/db/types'
 import { citiesFromLocation } from '@/lib/locations/cities'
+import { jobPlaces } from '@/lib/match/place'
+import { jobPlacesEnabled } from '@/lib/match/places-flag'
 import type { ServiceClient } from '@/lib/supabase/service'
 import { extractSalary, extractSkills } from './classify'
 import { embeddingText, embeddingTextHash } from './embedding-text'
@@ -195,6 +197,19 @@ export async function saveCities(db: ServiceClient, jobId: string, cities: strin
 }
 
 /**
+ * Replaces the places (states, regions) a job names (see `job_places`), read by the shortlist for on-site and hybrid jobs.
+ * A side table for the same reason as `job_cities`. Off until JOB_PLACES=1.
+ */
+export async function saveJobPlaces(db: ServiceClient, jobId: string, places: string[]): Promise<void> {
+  if (!jobPlacesEnabled()) return
+  const { error: deleteError } = await db.from('job_places').delete().eq('job_id', jobId)
+  if (deleteError) throw deleteError
+  if (!places.length) return
+  const { error } = await db.from('job_places').insert(places.map((place) => ({ job_id: jobId, place })))
+  if (error) throw error
+}
+
+/**
  * Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. With `ids` it enriches
  * exactly those jobs (the ones still unenriched) instead, which is how an admin pushes jobs to the front of the queue.
  */
@@ -273,6 +288,7 @@ export async function enrichPending(
         .eq('id', job.id)
       if (updateError) throw updateError
       await saveCities(db, job.id, citiesFromLocation(job.location_raw, fields.countries ?? []))
+      await saveJobPlaces(db, job.id, jobPlaces(job.location_raw, fields.countries ?? []))
       touched.push(job.id)
       stats.enriched += 1
     } catch (err) {

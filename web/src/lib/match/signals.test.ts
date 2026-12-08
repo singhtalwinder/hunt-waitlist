@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canonicalLanguage, canonicalLanguages, scriptLanguages } from '@/lib/languages'
 import { defaultPreferences } from '@/lib/candidate/profile'
 import { passesHardFilters, withFacts, type MatchableJob } from './score'
-import { candidateSignals, candidateUtcRange, clockGap, jobUtcRange, locationZoneGap, missingLanguages, parseTimezoneLimit, passesSignals, zoneGap, type JobSignals } from './signals'
+import { candidateSignals, candidateUtcRange, clockGap, jobUtcRange, locationZoneGap, missingLanguages, parseTimezoneLimit, passesSignals, SAME_ZONE_GAP_HOURS, zoneGap, type JobSignals } from './signals'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
 
@@ -154,9 +154,10 @@ describe('passesSignals', () => {
     expect(passesSignals({ ...remote, job_facts: facts({ languages: ['japanese'] }) }, who({ languages: [] }))).toBe(true)
   })
 
-  it('rules out a remote role tied to hours far from where they live, but not an on-site one', () => {
+  it('never rules a role out for its hours, only reports how far they are', () => {
     const us = facts({ timezone_limit: 'Must overlap with US Eastern hours' })
-    expect(passesSignals({ ...remote, job_facts: us }, who())).toBe(false)
+    expect(passesSignals({ ...remote, job_facts: us }, who())).toBe(true)
+    expect(locationZoneGap({ ...remote, job_facts: us }, who())).toBeGreaterThan(SAME_ZONE_GAP_HOURS)
     expect(passesSignals({ workplace: 'onsite', countries: ['SG'], job_facts: us }, who())).toBe(true)
     expect(passesSignals({ ...remote, job_facts: us }, who({ homeCountry: 'US' }))).toBe(true)
     expect(passesSignals({ ...remote, job_facts: facts({ timezone_limit: 'APAC' }) }, who())).toBe(true)
@@ -164,21 +165,21 @@ describe('passesSignals', () => {
     expect(passesSignals({ ...remote, job_facts: us }, who({ homeCountry: null }))).toBe(true)
   })
 
-  it('hides a remote SF/NY role from Hong Kong even when the posting never named a timezone', () => {
+  it('sees a remote SF/NY role as 8 hours from Hong Kong even when the posting never named a timezone', () => {
     const hk = who({ homeCountry: 'HK' })
-    expect(passesSignals({ workplace: 'remote', countries: ['US'] }, hk, NOW)).toBe(false)
-    expect(passesSignals({ workplace: 'remote', countries: [], remote_scope: 'us' }, hk, NOW)).toBe(false)
-    expect(passesSignals({ workplace: 'onsite', countries: ['US'] }, hk, NOW)).toBe(true)
-    expect(passesSignals({ workplace: 'hybrid', countries: ['US'] }, hk, NOW)).toBe(true)
-    expect(passesSignals({ workplace: 'remote', countries: [] }, hk, NOW)).toBe(true)
+    expect(passesSignals({ workplace: 'remote', countries: ['US'] }, hk)).toBe(true)
+    expect(locationZoneGap({ workplace: 'remote', countries: [], remote_scope: 'us' }, hk, NOW)).toBeGreaterThan(SAME_ZONE_GAP_HOURS)
+    expect(passesSignals({ workplace: 'onsite', countries: ['US'] }, hk)).toBe(true)
+    expect(passesSignals({ workplace: 'hybrid', countries: ['US'] }, hk)).toBe(true)
+    expect(passesSignals({ workplace: 'remote', countries: [] }, hk)).toBe(true)
     expect(locationZoneGap({ workplace: 'remote', countries: ['US'] }, hk, NOW)).toBe(8)
   })
 
   it('keeps remote roles a few hours away, including ones with no location at all', () => {
     const ng = who({ homeCountry: 'NG' })
-    expect(passesSignals({ workplace: 'remote', countries: ['GB'] }, ng, NOW)).toBe(true)
-    expect(passesSignals({ workplace: 'remote', countries: ['IN'] }, ng, NOW)).toBe(true)
-    expect(passesSignals({ workplace: 'remote', countries: ['EG'] }, ng, NOW)).toBe(true)
+    expect(passesSignals({ workplace: 'remote', countries: ['GB'] }, ng)).toBe(true)
+    expect(passesSignals({ workplace: 'remote', countries: ['IN'] }, ng)).toBe(true)
+    expect(passesSignals({ workplace: 'remote', countries: ['EG'] }, ng)).toBe(true)
     expect(locationZoneGap({ workplace: 'remote', countries: ['GB'] }, ng, NOW)).toBe(1)
   })
 

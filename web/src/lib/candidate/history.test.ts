@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyEducationRow, emptyExperienceRow, fromEducationRows, fromExperienceRows, headlineFromExperience, normalizeDate, toExperienceRows, toMonthInput } from './history'
+import { emptyEducationRow, emptyExperienceRow, fromEducationRows, fromExperienceRows, headlineFromExperience, normalizeDate, toExperienceRows, toMonthInput, yearsFromHistory } from './history'
 
 describe('normalizeDate', () => {
   it('reads the formats people actually type', () => {
@@ -106,5 +106,18 @@ describe('headlineFromExperience', () => {
   it('uses the most recent role', () => {
     expect(headlineFromExperience([{ title: 'PM', company: 'Beta', start: null, end: null, highlights: [] }])).toBe('PM at Beta')
     expect(headlineFromExperience([])).toBe('')
+  })
+})
+
+describe('yearsFromHistory', () => {
+  const now = new Date('2026-06-15')
+  it('adds up the roles and counts overlap once', () => {
+    expect(yearsFromHistory([{ start: '2020-01', end: '2022-01' }, { start: '2022-01', end: null }], now)).toBe(6.5)
+    expect(yearsFromHistory([{ start: '2020', end: '2024' }, { start: '2022', end: '2023' }], now)).toBe(5)
+  })
+  it('leaves gaps out and says nothing when no role has a start date', () => {
+    expect(yearsFromHistory([{ start: '2018-01', end: '2019-01' }, { start: '2022-01', end: '2023-01' }], now)).toBe(2)
+    expect(yearsFromHistory([{ start: null, end: '2023' }], now)).toBeNull()
+    expect(yearsFromHistory([], now)).toBeNull()
   })
 })

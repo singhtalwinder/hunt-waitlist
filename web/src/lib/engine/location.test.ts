@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { companyCountry, companyMarketRegion, isPlaceholderLocation, parseLocation, regionBoost } from './location'
 
+describe('parseLocation workplace', () => {
+  it('believes a listing that says hybrid over a feed that says remote', () => {
+    expect(parseLocation('Hybrid - Dublin, Ireland', { workplace: 'remote' }).workplace).toBe('hybrid')
+    expect(parseLocation('Remote or hybrid - Dublin', { workplace: 'remote' }).workplace).toBe('remote')
+    expect(parseLocation('Dublin, Ireland', { workplace: 'remote' }).workplace).toBe('remote')
+  })
+})
+
 describe('parseLocation', () => {
   const cases: [string, Partial<ReturnType<typeof parseLocation>>][] = [
     ['San Francisco, CA', { countries: ['US'], regions: ['us'], workplace: 'onsite', inRegion: true }],

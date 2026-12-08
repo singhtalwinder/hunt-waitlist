@@ -13,6 +13,7 @@ import {
   COMPANY_TYPES,
   DIRECTIONS,
   EMPLOYMENT_TYPES,
+  RELOCATION,
   SPONSORSHIP,
   ROLE_FAMILY_LABELS,
   STRENGTHS,
@@ -20,6 +21,8 @@ import {
   TRACKS,
   WORKPLACE_LABELS,
   WORKPLACE_PREFS,
+  wantsOffice,
+  wantsRemote,
 } from '@/lib/candidate/profile'
 import type { CareerPath } from '@/lib/candidate/paths'
 import { ROLE_FAMILIES, SENIORITIES } from '@/lib/engine/classify'
@@ -29,7 +32,7 @@ import { CountryPicker } from './country-picker'
 import { LanguagePicker } from './language-picker'
 import { SalaryField } from './salary-field'
 import { TitlePicker } from './title-picker'
-import { HistoryEditor } from './history-editor'
+import { FreshGraduateBar, HistoryEditor } from './history-editor'
 
 const SENIORITY_LABELS: Record<(typeof SENIORITIES)[number], string> = {
   intern: 'Intern',
@@ -168,16 +171,24 @@ export function ProfileForm({
     const skills = [...new Set(skillsText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, 30)
     const history = fromExperienceRows(experience)
     if (!history.ok) return setResult({ ok: false, message: history.message })
+    if (!history.value.length && !prefs.freshGraduate) {
+      return setResult({ ok: false, message: "Add your work history, or tell us you're a fresh graduate." })
+    }
     const schools = fromEducationRows(education)
     if (!schools.ok) return setResult({ ok: false, message: schools.message })
     const payload: SaveProfileInput = {
       fullName: fullName.trim() || null,
       profile: { ...profile, skills, experience: history.value, education: schools.value, roleFamilies: profile.roleFamilies.length ? profile.roleFamilies : prefs.roleFamilies.slice(0, 3) },
-      preferences: prefs,
+      preferences: { ...prefs, freshGraduate: prefs.freshGraduate && !history.value.length },
     }
     if (!payload.profile.headline.trim()) return setResult({ ok: false, message: 'Add a one-line headline so we know what you do.' })
     if (!prefs.homeCountry) return setResult({ ok: false, message: 'Tell us which country you live in.' })
     if (!prefs.workplaces.length) return setResult({ ok: false, message: 'Pick at least one way of working.' })
+    if (wantsOffice(prefs)) {
+      if (!(prefs.homePlace ?? profile.location)?.trim()) return setResult({ ok: false, message: 'Tell us which city or region you live in.' })
+      if (!prefs.relocation) return setResult({ ok: false, message: 'Tell us whether you would move for an on-site or hybrid job.' })
+      if (prefs.relocation === 'international' && !prefs.relocateCountries.length) return setResult({ ok: false, message: 'Pick the countries you would move to.' })
+    }
     start(async () => {
       if (mode === 'onboarding') posthog.capture('onboarding_completed')
       const res = mode === 'onboarding' ? await completeOnboarding(payload) : await saveProfile(payload)
@@ -192,8 +203,15 @@ export function ProfileForm({
           <Field label="Name">
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" />
           </Field>
-          <Field label="Based in">
-            <Input value={profile.location ?? ''} onChange={(e) => setP('location', e.target.value || null)} placeholder="London, UK" />
+          <Field label="Based in" hint="City, state or region. It tells a job near you from one that means moving.">
+            <Input
+              value={prefs.homePlace ?? profile.location ?? ''}
+              onChange={(e) => {
+                setP('location', e.target.value || null)
+                setPref('homePlace', e.target.value || null)
+              }}
+              placeholder="Austin, Texas"
+            />
           </Field>
         </div>
         <Field label="Headline">
@@ -243,6 +261,7 @@ export function ProfileForm({
             : 'Most recent first. Rough dates are fine.'
         }
       >
+        <FreshGraduateBar on={prefs.freshGraduate && !experience.some((r) => r.title.trim() || r.company.trim())} onChange={(on) => setPref('freshGraduate', on)} />
         <HistoryEditor experience={experience} onExperience={setExperience} education={education} onEducation={setEducation} />
       </Section>
 
@@ -264,7 +283,7 @@ export function ProfileForm({
         <Field label="Kinds of organisation" hint="Optional. We use this to rank jobs, not to hide them.">
           <ChipGroup options={COMPANY_TYPES} value={prefs.companyTypes} onChange={(v) => setPref('companyTypes', v)} />
         </Field>
-        <Field label="Country you live in" hint="Where you are based today. It doesn't limit the jobs you see.">
+        <Field label="Country you live in">
           <CountryPicker
             max={1}
             value={prefs.homeCountry ? [prefs.homeCountry] : []}
@@ -272,18 +291,30 @@ export function ProfileForm({
             placeholder="Search for your country…"
           />
         </Field>
-        <Field label="Countries you want to work in" hint="Where you'd take a job, which can differ from where you live. We only show on-site and hybrid jobs there, and remote jobs open to those countries. Leave empty for anywhere we cover.">
-          <CountryPicker
-            value={prefs.workCountries}
-            onChange={(v) => setPref('workCountries', v)}
-            suggested={prefs.homeCountry && prefs.homeCountry !== 'OTHER' ? { id: prefs.homeCountry, hint: 'where you live' } : null}
-          />
+        <Field label="How do you want to work?" hint="Hybrid needs you to live near the office, so it is treated like on-site.">
+          <ChipGroup options={workplaceOptions} value={prefs.workplaces} onChange={(v) => setPref('workplaces', v)} />
         </Field>
+        {wantsOffice(prefs) && (
+          <Field label="Would you move for an on-site or hybrid job?" hint="If not, we only show on-site and hybrid jobs in your city or region.">
+            <ChipGroup options={RELOCATION} value={prefs.relocation ? [prefs.relocation] : []} max={1} onChange={(v) => setPref('relocation', v[0] ?? null)} />
+          </Field>
+        )}
+        {wantsOffice(prefs) && prefs.relocation === 'international' && (
+          <Field label="Which countries would you move to?">
+            <CountryPicker value={prefs.relocateCountries} onChange={(v) => setPref('relocateCountries', v)} />
+          </Field>
+        )}
+        {wantsRemote(prefs) && (
+          <Field label="Which countries' remote jobs should we show?" hint="Jobs in your time zone rank as strong matches. The rest still show, as stretches. Leave empty for your own country.">
+            <CountryPicker
+              value={prefs.remoteCountries}
+              onChange={(v) => setPref('remoteCountries', v)}
+              suggested={prefs.homeCountry && prefs.homeCountry !== 'OTHER' ? { id: prefs.homeCountry, hint: 'where you live' } : null}
+            />
+          </Field>
+        )}
         <Field label="Visa sponsorship" hint="We rank down jobs that say they can't sponsor. We don't hide them.">
           <ChipGroup options={SPONSORSHIP} value={prefs.sponsorship ? [prefs.sponsorship] : []} max={1} onChange={(v) => setPref('sponsorship', v[0] ?? null)} />
-        </Field>
-        <Field label="How">
-          <ChipGroup options={workplaceOptions} value={prefs.workplaces} onChange={(v) => setPref('workplaces', v)} />
         </Field>
         <Field label="Kind of employment" hint="Leave empty for any.">
           <ChipGroup options={EMPLOYMENT_TYPES} value={prefs.employmentTypes} onChange={(v) => setPref('employmentTypes', v)} />

@@ -1,10 +1,12 @@
 import { convertAmount, type Rates } from '@/lib/currency'
-import { isManagementLevel, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
+import { isManagementLevel, officeCountries, remoteCountriesFor, type Preferences, type ResumeProfile } from '@/lib/candidate/profile'
 import type { RoleFamily, Seniority } from '@/lib/engine/classify'
 import { mergeRoleFamily, mergeSeniority } from '@/lib/engine/facts/merge'
 import { regionForCountry } from '@/lib/engine/location'
 import { familyFromProfile, profileFromTitle, profilesFromTitles, skillsetFits, titlesCompatible, type TitleProfile } from '@/lib/engine/title-profile'
-import { locationZoneGap, passesSignals, ZONE_SCORE_PER_HOUR, type CandidateSignals, type JobSignals } from './signals'
+import { missingCredentials, requiredCoverage, YEARS_FLEX } from './fit'
+import { reachableByLocation } from './place'
+import { locationZoneGap, passesSignals, SAME_ZONE_GAP_HOURS, ZONE_SCORE_PER_HOUR, type CandidateSignals, type JobSignals } from './signals'
 
 export interface MatchableJob {
   id: string
@@ -25,6 +27,8 @@ export interface MatchableJob {
   /** Company industry, when we have classified the employer. */
   industry?: string | null
   description?: string | null
+  /** The location as the listing wrote it. Used to catch a feed that calls an office job remote. */
+  location_raw?: string | null
   /** The model's reading of the title when the rules could not place it (`title_profiles`). Filled in by matching. */
   title_profile?: TitleProfile | null
   /** What the posting's text says about languages, hours and visas (`job_facts`). Missing until the job has been read. */
@@ -56,7 +60,9 @@ export function inWantedCountries(job: Pick<MatchableJob, 'workplace' | 'countri
   const listed = countries.some((c) => want.includes(c))
   if (listed) return true
   if (job.workplace !== 'remote') return false
-  if (!job.remote_scope || job.remote_scope === 'global') return true
+  if (job.remote_scope === 'global') return true
+  // "Remote - Vietnam" with no region on it is for people in Vietnam. Only a remote role that names no country at all is open to anyone.
+  if (!job.remote_scope) return countries.length === 0
   if (job.remote_scope === 'other') return false
   // "Europe" and "EMEA" listings include the UK in practice.
   return want.some((c) => {
@@ -86,15 +92,51 @@ export function scopeRegionsFor(want: string[]): string[] {
  * "other" and missing are what titles in other languages usually end up as. A low-confidence reading is ignored.
  */
 export function withFacts<T extends MatchableJob>(job: T): T {
+  const workplace = realWorkplace(job)
   const f = job.job_facts
-  if (!f || f.confidence === 'low') return job
+  if (!f || f.confidence === 'low') return workplace === job.workplace ? job : { ...job, workplace }
   const family = mergeRoleFamily(job.role_family, f.role_family ?? null)
   const seniority = mergeSeniority(job.seniority, f.seniority ?? null)
-  return family === job.role_family && seniority === job.seniority ? job : { ...job, role_family: family, seniority }
+  return family === job.role_family && seniority === job.seniority && workplace === job.workplace ? job : { ...job, role_family: family, seniority, workplace }
 }
 
-/** Years a posting may ask above what they have before we hide it. Strict mode allows none. */
-export const YEARS_SLACK = 2
+const HYBRID_WORD = /\bhybrid\b/i
+const REMOTE_WORD = /\b(remote|anywhere|distributed|work from home|wfh|telecommute)\b/i
+
+/**
+ * How the job is really worked. The feed's flag says "remote" for some office jobs; when the listing's own words say
+ * hybrid and never say remote, believe the words.
+ */
+export function realWorkplace(job: Pick<MatchableJob, 'workplace' | 'location_raw' | 'title'>): string | null {
+  if (job.workplace !== 'remote') return job.workplace
+  const text = `${job.location_raw ?? ''} ${job.title}`
+  return HYBRID_WORD.test(text) && !REMOTE_WORD.test(text) ? 'hybrid' : job.workplace
+}
+
+/**
+ * How much experience a posting asks for, against what they have. A curve, not a cliff: up to a year over is fine, up to
+ * three over is a stretch with a lower score, and beyond that the job is hidden. Strict mode hides from two over.
+ */
+export const YEARS_HIDE_GAP = 4
+export const YEARS_HIDE_GAP_STRICT = 2
+/** Points off the score for each year asked beyond the free year. */
+export const YEARS_SCORE_PER_YEAR = 6
+
+/** Years the posting asks for beyond what they have (0 or less when they have enough), or null when either is unknown. */
+export function yearsOver(job: Pick<MatchableJob, 'job_facts'>, who: { yearsExperience: number | null } | undefined): number | null {
+  const asked = job.job_facts?.years_min
+  if (asked == null || who?.yearsExperience == null) return null
+  return asked - who.yearsExperience
+}
+
+/** The most years over they could be and still see the job. The shortlist uses it as `p_max_years`. */
+export const maxYearsFor = (have: number, strictness: Preferences['strictness']) => have + (strictness === 'strict' ? YEARS_HIDE_GAP_STRICT : YEARS_HIDE_GAP) - 1
+
+/** Points to take off for a posting asking more years than they have. */
+export function yearsScoreDelta(job: Pick<MatchableJob, 'job_facts'>, who: { yearsExperience: number | null } | undefined): number {
+  const over = yearsOver(job, who)
+  return over != null && over > YEARS_FLEX ? -Math.round((over - YEARS_FLEX) * YEARS_SCORE_PER_YEAR) : 0
+}
 
 const INDUSTRY_AVOID: Partial<Record<Preferences['avoid'][number], readonly string[]>> = {
   finance: ['financial_services', 'insurance'],
@@ -167,6 +209,29 @@ export function titleFitsTargets(jobTitle: string, targets: readonly string[], j
   return titlesCompatible(profileFromTitle(jobTitle, jobFamilyOverride), profilesFromTitles(targets))
 }
 
+const isOffice = (job: Pick<MatchableJob, 'workplace'>) => job.workplace === 'onsite' || job.workplace === 'hybrid'
+
+/** The countries this kind of job has to be in: where they would work an office job, or whose remote jobs they want. */
+export function countriesFor(job: Pick<MatchableJob, 'workplace'>, prefs: Pick<Preferences, 'workplaces' | 'homeCountry' | 'relocation' | 'relocateCountries' | 'remoteCountries' | 'workCountries'>): string[] {
+  if (job.workplace === 'remote') return remoteCountriesFor(prefs)
+  if (isOffice(job)) return officeCountries(prefs)
+  return prefs.workCountries
+}
+
+/**
+ * Why a job within reach on paper is still not a "strong" match for where this person is: an office job away from
+ * where they live when they have not said they would move, or a remote job whose team hours are far from theirs.
+ */
+export function locationBlockers(job: MatchableJob, who: CandidateSignals | undefined, now = new Date()): string[] {
+  if (!who) return []
+  if (isOffice(job)) {
+    if (who.relocation || !who.homePlaces?.length || !who.homeCountry) return []
+    return reachableByLocation(job.location_raw, job.countries ?? [], who.homeCountry, who.homePlaces) ? [] : ['on-site away from where you live']
+  }
+  const gap = locationZoneGap(job, who, now)
+  return gap != null && gap > SAME_ZONE_GAP_HOURS ? [`team hours are about ${Math.round(gap)} hours from yours`] : []
+}
+
 /** Rules a job must pass before it's worth a model call. A job whose kind of work we cannot read passes this gate and goes to the ranker. */
 export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?: Rates, who?: CandidateSignals): boolean {
   if (!passesSignals(job, who)) return false
@@ -186,6 +251,8 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?:
       return false
     }
   }
+  // A licence the law requires for the work (CPA, nursing, bar, Series 7) that nothing on the resume shows is not their job.
+  if (who?.evidence && missingCredentials(job.job_facts?.required_skills, who.evidence).some((c) => c.licence)) return false
   // Titles only say "manager" for people managers (never "Product Manager"), so this is safe to filter on.
   if (prefs.track === 'ic' && isManagementLevel(job.seniority)) return false
   if (prefs.track === 'management') {
@@ -196,14 +263,18 @@ export function passesHardFilters(job: MatchableJob, prefs: Preferences, rates?:
   if (!passesAvoid(job, prefs.avoid, prefs.roleFamilies)) return false
   if (job.regions?.length && job.remote_scope !== 'global' && !job.regions.some((r) => prefs.regions.includes(r as never))) return false
   if (job.workplace && job.workplace !== 'unknown' && !prefs.workplaces.includes(job.workplace as never)) return false
-  if (!inWantedCountries(job, prefs.workCountries)) return false
+  if (!inWantedCountries(job, countriesFor(job, prefs))) return false
+  // They said they would stay in their city or region: an office job has to be reachable from there. Anyone who has not said
+  // is let through (see `locationBlockers`, which keeps such a job from being called strong).
+  if (who?.relocation === 'no' && who.homePlaces?.length && who.homeCountry && isOffice(job)) {
+    if (!reachableByLocation(job.location_raw, job.countries ?? [], who.homeCountry, who.homePlaces)) return false
+  }
   if (prefs.employmentTypes.length && job.employment_type) {
     const type = job.employment_type === 'temporary' ? 'contract' : job.employment_type
     if (!prefs.employmentTypes.includes(type as never)) return false
   }
   if (who?.yearsExperience != null && job.job_facts?.years_min != null) {
-    const slack = prefs.strictness === 'strict' ? 0 : YEARS_SLACK
-    if (job.job_facts.years_min > who.yearsExperience + slack) return false
+    if (job.job_facts.years_min - who.yearsExperience >= (prefs.strictness === 'strict' ? YEARS_HIDE_GAP_STRICT : YEARS_HIDE_GAP)) return false
   }
   if (prefs.minSalary && prefs.salaryCurrency && job.salary_currency) {
     // Compare in their currency; a job in a currency we have no rate for is left alone.
@@ -249,19 +320,30 @@ export function applyTimezoneScore<T extends { score: number; verdict: Verdict }
   return { ...pick, score, verdict: verdictFor(score) }
 }
 
+/** Take points off a score for a posting that asks for more years than they have, and refresh the verdict. */
+export function applyYearsScore<T extends { score: number; verdict: Verdict }>(pick: T, job: Pick<MatchableJob, 'job_facts'>, who?: { yearsExperience: number | null }): T {
+  const delta = yearsScoreDelta(job, who)
+  if (!delta) return pick
+  const score = Math.max(0, pick.score + delta)
+  return { ...pick, score, verdict: verdictFor(score) }
+}
+
 /**
  * Cheap, explainable score used when the model is unavailable and as a tie-breaker for which
  * shortlisted jobs are worth sending to the model at all.
  */
 export function heuristicScore(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null, who?: CandidateSignals) {
   const skills = skillOverlap(job.skills, profile.skills)
+  // The must-haves the posting lists (read from its whole text) say more than the words picked out of it at ingest.
+  const coverage = requiredCoverage(job.job_facts?.required_skills, who?.evidence)
+  const skillRatio = coverage ? coverage.ratio : skills.ratio
   const wanted = prefs.roleFamilies.length ? prefs.roleFamilies : profile.roleFamilies
   const familyKey = jobFamily(job)
   const family = !familyKey || !wanted.length ? 0.5 : wanted.includes(familyKey as never) ? 1 : 0
   const level = seniorityFit(job.seniority, profile, prefs)
   const sim = similarity === null ? 0.5 : Math.min(1, Math.max(0, (similarity - 0.45) / 0.35))
-  const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skills.ratio) + 0.2 * family + 0.15 * level))
-  return { score: Math.max(0, score + timezoneScoreDelta(job, who)), shared: skills.shared, level }
+  const score = Math.round(100 * (0.35 * sim + 0.3 * Math.min(1, skillRatio) + 0.2 * family + 0.15 * level))
+  return { score: Math.max(0, score + timezoneScoreDelta(job, who) + yearsScoreDelta(job, who)), shared: skills.shared, level }
 }
 
 export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, prefs: Preferences, similarity: number | null, who?: CandidateSignals): { score: number; verdict: Verdict; explanation: Explanation } {
@@ -270,7 +352,9 @@ export function heuristicExplanation(job: MatchableJob, profile: ResumeProfile, 
   if (level >= 1) strengths.push('Right level for you')
   const stretches = level < 0.6 ? ['Different level from your current role'] : []
   const gap = locationZoneGap(job, who)
-  if (gap != null && gap >= 3) stretches.push(`Working hours are about ${Math.round(gap)} hours from yours`)
+  if (gap != null && gap > SAME_ZONE_GAP_HOURS) stretches.push(`Working hours are about ${Math.round(gap)} hours from yours`)
+  const over = yearsOver(job, who)
+  if (over != null && over > YEARS_FLEX) stretches.push(`Asks for ${job.job_facts?.years_min}+ years; you have ${who?.yearsExperience}`)
   return {
     score,
     verdict: verdictFor(score),

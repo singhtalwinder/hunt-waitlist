@@ -8,7 +8,9 @@ import { requireUser } from '@/lib/auth'
 import { parseResume, RESUME_BUCKET } from '@/lib/candidate/parse'
 import { buildResumePath, isPdfBytes, RESUME_MAX_BYTES } from '@/lib/candidate/resume-file'
 import { suggestCareerPaths, type CareerPath } from '@/lib/candidate/paths'
-import { preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
+import { deriveSkills } from '@/lib/candidate/derive-skills'
+import { yearsFromHistory } from '@/lib/candidate/history'
+import { normalizeLocationPreferences, preferencesSchema, resumeProfileSchema } from '@/lib/candidate/profile'
 import { getOrCreateCandidate } from '@/lib/candidate/server'
 import { searchJobTitles } from '@/lib/candidate/titles'
 import { requestContext } from '@/lib/analytics/context'
@@ -120,7 +122,19 @@ async function persistProfile(input: SaveProfileInput, completeOnboarding: boole
     return { ok: false, message: `${issue.path.join('.') || 'Profile'}: ${issue.message}` }
   }
   const { user, candidate } = await currentCandidate()
-  const { fullName, profile, preferences } = parsed.data
+  const { fullName } = parsed.data
+  // The only way past an empty work history is saying so.
+  if (!parsed.data.profile.experience.length && !parsed.data.preferences.freshGraduate) {
+    return { ok: false, message: "Work history: add at least one role, or tell us you're a fresh graduate." }
+  }
+  // Skills are never asked for. Without a resume they come from the work history; a missing years figure does too.
+  const history = parsed.data.profile
+  const profile = {
+    ...history,
+    skills: history.skills.length >= 3 ? history.skills : await deriveSkills(history),
+    yearsExperience: history.yearsExperience ?? (history.experience.length ? yearsFromHistory(history.experience) : null),
+  }
+  const preferences = normalizeLocationPreferences(parsed.data.preferences, profile)
   const db = createServiceClient()
   const finishing = completeOnboarding && !candidate.onboarding_completed_at
   const { error } = await db

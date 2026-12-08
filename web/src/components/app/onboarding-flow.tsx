@@ -25,11 +25,14 @@ import {
   onboardingNeedsLanguages,
   onboardingNeedsSalary,
   readProfile,
+  RELOCATION,
   SPONSORSHIP,
   STRENGTHS,
   STRICTNESS,
   TRACKS,
   wantedRoleFamilies,
+  wantsOffice,
+  wantsRemote,
   WORKPLACE_LABELS,
   WORKPLACE_PREFS,
   type Preferences,
@@ -53,7 +56,7 @@ import { CountryPicker } from './country-picker'
 import { LanguagePicker } from './language-picker'
 import { SalaryField } from './salary-field'
 import { prefetchTitles, TitlePicker } from './title-picker'
-import { EducationEditor, ExperienceEditor } from './history-editor'
+import { EducationEditor, ExperienceEditor, FreshGraduateBar } from './history-editor'
 import { MatchProgressView } from './match-progress'
 import { ProfileForm } from './profile-form'
 import { ResumeUpload } from './resume-upload'
@@ -61,7 +64,7 @@ import { ResumeUpload } from './resume-upload'
 type Answers = Pick<
   Preferences,
   | 'direction' | 'strictness' | 'strengths' | 'avoid' | 'track' | 'workplaces'
-  | 'careerChange' | 'companyTypes' | 'homeCountry' | 'workCountries' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency' | 'targetRoles'
+  | 'careerChange' | 'companyTypes' | 'homeCountry' | 'homePlace' | 'relocation' | 'relocateCountries' | 'remoteCountries' | 'freshGraduate' | 'sponsorship' | 'employmentTypes' | 'minSalary' | 'salaryCurrency' | 'targetRoles'
 >
 
 /**
@@ -90,12 +93,13 @@ const RESUME_HANDOFF_MS = 700
 
 type Option = { id: string; label: string }
 type Common = { prompt: string; hint?: string; section: string; optional?: boolean; when?: (a: Answers) => boolean }
-type ChoiceKey = 'direction' | 'careerChange' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
+type ChoiceKey = 'direction' | 'careerChange' | 'track' | 'strengths' | 'companyTypes' | 'workplaces' | 'relocation' | 'sponsorship' | 'employmentTypes' | 'avoid' | 'strictness'
 type Question =
   | (Common & { kind: 'choice'; key: ChoiceKey; options: readonly Option[]; multi: boolean; max?: number; other?: { label: string; placeholder: string } })
   | (Common & { kind: 'titles'; key: 'targetRole'; placeholder: string })
   | (Common & { kind: 'select'; key: 'homeCountry'; options: readonly Option[] })
-  | (Common & { kind: 'countries'; key: 'workCountries' })
+  | (Common & { kind: 'text'; key: 'homePlace'; placeholder: string })
+  | (Common & { kind: 'countries'; key: 'relocateCountries' | 'remoteCountries' })
   | (Common & { kind: 'languages'; key: 'languages' })
   | (Common & { kind: 'salary'; key: 'minSalary' })
 
@@ -176,17 +180,45 @@ const QUESTIONS: readonly Question[] = [
     section: 'Where you can work',
     key: 'workplaces',
     prompt: 'How are you happy to work?',
-    hint: 'Pick any that apply. We only show jobs that fit.',
+    hint: 'Pick any that apply. Hybrid needs you near the office, so we treat it like on-site.',
     options: WORKPLACE_PREFS.map((id) => ({ id, label: WORKPLACE_LABELS[id] })),
     multi: true,
   },
   {
+    kind: 'text',
+    section: 'Where you can work',
+    key: 'homePlace',
+    prompt: 'Which city or region do you live in?',
+    hint: 'A city, state or province. It is how we tell an on-site or hybrid job near you from one that means moving.',
+    placeholder: 'Austin, Texas',
+    when: (a) => wantsOffice(a),
+  },
+  {
+    kind: 'choice',
+    section: 'Where you can work',
+    key: 'relocation',
+    prompt: 'Would you move for an on-site or hybrid job?',
+    hint: "If not, we only show on-site and hybrid jobs in your city or region.",
+    options: RELOCATION,
+    multi: false,
+    when: (a) => wantsOffice(a),
+  },
+  {
     kind: 'countries',
     section: 'Where you can work',
-    key: 'workCountries',
-    prompt: 'Which countries do you want to work in?',
-    hint: "Can be different from where you live. We only show on-site and hybrid jobs there, plus remote jobs open to those countries. Leave blank for anywhere we cover.",
+    key: 'relocateCountries',
+    prompt: 'Which countries would you move to?',
+    hint: 'Pick every country you would consider. On-site and hybrid jobs there are open to you.',
+    when: (a) => wantsOffice(a) && a.relocation === 'international',
+  },
+  {
+    kind: 'countries',
+    section: 'Where you can work',
+    key: 'remoteCountries',
+    prompt: "Which countries' remote jobs should we show?",
+    hint: 'Remote jobs in your time zone rank as strong matches. The rest still show, as stretches. Leave blank for your own country only.',
     optional: true,
+    when: (a) => wantsRemote(a),
   },
   {
     kind: 'choice',
@@ -252,7 +284,11 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     careerChange: initial.preferences.careerChange,
     companyTypes: initial.preferences.companyTypes,
     homeCountry: initial.preferences.homeCountry ?? guessHomeCountry(initial.parse.profile),
-    workCountries: initial.preferences.workCountries,
+    homePlace: initial.preferences.homePlace ?? initial.parse.profile?.location ?? null,
+    relocation: initial.preferences.relocation,
+    relocateCountries: initial.preferences.relocateCountries,
+    remoteCountries: initial.preferences.remoteCountries,
+    freshGraduate: initial.preferences.freshGraduate,
     sponsorship: initial.preferences.sponsorship,
     employmentTypes: initial.preferences.employmentTypes,
     minSalary: initial.preferences.minSalary,
@@ -341,10 +377,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     setLanguages((l) => normalizeLanguages([...l, ...profile.languages]))
     setAnswers((a) => {
       const home = a.homeCountry ?? guessHomeCountry(profile)
-      if (salaryAnswered) return home === a.homeCountry ? a : { ...a, homeCountry: home }
+      const place = a.homePlace ?? profile.location ?? null
+      if (salaryAnswered) return home === a.homeCountry && place === a.homePlace ? a : { ...a, homeCountry: home, homePlace: place }
       return {
         ...a,
         homeCountry: home,
+        homePlace: place,
         minSalary: a.minSalary ?? profile.desiredSalary ?? null,
         salaryCurrency: a.salaryCurrency ?? profile.desiredSalaryCurrency ?? a.salaryCurrency,
       }
@@ -445,7 +483,9 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
 
   // History (from a resume, or typed) plus the questions is enough to match on. The long form is only for a
   // missing or unreadable resume with nothing typed in yet.
-  const finishing = questionsDone && hasProfileContent(reviewProfile) && parse.status !== 'pending' && parse.status !== 'failed' && !saveError
+  // Work history is required: from the resume or typed, unless they said they are a fresh graduate.
+  const missingHistory = !reviewProfile.experience.length && !answers.freshGraduate
+  const finishing = questionsDone && hasProfileContent(reviewProfile) && !missingHistory && parse.status !== 'pending' && parse.status !== 'failed' && !saveError
   useEffect(() => {
     if (!finishing || saving.current) return
     saving.current = true
@@ -527,8 +567,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
       }
       if (kind === 'experience') {
         const history = fromExperienceRows(experience, { requireStart: true, requireHighlights: true })
+        if (answers.freshGraduate) {
+          setHistoryError(null)
+          return go(2)
+        }
         if (!history.ok) return setHistoryError(history.message)
-        if (!history.value.length) return setHistoryError('Add at least one role so we know what you have done.')
+        if (!history.value.length) return setHistoryError("Add at least one role, or tell us you're a fresh graduate.")
         setHistoryError(null)
         return go(2)
       }
@@ -544,7 +588,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         <div key={kind} className={enter}>
           <p className="mb-1.5 text-sm font-medium text-primary">
             Your background · {kind === 'experience' ? 'Work history' : kind === 'education' ? 'Education' : 'About you'}
-            {kind === 'education' ? <span className="font-normal text-gray-400"> · Optional</span> : null}
+            {kind === 'education' && !answers.freshGraduate ? <span className="font-normal text-gray-400"> · Optional</span> : null}
           </p>
           <h2 className="mb-1.5 font-hunt text-xl font-bold leading-tight text-black sm:text-2xl">
             {kind === 'experience' ? 'What have you been doing?' : kind === 'education' ? 'Any education to add?' : 'How should we introduce you?'}
@@ -553,11 +597,16 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             {kind === 'experience'
               ? 'Your last few roles are the best signal we have. Most recent first.'
               : kind === 'education'
-                ? "School, university, a bootcamp — whatever you've got. Skip if you didn't go, or if you'd rather not say."
+                ? answers.freshGraduate
+                  ? 'Your degree and what you studied are what we match on, so add them.'
+                  : "School, university, a bootcamp — whatever you've got. Skip if you didn't go, or if you'd rather not say."
                 : "A headline, a few sentences on what you're best at, and roughly how long you've been doing this. We match on this."}
           </p>
           {kind === 'experience' ? (
-            <ExperienceEditor strict experience={experience} onExperience={(rows) => { setHistoryError(null); setExperience(rows) }} />
+            <div className="space-y-4">
+              <FreshGraduateBar on={answers.freshGraduate} onChange={(on) => { setHistoryError(null); setAnswers((a) => ({ ...a, freshGraduate: on })) }} />
+              {!answers.freshGraduate && <ExperienceEditor strict experience={experience} onExperience={(rows) => { setHistoryError(null); setExperience(rows) }} />}
+            </div>
           ) : kind === 'education' ? (
             <EducationEditor education={education} onEducation={(rows) => { setHistoryError(null); setEducation(rows) }} />
           ) : (
@@ -636,6 +685,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     // Only people who chose to fill it in themselves get the manual wording; a failed read gets the retry card below.
     const manual = parse.status === 'idle' && !hasProfileContent(reviewProfile)
     const notice = parse.status === 'failed' ? (parse.error ?? TIMEOUT_MESSAGE) : null
+    const historyNotice = !notice && parse.status !== 'idle' && missingHistory
     return (
       <div className={enter}>
         <button onClick={() => go(historyCount + visible.length - 1)} className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 transition-colors duration-200 hover:text-gray-900">
@@ -648,6 +698,12 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
             : 'This is everything we match on. The more accurate it is, the better your matches.'}
         </p>
         {saveError && <p className="mb-6 rounded-md bg-red-50 p-3 text-sm text-red-700">{saveError}</p>}
+        {historyNotice && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="font-medium text-amber-900">We could not find any work history</p>
+            <p className="mt-1 text-sm text-amber-800">Add your roles under Work history below, or tell us you&apos;re a fresh graduate. We match on it.</p>
+          </div>
+        )}
         {notice && (
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <p className="font-medium text-amber-900">We couldn&apos;t read your resume</p>
@@ -701,7 +757,9 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     !!q.optional ||
     (q.kind === 'titles'
       ? answers.targetRoles.length > 0
-      : q.kind === 'select'
+      : q.kind === 'text'
+        ? !!answers[q.key]?.trim()
+        : q.kind === 'select'
         ? !!answers.homeCountry
         : q.kind === 'languages'
           ? languages.length > 0
@@ -724,7 +782,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
     if (q.kind === 'salary') setSalaryAnswered(true)
     go(adjacentStep(questionIndex, 1))
   }
-  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers.workCountries.length : q.kind === 'titles' ? !answers.targetRoles.length : q.kind === 'languages' ? !languages.length : q.kind === 'salary' ? !answers.minSalary : q.kind === 'select' ? !answers.homeCountry : false
+  const blank = q.kind === 'choice' ? !selected.length && !otherFilled : q.kind === 'countries' ? !answers[q.key].length : q.kind === 'text' ? !answers[q.key]?.trim() : q.kind === 'titles' ? !answers.targetRoles.length : q.kind === 'languages' ? !languages.length : q.kind === 'salary' ? !answers.minSalary : q.kind === 'select' ? !answers.homeCountry : false
   const lastLabel = !blank
     ? 'Continue'
     : ({
@@ -734,7 +792,7 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
         employmentTypes: 'Any kind',
         minSalary: "I'd rather not say",
         sponsorship: 'Skip',
-        workCountries: 'Anywhere',
+        remoteCountries: 'Just my own country',
       } as Record<string, string>)[q.key] ?? 'Continue'
   // USD until they pick another. Job salaries in other currencies are converted to it.
   const currency = answers.salaryCurrency ?? 'USD'
@@ -805,11 +863,23 @@ export function OnboardingFlow({ userId, initial }: { userId: string; initial: O
               placeholder="Search for your country…"
             />
           </div>
+        ) : q.kind === 'text' ? (
+          <div className="fade-up">
+            <Input
+              autoFocus
+              value={answers[q.key] ?? ''}
+              maxLength={120}
+              placeholder={q.placeholder}
+              onChange={(e) => setAnswers((a) => ({ ...a, [q.key]: e.target.value }))}
+              onKeyDown={(e) => e.key === 'Enter' && next()}
+              className="h-12 rounded-xl border-2 px-4 text-base placeholder:text-sm"
+            />
+          </div>
         ) : q.kind === 'countries' ? (
           <div className="fade-up">
             <CountryPicker
-              value={answers.workCountries}
-              onChange={(v) => setAnswers((a) => ({ ...a, workCountries: v }))}
+              value={answers[q.key]}
+              onChange={(v) => setAnswers((a) => ({ ...a, [q.key]: v }))}
               suggested={resolved.homeCountry && resolved.homeCountry !== 'OTHER' ? { id: resolved.homeCountry, hint: 'where you live' } : null}
             />
           </div>

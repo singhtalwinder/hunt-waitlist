@@ -305,6 +305,9 @@ export function parseLocation(raw: string | null, options: { countryCodes?: stri
     if (HYBRID.test(text)) workplace = 'hybrid'
     else if (REMOTE.test(text)) workplace = 'remote'
     else if (named.length) workplace = 'onsite'
+  } else if (workplace === 'remote' && HYBRID.test(text) && !REMOTE.test(text)) {
+    // The listing's own words beat a feed's flag: "Hybrid" with no mention of remote is an office job.
+    workplace = 'hybrid'
   }
 
   const remoteScope = workplace === 'remote' || REMOTE.test(text) ? remoteScopeFrom(text, list, areas.length > 0) ?? (list.length ? null : 'global') : null

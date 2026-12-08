@@ -684,6 +684,37 @@ export type Database = {
           },
         ]
       }
+      job_places: {
+        Row: {
+          job_id: string
+          place: string
+        }
+        ComputedFields: never
+        Insert: {
+          job_id: string
+          place: string
+        }
+        Update: {
+          job_id?: string
+          place?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_places_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "admin_job_state"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_places_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_events: {
         Row: {
           at: string
@@ -925,7 +956,6 @@ export type Database = {
           in_region: boolean | null
           last_seen_at: string
           location_raw: string | null
-          places: string[] | null
           locations: string[]
           missing_count: number
           posted_at: string | null
@@ -966,7 +996,6 @@ export type Database = {
           in_region?: boolean | null
           last_seen_at?: string
           location_raw?: string | null
-          places?: string[] | null
           locations?: string[]
           missing_count?: number
           posted_at?: string | null
@@ -1006,7 +1035,6 @@ export type Database = {
           in_region?: boolean | null
           last_seen_at?: string
           location_raw?: string | null
-          places?: string[] | null
           locations?: string[]
           missing_count?: number
           posted_at?: string | null

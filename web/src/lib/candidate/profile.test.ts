@@ -23,6 +23,15 @@ describe('wantedRoleFamilies', () => {
   })
 })
 
+describe('wantedRoleFamilies from the resume', () => {
+  it('does not add families the resume only guessed when they named what they are after', () => {
+    const lead = { ...emptyProfile(), roleFamilies: ['product' as const, 'engineering' as const] }
+    expect(wantedRoleFamilies(lead, { ...defaultPreferences(lead), roleFamilies: [], targetRoles: ['Head of Product'] })).toEqual(['product'])
+    // Families they ticked themselves stay.
+    expect(wantedRoleFamilies(lead, { ...defaultPreferences(lead), roleFamilies: ['product', 'engineering'], targetRoles: ['Head of Product'] })).toEqual(expect.arrayContaining(['product', 'engineering']))
+  })
+})
+
 describe('readPreferences', () => {
   it('drops target titles that describe an arrangement rather than a job', () => {
     expect(readPreferences({ targetRoles: ['Remote', 'Product Designer', 'full time'] }).targetRoles).toEqual(['Product Designer'])

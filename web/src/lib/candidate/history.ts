@@ -73,6 +73,42 @@ export const toEducationRows = (list: Education[]): EducationRow[] =>
     current: e.end === null && !!e.start,
   }))
 
+/** Months since year zero for `YYYY` or `YYYY-MM`. A bare year counts from January, or from December when it ends a role. */
+function monthIndex(value: string, asEnd: boolean): number | null {
+  const m = value.match(/^(\d{4})(?:-(\d{2}))?$/)
+  if (!m) return null
+  return Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : asEnd ? 11 : 0)
+}
+
+/**
+ * Years of work the history adds up to, with overlapping roles counted once. For someone with no resume, whose profile
+ * never stated it. null when no role has a usable start date.
+ */
+export function yearsFromHistory(list: readonly Pick<Experience, 'start' | 'end'>[], now = new Date()): number | null {
+  const today = now.getFullYear() * 12 + now.getMonth()
+  const spans = list
+    .map((e) => {
+      const start = e.start ? monthIndex(e.start, false) : null
+      if (start === null) return null
+      const end = e.end ? monthIndex(e.end, true) : today
+      return end === null ? null : ([start, Math.min(Math.max(end, start), today)] as [number, number])
+    })
+    .filter((x): x is [number, number] => !!x)
+    .sort((a, b) => a[0] - b[0])
+  if (!spans.length) return null
+  let months = 0
+  let [lo, hi] = spans[0]
+  for (const [a, b] of spans.slice(1)) {
+    if (a <= hi) hi = Math.max(hi, b)
+    else {
+      months += hi - lo
+      ;[lo, hi] = [a, b]
+    }
+  }
+  months += hi - lo
+  return Math.round((months / 12) * 2) / 2
+}
+
 const isBlank = (row: ExperienceRow) => !row.title.trim() && !row.company.trim() && !row.start.trim() && !row.end.trim() && !row.highlights.trim()
 
 /**
