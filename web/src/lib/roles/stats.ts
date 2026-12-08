@@ -164,7 +164,7 @@ export function statsFromCount(openRoles: number): RoleStats {
 
 export async function computeStats(family: RoleFamily | null, loc: Location | null): Promise<RoleStats | null> {
   const db = createServiceClient()
-  const { data, error } = await db.rpc('location_stat_jobs', {
+  const { data: statRows, error } = await db.rpc('location_stat_jobs', {
     p_family: family,
     p_city: loc?.kind === 'city' ? filterValue(loc) : null,
     p_country: loc?.kind === 'country' ? filterValue(loc) : null,
@@ -172,7 +172,7 @@ export async function computeStats(family: RoleFamily | null, loc: Location | nu
     p_limit: loc?.kind === 'remote' || !loc ? 3000 : 8000,
   })
   if (error) throw error
-  const rows = (data ?? []) as Row[]
+  const rows = (statRows ?? []) as Row[]
   if (!rows.length) return null
 
   const rates = await getRates()
@@ -257,11 +257,10 @@ export async function computeStats(family: RoleFamily | null, loc: Location | nu
       console.error('location recent roles failed', e)
       return [] as RecentRow[]
     })
-  const data = recentResult
 
   const seen = new Set<string>()
   const recent: RecentRole[] = []
-  for (const j of data ?? []) {
+  for (const j of recentResult ?? []) {
     const c = j.companies as { name: string; domain: string; logo_url: string | null } | null
     if (!c || j.title.length > 80 || seen.has(c.domain)) continue
     seen.add(c.domain)
