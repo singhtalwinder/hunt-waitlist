@@ -36,7 +36,10 @@ interface CountRow {
 const fetchCountRows = unstable_cache(
   async (): Promise<CountRow[]> => {
     const db = createServiceClient()
-    return selectAll<CountRow>((from, to) => db.rpc('job_location_counts').range(from, to), 20_000)
+    const rows = await selectAll<CountRow>((from, to) => db.rpc('job_location_counts').range(from, to), 20_000)
+    // An empty cache is a miss, not "no jobs". Caching it would 404 every location page for an hour.
+    if (!rows.length) throw new Error('job location counts empty')
+    return rows
   },
   ['job-location-counts'],
   { revalidate: 3600 },

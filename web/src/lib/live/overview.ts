@@ -64,24 +64,26 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
   try {
     const db = createServiceClient()
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
+    const today = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
 
-    const [total, companies, postedWeek, addedDay, logoRows] = await Promise.all([
-      db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+    // Never count `jobs` here: that table is disk-bound (HNSW + wide rows) and the 8 s statement timeout
+    // zeros the whole live strip. Company rollups and scrape_runs are the same sources the admin overview uses.
+    const [roleSum, companies, logoRows, postedWeek, addedDay] = await Promise.all([
+      db.from('companies').select('active_job_count.sum()').gt('active_job_count', 0).maybeSingle(),
       db.from('companies').select('id', { count: 'exact', head: true }).gt('active_job_count', 0),
-      db.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'active').gte('posted_at', since),
-      db
-        .from('jobs')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'active')
-        .gte('first_seen_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString()),
       db
         .from('companies')
         .select('id, name, domain, logo_url, active_job_count, status')
         .in('domain', [...LOGO_DOMAINS])
         .gt('active_job_count', 0),
+      db.from('scrape_runs').select('jobs_new.sum()').gte('started_at', since).eq('dry_run', false).maybeSingle(),
+      db.from('scrape_runs').select('jobs_new.sum()').gte('started_at', today).eq('dry_run', false).maybeSingle(),
     ])
-    for (const r of [total, companies, logoRows]) if (r.error) throw r.error
-    if (!total.count) return null
+    for (const r of [roleSum, companies, logoRows]) if (r.error) throw r.error
+    const totalRoles = Number((roleSum.data as { sum: number | null } | null)?.sum ?? 0)
+    if (!totalRoles) return null
+    const sumOf = (row: { data: unknown; error: unknown }) =>
+      row.error ? null : Number((row.data as { sum: number | null } | null)?.sum ?? 0)
 
     const byDomain = new Map((logoRows.data ?? []).map((c) => [c.domain, c]))
     const logos: LiveCompany[] = LOGO_DOMAINS.flatMap((d) => {
@@ -96,10 +98,11 @@ export async function getLiveOverview(): Promise<LiveOverview | null> {
     })
 
     return {
-      totalRoles: total.count,
+      totalRoles,
       companies: companies.count ?? 0,
-      postedThisWeek: postedWeek.error ? 0 : (postedWeek.count ?? 0),
-      addedToday: addedDay.error ? null : (addedDay.count ?? 0),
+      // Employer posting dates live on `jobs` and time out; new-to-Hunt from scrapes is the cheap stand-in.
+      postedThisWeek: sumOf(postedWeek) ?? 0,
+      addedToday: sumOf(addedDay),
       updatedAt: new Date().toISOString(),
       logos,
       companyMap: await getCompanyMap(db, (logoRows.data ?? []).filter((c) => !isRecruitmentFirm(c))),

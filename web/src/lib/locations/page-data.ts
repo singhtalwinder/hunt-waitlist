@@ -2,7 +2,7 @@ import 'server-only'
 import type { Metadata } from 'next'
 import { cache } from 'react'
 import { getRoleGuide, type RoleGuide } from '@/lib/roles/content'
-import { computeStats, type RoleStats } from '@/lib/roles/stats'
+import { computeStats, statsFromCount, type RoleStats } from '@/lib/roles/stats'
 import {
   MIN_LOCATION,
   MIN_ROLE_IN_LOCATION,
@@ -35,8 +35,13 @@ export const getLocationPageData = cache(async (roleSlug: string | null, locatio
   const available = guide ? roleCount(counts, guide.family, location.slug) : (counts.total.get(location.slug) ?? 0)
   if (available < (guide ? MIN_ROLE_IN_LOCATION : MIN_LOCATION)) return null
 
-  const stats = await computeStats(guide?.family ?? null, location)
-  return stats ? { guide, location, stats, counts } : null
+  let stats: RoleStats | null = null
+  try {
+    stats = await computeStats(guide?.family ?? null, location)
+  } catch (e) {
+    console.error('computeStats failed', e)
+  }
+  return { guide, location, stats: stats ?? statsFromCount(available), counts }
 })
 
 /** Title and description carry rounded counts ("160+"), which stay true between crawls. */

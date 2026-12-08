@@ -29,3 +29,16 @@ export const pruneSnapshotsTask = schedules.task({
     return { snapshotsRemoved: removed, runsDeleted: count ?? 0 }
   },
 })
+
+/** Rebuilds the table `job_location_counts` reads. The aggregation is too slow to run on a page request. */
+export const refreshLocationCounts = schedules.task({
+  id: 'refresh-location-counts',
+  cron: '10 * * * *',
+  maxDuration: 180,
+  run: async () => {
+    const { data, error } = await createServiceClient().rpc('refresh_job_location_counts')
+    if (error) throw error
+    logger.info('Location counts refreshed', { rows: data })
+    return { rows: data }
+  },
+})

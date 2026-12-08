@@ -631,6 +631,28 @@ export type Database = {
         }
         Relationships: []
       }
+      job_location_count_cache: {
+        Row: {
+          kind: string
+          n: number
+          role_family: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          n: number
+          role_family: string
+          value: string
+        }
+        Update: {
+          kind?: string
+          n?: number
+          role_family?: string
+          value?: string
+        }
+        Relationships: []
+      }
       job_cities: {
         Row: {
           city: string
@@ -903,6 +925,7 @@ export type Database = {
           in_region: boolean | null
           last_seen_at: string
           location_raw: string | null
+          places: string[] | null
           locations: string[]
           missing_count: number
           posted_at: string | null
@@ -943,6 +966,7 @@ export type Database = {
           in_region?: boolean | null
           last_seen_at?: string
           location_raw?: string | null
+          places?: string[] | null
           locations?: string[]
           missing_count?: number
           posted_at?: string | null
@@ -982,6 +1006,7 @@ export type Database = {
           in_region?: boolean | null
           last_seen_at?: string
           location_raw?: string | null
+          places?: string[] | null
           locations?: string[]
           missing_count?: number
           posted_at?: string | null
@@ -1659,6 +1684,27 @@ export type Database = {
           value: string
         }[]
       }
+      location_stat_jobs: {
+        Args: {
+          p_city?: string | null
+          p_country?: string | null
+          p_family?: string | null
+          p_limit?: number
+          p_remote?: boolean
+        }
+        Returns: {
+          company_id: string
+          countries: string[]
+          first_seen_at: string
+          posted_at: string | null
+          salary_currency: string | null
+          salary_max: number | null
+          salary_min: number | null
+          seniority: string | null
+          skills: string[]
+          workplace: string
+        }[]
+      }
       jobs_needing_embedding: {
         Args: { p_candidates?: Json; p_limit?: number }
         Returns: {
@@ -1709,6 +1755,13 @@ export type Database = {
         }[]
       }
       product_stats: { Args: { p_since: string }; Returns: Json }
+      refresh_city_location_count: { Args: { p_city: string }; Returns: number }
+      refresh_country_location_count: { Args: { p_country: string }; Returns: number }
+      refresh_job_location_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      refresh_remote_location_count: { Args: Record<PropertyKey, never>; Returns: number }
       refresh_company_countries: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -1738,6 +1791,8 @@ export type Database = {
           p_languages?: string[]
           p_limit?: number
           p_max_years?: number
+          p_office_country?: string
+          p_office_places?: string[]
           p_regions?: string[]
           p_role_families?: string[]
           p_scope_regions?: string[]

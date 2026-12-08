@@ -1,6 +1,5 @@
 import 'server-only'
 import { convertAmount, getRates } from '@/lib/currency'
-import { selectAll } from '@/lib/db/paginate'
 import { POPULAR_DOMAINS, logoFor } from '@/lib/live/brands'
 import type { RoleFamily } from '@/lib/engine/classify'
 import { filterValue, type Location } from '@/lib/locations'
@@ -145,15 +144,35 @@ interface RecentRow {
  * Live numbers for the active jobs in a role family and/or place. Throws if the database is unreachable
  * (so a page being revalidated keeps its last good version); returns null when nothing matches.
  */
+export function statsFromCount(openRoles: number): RoleStats {
+  return {
+    openRoles,
+    companies: 0,
+    newThisWeek: 0,
+    newestAt: new Date().toISOString(),
+    remotePercent: null,
+    topSkills: [],
+    topCompanies: [],
+    topCountries: [],
+    countryPercents: {},
+    countryCounts: {},
+    seniority: null,
+    salary: null,
+    recent: [],
+  }
+}
+
 export async function computeStats(family: RoleFamily | null, loc: Location | null): Promise<RoleStats | null> {
   const db = createServiceClient()
-  const rows = await selectAll<Row>(
-    (from, to) =>
-      scopedJobs(db, 'company_id, skills, workplace, posted_at, first_seen_at, seniority, countries, salary_min, salary_max, salary_currency', family, loc)
-        .order('id')
-        .range(from, to),
-    20_000,
-  )
+  const { data, error } = await db.rpc('location_stat_jobs', {
+    p_family: family,
+    p_city: loc?.kind === 'city' ? filterValue(loc) : null,
+    p_country: loc?.kind === 'country' ? filterValue(loc) : null,
+    p_remote: loc?.kind === 'remote',
+    p_limit: loc?.kind === 'remote' || !loc ? 3000 : 8000,
+  })
+  if (error) throw error
+  const rows = (data ?? []) as Row[]
   if (!rows.length) return null
 
   const rates = await getRates()
@@ -227,9 +246,18 @@ export async function computeStats(family: RoleFamily | null, loc: Location | nu
     openRoles: perCompany.get(c.id) ?? 0,
   }))
 
-  const { data } = (await scopedJobs(db, 'title, location_raw, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)', family, loc)
+  const recentResult = await scopedJobs(db, 'title, location_raw, countries, workplace, posted_at, first_seen_at, companies(name, domain, logo_url)', family, loc)
     .order('posted_at', { ascending: false, nullsFirst: false })
-    .limit(60)) as { data: RecentRow[] | null }
+    .limit(60)
+    .then((r: { data: RecentRow[] | null; error: unknown }) => {
+      if (r.error) throw r.error
+      return r.data
+    })
+    .catch((e: unknown) => {
+      console.error('location recent roles failed', e)
+      return [] as RecentRow[]
+    })
+  const data = recentResult
 
   const seen = new Set<string>()
   const recent: RecentRole[] = []
