@@ -57,6 +57,9 @@ export interface VerifyStats {
   byReason: Record<string, number>
 }
 
+/** Postings written per statement. `close_jobs` and `touch_verified` get a long timeout, but a row costs 0.1-0.5 s depending on load (100 took 42 s). */
+const WRITE_BATCH = 50
+
 export async function verifyPendingJobs(db: ServiceClient, limit = 300): Promise<VerifyStats> {
   const { data: jobs, error } = await db
     .from('jobs')
@@ -91,15 +94,17 @@ export async function verifyPendingJobs(db: ServiceClient, limit = 300): Promise
     toClose.set(decision.reason, [...(toClose.get(decision.reason) ?? []), job.id])
     stats.byReason[decision.reason] = (stats.byReason[decision.reason] ?? 0) + 1
   }
+  // A write costs 0.1-0.5 s a posting on this database (the vector index is updated too), so these go in small batches
+  // that each finish well inside the function's timeout.
   for (const [reason, ids] of toClose) {
-    for (const part of chunk(ids, 500)) {
+    for (const part of chunk(ids, WRITE_BATCH)) {
       const { data, error: closeError } = await db.rpc('close_jobs', { p_ids: part, p_reason: reason })
       if (closeError) throw closeError
       stats.closed += data ?? 0
     }
   }
-  for (const part of chunk(stillPending, 500)) {
-    const { error: touchError } = await db.from('jobs').update({ verified_at: new Date().toISOString() }).in('id', part)
+  for (const part of chunk(stillPending, WRITE_BATCH)) {
+    const { error: touchError } = await db.rpc('touch_verified', { p_ids: part })
     if (touchError) throw touchError
   }
   return stats

@@ -1619,6 +1619,7 @@ export type Database = {
         Args: { p_ids: string[]; p_reason: string }
         Returns: number
       }
+      touch_verified: { Args: { p_ids: string[] }; Returns: number }
       insight_friction: {
         Args: {
           p_country?: string

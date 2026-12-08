@@ -159,7 +159,9 @@ export const evaluateCandidatesNow = task({
   machine: 'medium-1x',
   maxDuration: 3600,
   queue: EVALUATE_QUEUE,
-  retry: { maxAttempts: 1 },
+  // One try, except a worker the system killed for running out of memory (12 on Dec 4-5, none since the one-worker change):
+  // that retries once on a bigger machine instead of losing the round.
+  retry: { maxAttempts: 2, outOfMemory: { machine: 'large-1x' } },
   run: async (payload: { round?: number } = {}) => {
     const round = payload?.round ?? 1
     // Escalated companies launch a browser; always close it so the worker exits.

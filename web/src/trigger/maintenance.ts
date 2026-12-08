@@ -8,6 +8,8 @@ export const verifyDelist = schedules.task({
   id: 'verify-delist',
   cron: '20 * * * *',
   maxDuration: 900,
+  // A failed run is picked up by the next hourly one; retrying re-checks hundreds of URLs for nothing (it did, three times).
+  retry: { maxAttempts: 1 },
   run: async () => {
     const stats = await verifyPendingJobs(createServiceClient(), 400)
     logger.info('Verify-delist finished', { ...stats })
