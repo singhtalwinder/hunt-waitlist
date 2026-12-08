@@ -334,9 +334,12 @@ export const discoverBoardsEnterprise = schedules.task({
  * Every older Common Crawl crawl, one per run and every vendor, walking back to the first crawl once. The daily board
  * tasks only read the three newest, and each crawl holds boards the others missed. Does nothing once the walk is done.
  */
-export const discoverBoardsArchive = schedules.task({
+export const discoverBoardsArchive = task({
   id: 'discover-boards-archive',
-  cron: '30 */3 * * *',
+  // Not on a schedule. Every run since it was added hit the 90-minute cap and was killed: reading a crawl has no time limit
+  // (only probing does), and the place is saved only after a run completes, so no crawl was ever finished and the same
+  // one was started again every 3 hours on `medium-1x` (about $0.46 a run, $3.70 a day). Run it by hand
+  // (`npm run discover -- boards-archive`) until reading a crawl is bounded and resumable, then put a cron back.
   machine: 'medium-1x',
   maxDuration: 5400,
   queue: { concurrencyLimit: 1 },
