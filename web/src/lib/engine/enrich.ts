@@ -198,7 +198,15 @@ export async function saveCities(db: ServiceClient, jobId: string, cities: strin
  * Enriches the oldest unenriched jobs: descriptions, location/region, seniority, skills, salary. With `ids` it enriches
  * exactly those jobs (the ones still unenriched) instead, which is how an admin pushes jobs to the front of the queue.
  */
-export async function enrichPending(db: ServiceClient, limit = 1000, options: { ids?: readonly string[] } = {}): Promise<EnrichStats> {
+export async function enrichPending(
+  db: ServiceClient,
+  limit = 1000,
+  options: {
+    ids?: readonly string[]
+    /** Epoch ms after which no new job is started; the ones in flight finish and the rest wait for the next run. */
+    deadline?: number
+  } = {},
+): Promise<EnrichStats> {
   const stats: EnrichStats = { enriched: 0, described: 0, embedded: 0, failed: 0, skipped: 0 }
   let unenriched: JobForEnrich[]
   if (options.ids) {
@@ -234,6 +242,7 @@ export async function enrichPending(db: ServiceClient, limit = 1000, options: { 
   const touched: string[] = []
 
   await mapLimit(jobs, 10, async (job) => {
+    if (options.deadline && Date.now() > options.deadline) return
     const method = describe.sourceByCompany.get(job.company_id)?.method
     const attempt: DescribeAttempt = describe.failed.has(job.id) ? 'failed' : describe.attempted.has(job.id) ? 'ok' : 'unattempted'
     const gotDescription = describe.attempted.has(job.id) && !!job.description

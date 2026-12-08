@@ -8,11 +8,15 @@ import { llmLimit } from './limits'
 
 /** Jobs one run enriches, and the most it sends for embedding (in batches of up to 1,000). */
 const BATCH = 3000
+/** How long enrichment may start new jobs: leaves the rest of the 14 minutes for loading filters and sending batches. */
+const ENRICH_MS = 10 * 60_000
 
 /**
  * Normalises new and changed jobs every 15 minutes (up to 3,000), then sends the ones a candidate could be shown to the
  * Batch API for embedding. The vectors come back through `collect-embeddings`. Enrichment is the slow half: it is
- * what the 14-minute cap is for. Nothing is lost when a run is cut off, since each job is saved as it's done.
+ * what the time limit is for. Enrichment stops starting jobs after 10 minutes so the run finishes and sends the batch
+ * for embedding; a run killed at the 14-minute cap never got that far (54 of 97 runs on Dec 7). Nothing is lost either
+ * way, since each job is saved as it's done and the rest wait for the next run.
  */
 export const enrichJobs = schedules.task({
   id: 'enrich-jobs',
@@ -22,7 +26,7 @@ export const enrichJobs = schedules.task({
   maxDuration: 840,
   run: async () => {
     const db = createServiceClient()
-    const stats = await enrichPending(db, BATCH)
+    const stats = await enrichPending(db, BATCH, { deadline: Date.now() + ENRICH_MS })
     if (!aiConfigured()) return { ...stats, embedding: 'ai not configured' }
     const filters = await loadEmbedFilters(db)
     if (!filters) {
